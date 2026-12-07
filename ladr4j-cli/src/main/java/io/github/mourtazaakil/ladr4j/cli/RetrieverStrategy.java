@@ -1,0 +1,48 @@
+/*
+ * Copyright 2026 mourtazaakil
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package io.github.mourtazaakil.ladr4j.cli;
+
+import io.github.mourtazaakil.ladr4j.core.AdaptiveLadrRetriever;
+import io.github.mourtazaakil.ladr4j.core.Bm25Retriever;
+import io.github.mourtazaakil.ladr4j.core.Corpus;
+import io.github.mourtazaakil.ladr4j.core.ExactDenseRetriever;
+import io.github.mourtazaakil.ladr4j.core.HnswDenseRetriever;
+import io.github.mourtazaakil.ladr4j.core.ProactiveLadrRetriever;
+import io.github.mourtazaakil.ladr4j.core.Retriever;
+import io.github.mourtazaakil.ladr4j.core.RrfHybridRetriever;
+
+/** The retrieval strategies a command can choose from, one for each retriever of {@code ladr4j-core}. */
+enum RetrieverStrategy {
+
+    /** Lexical search with {@link Bm25Retriever}. */
+    BM25,
+
+    /** Exhaustive dense search with {@link ExactDenseRetriever}. */
+    EXACT_DENSE,
+
+    /** Approximate dense search with {@link HnswDenseRetriever}. */
+    HNSW_DENSE,
+
+    /** BM25 and HNSW fused by Reciprocal Rank Fusion, with {@link RrfHybridRetriever}. */
+    RRF_HYBRID,
+
+    /** One-pass LADR with {@link ProactiveLadrRetriever}. */
+    PROACTIVE_LADR,
+
+    /** Iterative LADR with {@link AdaptiveLadrRetriever}. */
+    ADAPTIVE_LADR;
+
+    /** Creates the retriever of this strategy over a corpus. */
+    Retriever create(Corpus corpus) {
+        return switch (this) {
+            case BM25 -> Bm25Retriever.of(corpus);
+            case EXACT_DENSE -> ExactDenseRetriever.of(corpus);
+            case HNSW_DENSE -> HnswDenseRetriever.of(corpus);
+            case RRF_HYBRID -> RrfHybridRetriever.of(corpus);
+            case PROACTIVE_LADR -> ProactiveLadrRetriever.of(corpus);
+            case ADAPTIVE_LADR -> AdaptiveLadrRetriever.of(corpus);
+        };
+    }
+}

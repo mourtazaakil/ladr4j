@@ -14,7 +14,7 @@ import picocli.CommandLine.ParseResult;
         name = "ladr4j",
         description = "Lexically-accelerated dense retrieval on Apache Lucene.",
         mixinStandardHelpOptions = true,
-        subcommands = {IndexCommand.class, BenchCommand.class})
+        subcommands = {IndexCommand.class, SearchCommand.class, BenchCommand.class})
 public final class Ladr4jCommand {
 
     private Ladr4jCommand() {}

@@ -1,0 +1,73 @@
+/*
+ * Copyright 2026 mourtazaakil
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package io.github.mourtazaakil.ladr4j.cli;
+
+import io.github.mourtazaakil.ladr4j.core.Hit;
+import io.github.mourtazaakil.ladr4j.core.Request;
+import io.github.mourtazaakil.ladr4j.core.Retriever;
+import java.io.PrintWriter;
+import java.util.List;
+import java.util.concurrent.Callable;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Mixin;
+import picocli.CommandLine.Model.CommandSpec;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.Parameters;
+import picocli.CommandLine.Spec;
+
+/** Searches a corpus and prints the ranked hits: rank, score, id and the first line of the text. */
+@Command(name = "search", description = "Search a corpus and print the best passages.", mixinStandardHelpOptions = true)
+final class SearchCommand implements Callable<Integer> {
+
+    private static final String WORD_SEPARATOR = " ";
+    private static final String NO_HITS = "No passage matches the query.";
+
+    @Spec
+    @SuppressWarnings("NullAway.Init") // Injected by picocli before call() runs.
+    private CommandSpec spec;
+
+    @Mixin
+    private final CorpusOptions corpusOptions = new CorpusOptions();
+
+    @Mixin
+    private final ModelOptions models = new ModelOptions();
+
+    @Mixin
+    private final RetrieverOptions retrieverOptions = new RetrieverOptions();
+
+    @Option(
+            names = "--limit",
+            defaultValue = "5",
+            description = "Maximum number of passages to print (default: ${DEFAULT-VALUE}).")
+    private int limit = 5;
+
+    @Parameters(paramLabel = "<query>", arity = "1..*", description = "What to look for, in natural language.")
+    private List<String> query = List.of();
+
+    @Override
+    public Integer call() {
+        PrintWriter out = spec.commandLine().getOut();
+        try (OpenedCorpus opened = corpusOptions.openExisting(models)) {
+            Retriever retriever = retrieverOptions.create(opened.corpus());
+            List<Hit> hits = retriever
+                    .retrieve(Request.of(String.join(WORD_SEPARATOR, query), limit))
+                    .hits();
+            if (hits.isEmpty()) {
+                out.println(NO_HITS);
+            }
+            for (int index = 0; index < hits.size(); index++) {
+                Hit hit = hits.get(index);
+                out.printf(
+                        "%2d  %.4f  %s  %s%n",
+                        index + 1,
+                        hit.score(),
+                        hit.document().id(),
+                        hit.document().text().lines().findFirst().orElse(""));
+            }
+            out.flush();
+        }
+        return 0;
+    }
+}
