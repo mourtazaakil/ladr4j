@@ -105,6 +105,7 @@ final class BenchCommand implements Callable<Integer> {
             }
             BenchmarkReport report = Benchmark.of(Benchmark.Config.defaults()).run(data, retrievers(corpus), metrics());
             out.print(report.toMarkdown());
+            out.flush();
         }
         return 0;
     }
