@@ -7,13 +7,16 @@ package io.github.mourtazaakil.ladr4j.core.internal.index;
 import io.github.mourtazaakil.ladr4j.core.internal.graph.NeighborGraph;
 import io.github.mourtazaakil.ladr4j.core.internal.lucene.Fields;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.Arrays;
+import java.util.stream.IntStream;
 import org.apache.lucene.search.KnnFloatVectorQuery;
 import org.apache.lucene.search.ScoreDoc;
 import org.apache.lucene.search.TopDocs;
+import org.jspecify.annotations.Nullable;
 
 /**
- * Inserts new documents into the neighbor graph.
+ * Builds and updates the neighbor graph.
  *
  * <p>A new document's neighbors are its nearest documents according to Lucene's HNSW index. The new document is then
  * offered to each of those neighbors: it joins their list if it is closer than their farthest neighbor, or if their
@@ -22,10 +25,18 @@ import org.apache.lucene.search.TopDocs;
  */
 public final class NeighborGraphUpdater {
 
+    /** Documents per parallel task: large enough to amortize a task, small enough to balance the load. */
+    private static final int CHUNK_SIZE = 256;
+
+    private static final int[] NO_NEIGHBORS = new int[0];
+
     private NeighborGraphUpdater() {}
 
     /**
      * Inserts documents into the graph of a snapshot that already contains them.
+     *
+     * <p>The nearest neighbors of the new documents are searched in parallel, on the common fork-join pool; the graph is
+     * then updated by the calling thread, which must be the only writer.
      *
      * @param snapshot a snapshot that contains the documents
      * @param firstOrdinal the ordinal of the first document to insert
@@ -33,19 +44,64 @@ public final class NeighborGraphUpdater {
      * @throws IOException if the index cannot be read
      */
     public static void insert(Snapshot snapshot, int firstOrdinal, int count) throws IOException {
+        int[] @Nullable [] nearest = nearestInParallel(snapshot, firstOrdinal, count);
         VectorReader vectors = snapshot.vectorReader();
         NeighborGraph graph = snapshot.graph();
-        for (int ordinal = firstOrdinal; ordinal < firstOrdinal + count; ordinal++) {
-            float[] vector = vectors.copy(ordinal);
-            if (vector == null) {
+        for (int index = 0; index < count; index++) {
+            int[] neighbors = nearest[index];
+            if (neighbors == null) {
                 continue; // Replaced or deleted within the same batch.
             }
-            int[] neighbors = nearest(snapshot, ordinal, vector, graph.degree());
+            int ordinal = firstOrdinal + index;
             graph.setNeighbors(ordinal, neighbors);
             for (int neighbor : neighbors) {
                 offer(vectors, graph, neighbor, ordinal);
             }
         }
+    }
+
+    /**
+     * Recomputes the neighbor list of every document of a snapshot from its HNSW index, in parallel. Deleted documents
+     * get an empty list and disappear from the lists of the others.
+     *
+     * @param snapshot the snapshot whose graph is rebuilt
+     * @throws IOException if the index cannot be read
+     */
+    public static void rebuild(Snapshot snapshot) throws IOException {
+        int count = snapshot.ordinalCount();
+        int[] @Nullable [] nearest = nearestInParallel(snapshot, 0, count);
+        NeighborGraph graph = snapshot.graph();
+        for (int ordinal = 0; ordinal < count; ordinal++) {
+            int[] neighbors = nearest[ordinal];
+            graph.setNeighbors(ordinal, neighbors == null ? NO_NEIGHBORS : neighbors);
+        }
+    }
+
+    // Returns the nearest neighbors of consecutive ordinals, or null for an ordinal without a live document. Each task
+    // reads vectors through its own reader, as Lucene's vector values are not thread-safe; the searcher is.
+    private static int[] @Nullable [] nearestInParallel(Snapshot snapshot, int firstOrdinal, int count)
+            throws IOException {
+        int[] @Nullable [] nearest = new int[count][];
+        int degree = snapshot.graph().degree();
+        int chunks = Math.ceilDiv(count, CHUNK_SIZE);
+        try {
+            IntStream.range(0, chunks).parallel().forEach(chunk -> {
+                try {
+                    VectorReader vectors = snapshot.vectorReader();
+                    int end = Math.min(count, (chunk + 1) * CHUNK_SIZE);
+                    for (int index = chunk * CHUNK_SIZE; index < end; index++) {
+                        int ordinal = firstOrdinal + index;
+                        float[] vector = vectors.copy(ordinal);
+                        nearest[index] = vector == null ? null : nearest(snapshot, ordinal, vector, degree);
+                    }
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            });
+        } catch (UncheckedIOException e) {
+            throw e.getCause();
+        }
+        return nearest;
     }
 
     private static int[] nearest(Snapshot snapshot, int ordinal, float[] vector, int degree) throws IOException {

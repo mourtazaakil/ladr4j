@@ -60,7 +60,7 @@ public final class HnswDenseRetriever implements Retriever {
         float[] queryVector = corpus.config().encoder().encodeQuery(request.query());
         int count = Math.max(request.limit(), config.candidateCount());
         return corpus.read(snapshot -> {
-            TopDocs top = Retrievals.hnsw(snapshot, queryVector, count);
+            TopDocs top = Retrievals.hnsw(snapshot, queryVector, Retrievals.filterQuery(request), count);
             // For a vector query, Lucene reports the number of graph nodes it compared as the total hit count.
             int scored = Math.toIntExact(top.totalHits.value());
             return new Response(

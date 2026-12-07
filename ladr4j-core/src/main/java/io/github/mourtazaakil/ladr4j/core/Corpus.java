@@ -228,6 +228,28 @@ public final class Corpus implements AutoCloseable {
     }
 
     /**
+     * Recomputes the neighbor list of every document from the vector index, in parallel, and removes deleted documents
+     * from the graph.
+     *
+     * <p>The graph is maintained incrementally as documents are added; rebuilding it is useful after a bulk import or
+     * many deletions, when lists may hold neighbors that later documents would have displaced. Retrievals running
+     * meanwhile see each list either before or after its update. The new graph is durable after the next commit.
+     *
+     * @throws UncheckedIOException if the index cannot be read
+     */
+    public void rebuildGraph() {
+        write(() -> {
+            snapshots.maybeRefreshBlocking();
+            Snapshot snapshot = snapshots.acquire();
+            try {
+                NeighborGraphUpdater.rebuild(snapshot);
+            } finally {
+                snapshots.release(snapshot);
+            }
+        });
+    }
+
+    /**
      * Makes every change since the last commit durable, atomically.
      *
      * @throws UncheckedIOException if the corpus cannot be written

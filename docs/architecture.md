@@ -112,16 +112,16 @@ from the stored ones fails immediately with a message naming the mismatch.
 
 ### 3.4 Graph maintenance
 
-**Insertion.** When documents are added, each new document's nearest neighbors are found with Lucene's HNSW index;
-they become its neighbor list. The new document is then offered to each of those neighbors:
+**Insertion.** When documents are added, each new document's nearest neighbors are found with Lucene's HNSW index,
+in parallel on the common fork-join pool; they become its neighbor list. The new document is then offered to each of those neighbors:
 it fills a free slot, or replaces the farthest neighbor if it is closer.
 The graph stays close to an exact k-nearest-neighbor graph without ever recomputing it.
 
 **Deletion.** A deleted document is never returned and never scored, but its neighbor list is kept:
 it remains a path between documents that are still alive.
 
-**Rebuild.** `Corpus.rebuildGraph()` recomputes the exact k-nearest-neighbor graph of the live documents,
-in parallel, and drops deleted documents from it. Useful after a bulk import or many deletions.
+**Rebuild.** `Corpus.rebuildGraph()` recomputes every neighbor list from the HNSW index, in parallel,
+and drops deleted documents from the graph. Useful after a bulk import or many deletions.
 
 ### 3.5 Memory
 
@@ -146,9 +146,9 @@ Per-query structures (visited set, heaps) are sized to the work, not to the corp
 
 * Vector comparisons go through Lucene, which uses SIMD through the Panama Vector API when the JVM runs with
   `--add-modules jdk.incubator.vector`. The CLI and the container image do it by default.
-* LADR prefetches the vectors of a batch of candidates before scoring them, so that memory-mapped pages are read ahead.
 * The visited set is a sparse bitset: its cost depends on the number of candidates, not on the corpus size.
-* Filters are evaluated once per request into a bitset, then checked in constant time per candidate.
+* Filters are evaluated once per request into a bitset (one bit per document), then checked in constant time per candidate.
+* Graph construction searches the neighbors of new documents in parallel; only the final update of the lists is sequential.
 
 ## 4. Telemetry
 
