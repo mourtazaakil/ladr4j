@@ -55,6 +55,19 @@ Every retriever has a static factory `of(Corpus)`, and `of(Corpus, Config)` when
 When BM25 finds no seed (a query with no word in common with the corpus), both LADR variants take their seeds from
 the HNSW index instead. Each `Response` carries its hits and `Statistics`: seeds, documents scored, iterations, duration.
 
+## Filters
+
+A `Filter` restricts a request to the documents whose metadata match it; every retriever honors it.
+
+```java
+Filter filter = Filter.allOf(Filter.equal("tenant", "acme"), Filter.anyOf("lang", List.of("en", "fr")));
+Response response = retriever.retrieve(Request.of("refund policy", 5).withFilter(filter));
+```
+
+Values are compared exactly. The filter is evaluated once per request into a bit set. LADR takes its seeds among the
+accepted documents and explores the graph through accepted documents only, so a very selective filter leaves it fewer
+paths: when few documents match, `ExactDenseRetriever` is as fast and exact.
+
 ## Configuration
 
 `Corpus.Config.of(encoder)` returns the defaults; `withX(...)` methods return modified copies.
