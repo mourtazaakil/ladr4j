@@ -19,7 +19,6 @@ import io.github.mourtazaakil.ladr4j.core.HnswDenseRetriever;
 import io.github.mourtazaakil.ladr4j.core.ProactiveLadrRetriever;
 import io.github.mourtazaakil.ladr4j.core.Retriever;
 import io.github.mourtazaakil.ladr4j.core.RrfHybridRetriever;
-import io.github.mourtazaakil.ladr4j.encoder.onnx.Model;
 import io.github.mourtazaakil.ladr4j.encoder.onnx.OnnxEncoder;
 import java.io.PrintWriter;
 import java.nio.file.Path;
@@ -31,6 +30,7 @@ import java.util.Map;
 import java.util.concurrent.Callable;
 import org.jspecify.annotations.Nullable;
 import picocli.CommandLine.Command;
+import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
@@ -50,7 +50,6 @@ final class BenchCommand implements Callable<Integer> {
     private static final int LONG_RECALL_CUTOFF = 100;
     private static final String DATASETS_DIRECTORY = "datasets";
     private static final String CORPORA_DIRECTORY = "corpora";
-    private static final String MODELS_DIRECTORY = "models";
     private static final String CORPUS_NAME_SEPARATOR = "-";
     private static final double NANOS_PER_MILLISECOND = 1_000_000.0;
 
@@ -70,17 +69,8 @@ final class BenchCommand implements Callable<Integer> {
             description = "Split of the judgments (default: ${DEFAULT-VALUE}).")
     private String split = "test";
 
-    @Option(
-            names = "--model",
-            defaultValue = "MULTILINGUAL_E5_SMALL",
-            description = "Embedding model, one of ${COMPLETION-CANDIDATES} (default: ${DEFAULT-VALUE}).")
-    private Model model = Model.MULTILINGUAL_E5_SMALL;
-
-    @Option(
-            names = "--cache",
-            defaultValue = "${user.home}/.cache/ladr4j",
-            description = "Directory of downloaded datasets, models and indexed corpora (default: ${DEFAULT-VALUE}).")
-    private Path cache = Path.of("");
+    @Mixin
+    private final ModelOptions models = new ModelOptions();
 
     @Option(
             names = "--graph-degree",
@@ -94,15 +84,17 @@ final class BenchCommand implements Callable<Integer> {
     @Override
     public Integer call() {
         PrintWriter out = spec.commandLine().getOut();
-        BeirDataset loaded = BeirDataset.load(BeirDataset.download(dataset, cache.resolve(DATASETS_DIRECTORY)), split);
+        BeirDataset loaded =
+                BeirDataset.load(BeirDataset.download(dataset, models.cache().resolve(DATASETS_DIRECTORY)), split);
         BeirDataset data = queryLimit == null ? loaded : loaded.withQueryLimit(queryLimit);
-        Path corpusPath = cache.resolve(CORPORA_DIRECTORY)
+        Path corpusPath = models.cache()
+                .resolve(CORPORA_DIRECTORY)
                 .resolve(String.join(
                         CORPUS_NAME_SEPARATOR,
                         dataset,
-                        model.name().toLowerCase(Locale.ROOT),
+                        models.model().name().toLowerCase(Locale.ROOT),
                         Integer.toString(graphDegree)));
-        try (OnnxEncoder onnxEncoder = OnnxEncoder.open(model, cache.resolve(MODELS_DIRECTORY));
+        try (OnnxEncoder onnxEncoder = models.openEncoder();
                 Corpus corpus = Corpus.open(
                         corpusPath,
                         Corpus.Config.of(CachingEncoder.of(onnxEncoder)).withGraphDegree(graphDegree))) {
