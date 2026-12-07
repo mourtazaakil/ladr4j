@@ -5,31 +5,29 @@ A change that breaks a rule here either fixes the code or amends this document i
 
 ## 1. Naming
 
-### 1.1 Concept first
+### 1.1 Idiomatic Java
 
-A name starts with the most general concept and narrows down from left to right.
-An implementation is named after the interface it implements, followed by what distinguishes it.
+Names follow the conventions of the JDK and of the libraries `ladr4j` builds on (Lucene, LangChain4j, Spring):
+an implementation is named by what distinguishes it, followed by the concept it implements,
+as `ArrayList` implements `List` and `BM25Similarity` extends `Similarity`.
 
 | Concept (interface) | Implementations |
 |---|---|
-| `Retriever` | `RetrieverBm25`, `RetrieverDenseExact`, `RetrieverDenseHnsw`, `RetrieverHybridRrf`, `RetrieverLadrProactive`, `RetrieverLadrAdaptive` |
-| `Encoder` | `EncoderOnnx`, `EncoderLangchain4j`, `EncoderSpringAi` |
-| `GraphBuilder` | `GraphBuilderExact`, `GraphBuilderHnsw` |
-| `Metric` | `MetricNdcg`, `MetricRecall`, `MetricMrr` |
+| `Retriever` | `Bm25Retriever`, `ExactDenseRetriever`, `HnswDenseRetriever`, `RrfHybridRetriever`, `ProactiveLadrRetriever`, `AdaptiveLadrRetriever` |
+| `Encoder` | `OnnxEncoder`, `Langchain4jEncoder`, `SpringAiEncoder` |
+| `GraphBuilder` | `ExactGraphBuilder`, `HnswGraphBuilder` |
+| `Metric` | `NdcgMetric`, `RecallMetric`, `MrrMetric` |
 
-Adapters to a third-party interface follow the same rule, with `Ladr4j` as the distinguishing part:
-`ContentRetrieverLadr4j` (LangChain4j), `DocumentRetrieverLadr4j` (Spring AI).
+Adapters to a third-party interface use `Ladr4j` as the distinguishing part:
+`Ladr4jContentRetriever` (LangChain4j), `Ladr4jDocumentRetriever` (Spring AI),
+`Ladr4jAutoConfiguration` and `Ladr4jProperties` (Spring Boot).
 
-Never `AdaptiveLadrRetriever`, `OnnxEncoder`, `Ladr4jContentRetriever`.
-
-The only exceptions are suffixes that the Java ecosystem or a framework expects:
-`...Exception`, `...Test`, `...Benchmark`, and Spring Boot's `...AutoConfiguration` and `...Properties`
-(`Ladr4jAutoConfiguration`, `Ladr4jProperties`).
+Acronyms are written as words: `Bm25Retriever`, `HnswDenseRetriever`, `OnnxEncoder`, never `BM25Retriever` or `ONNXEncoder`.
 
 ### 1.2 Symmetry
 
 Names that play the same role have the same shape.
-If one variant is `RetrieverLadrProactive`, the other is `RetrieverLadrAdaptive`, not `RetrieverAdaptiveLadr`.
+If one variant is `ProactiveLadrRetriever`, the other is `AdaptiveLadrRetriever`, not `LadrAdaptiveRetriever`.
 If one record is `Request`, its counterpart is `Response`.
 If one method is `encodeQuery`, its counterpart is `encodePassages`.
 
@@ -49,7 +47,7 @@ If one method is `encodeQuery`, its counterpart is `encodePassages`.
 ### 1.4 Types and members
 
 * Configuration is an immutable `record` named `Config`, nested in the type it configures:
-  `RetrieverLadrAdaptive.Config`. It validates itself in its compact constructor and offers
+  `AdaptiveLadrRetriever.Config`. It validates itself in its compact constructor and offers
   `Config.defaults()` plus `withX(...)` methods.
 * Value types are `record`s. Classes are `final` unless designed for extension.
 * Factories are static methods named `of(...)`, `open(...)` or `create(...)`; constructors of
@@ -98,10 +96,15 @@ and its license is compatible with Apache 2.0. Versions live in `gradle/libs.ver
 * Compilation runs with `-Xlint:all -Werror`, Error Prone and NullAway. A warning is a build failure.
 * Imports are explicit; no wildcard imports.
 * A method does one thing. A class has one reason to change.
+* Code is idiomatic modern Java, in the spirit of *Effective Java*: records for values, `sealed` types for closed
+  hierarchies, `AutoCloseable` and try-with-resources for every resource, static factories over public constructors,
+  immutability by default, standard library types (`List.of`, `Map.copyOf`, `Duration`, `Path`) over custom ones.
+* Hot paths (scoring, graph traversal) use primitive arrays and loops, without streams, boxing or per-element allocation.
+  Everything else favours clarity.
 
 ## 7. Tests
 
-* Test classes are named after the class they test, with the `Test` suffix: `RetrieverLadrAdaptiveTest`.
+* Test classes are named after the class they test, with the `Test` suffix: `AdaptiveLadrRetrieverTest`.
 * Test methods describe the behaviour: `returnsExactResultsWhenGraphCoversCorpus()`.
 * JUnit Jupiter and AssertJ. No mocking of types we own; tests use real, small in-memory corpora.
 * Microbenchmarks use JMH and live in `src/jmh` of the module they measure.

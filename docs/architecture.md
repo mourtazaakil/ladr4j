@@ -29,8 +29,8 @@ ladr4j/
 ├── ladr4j-bom/             Bill of materials: one version for every ladr4j artifact
 ├── ladr4j-core/            Corpus, graph, retrievers, telemetry. Depends on Lucene only.
 ├── ladr4j-encoder-onnx/    Encoder running a Hugging Face model locally with ONNX Runtime
-├── ladr4j-langchain4j/     ContentRetrieverLadr4j and EncoderLangchain4j
-├── ladr4j-spring-ai/       DocumentRetrieverLadr4j, EncoderSpringAi and Spring Boot auto-configuration
+├── ladr4j-langchain4j/     Ladr4jContentRetriever and Langchain4jEncoder
+├── ladr4j-spring-ai/       Ladr4jDocumentRetriever, SpringAiEncoder and Spring Boot auto-configuration
 ├── ladr4j-mcp/             MCP server exposing the corpus as tools to any agent
 ├── ladr4j-bench/           BEIR datasets, IR metrics and JMH benchmarks
 └── ladr4j-cli/             Single executable: index, search, serve (MCP), bench
@@ -46,7 +46,7 @@ ladr4j-cli ──► ladr4j-mcp ─────┐
 ```
 
 `ladr4j-core` never depends on an encoder implementation: the encoder is an interface, and the user chooses
-`EncoderOnnx` (local model), `EncoderLangchain4j` or `EncoderSpringAi` (reuse the embedding model already configured in their application).
+`OnnxEncoder` (local model), `Langchain4jEncoder` or `SpringAiEncoder` (reuse the embedding model already configured in their application).
 
 ## 3. Core concepts (`ladr4j-core`)
 
@@ -55,7 +55,7 @@ ladr4j-cli ──► ladr4j-mcp ─────┐
 | `corpus` | `Corpus`, `Corpus.Config`, `Document` | The facade: open a directory, add and delete documents, commit, create retrievers. |
 | `encoder` | `Encoder` | Turns text into vectors. `encodeQuery(String)`, `encodePassages(List<String>)`, `dimension()`. |
 | `retriever` | `Retriever`, `Request`, `Response`, `Hit`, six implementations | Answers a `Request` (text, limit, filter) with a `Response` (hits and execution statistics). |
-| `graph` | `Graph`, `GraphBuilder`, `GraphBuilderExact`, `GraphBuilderHnsw` | The k-nearest-neighbour graph of documents, and how it is built. |
+| `graph` | `Graph`, `GraphBuilder`, `ExactGraphBuilder`, `HnswGraphBuilder` | The k-nearest-neighbour graph of documents, and how it is built. |
 | `vector` | `Vectors`, `Similarity` | Ordinal-addressed storage of document vectors and the similarity function. |
 | `telemetry` | `Telemetry`, `TelemetryNames`, `TelemetryAttributes` | OpenTelemetry spans and metrics. |
 | `internal.*` | Lucene fields, storage formats, heaps | Implementation details, not API. |
@@ -73,12 +73,12 @@ All retrievers implement the same interface, so the benchmark compares them on e
 
 | Retriever | Candidates scored | Role |
 |---|---|---|
-| `RetrieverBm25` | lexical index | Baseline, and LADR's seed source |
-| `RetrieverDenseExact` | every document | Quality ceiling of dense retrieval |
-| `RetrieverDenseHnsw` | Lucene HNSW graph | What everyone uses in production |
-| `RetrieverHybridRrf` | BM25 ∪ HNSW, fused by Reciprocal Rank Fusion | The common "hybrid search" |
-| `RetrieverLadrProactive` | seeds + their neighbours | LADR, one pass |
-| `RetrieverLadrAdaptive` | seeds + iterative expansion | LADR, until convergence |
+| `Bm25Retriever` | lexical index | Baseline, and LADR's seed source |
+| `ExactDenseRetriever` | every document | Quality ceiling of dense retrieval |
+| `HnswDenseRetriever` | Lucene HNSW graph | What everyone uses in production |
+| `RrfHybridRetriever` | BM25 ∪ HNSW, fused by Reciprocal Rank Fusion | The common "hybrid search" |
+| `ProactiveLadrRetriever` | seeds + their neighbours | LADR, one pass |
+| `AdaptiveLadrRetriever` | seeds + iterative expansion | LADR, until convergence |
 
 `Response` carries statistics (seeds, documents scored, iterations, duration per phase).
 The benchmark and the telemetry read them from the same source.
@@ -141,7 +141,7 @@ Per-query scratch structures (visited set, heaps) are allocated per call and siz
   with `--add-modules jdk.incubator.vector`. The CLI and the Docker image do it by default.
 * Vectors are read straight from memory-mapped files, without copying the corpus to the heap.
 * The visited set is a sparse bitset: its cost depends on the number of candidates, not on the corpus size.
-* `GraphBuilderExact` parallelises the all-pairs computation in cache-friendly blocks; `GraphBuilderHnsw` uses Lucene's HNSW for corpora where all-pairs is too slow.
+* `ExactGraphBuilder` parallelises the all-pairs computation in cache-friendly blocks; `HnswGraphBuilder` uses Lucene's HNSW for corpora where all-pairs is too slow.
 
 ## 4. Telemetry
 
@@ -164,8 +164,8 @@ The `ladr4j-cli` executable ships the OpenTelemetry SDK with autoconfiguration, 
 
 | Module | Entry point | What the user writes |
 |---|---|---|
-| `ladr4j-langchain4j` | `ContentRetrieverLadr4j` | `RetrievalAugmentor` / `AiServices.builder(...).contentRetriever(...)` |
-| `ladr4j-spring-ai` | `DocumentRetrieverLadr4j` + auto-configuration | `ladr4j.corpus.path=...` in `application.yml`, then `RetrievalAugmentationAdvisor` |
+| `ladr4j-langchain4j` | `Ladr4jContentRetriever` | `RetrievalAugmentor` / `AiServices.builder(...).contentRetriever(...)` |
+| `ladr4j-spring-ai` | `Ladr4jDocumentRetriever` + auto-configuration | `ladr4j.corpus.path=...` in `application.yml`, then `RetrievalAugmentationAdvisor` |
 | `ladr4j-mcp` | MCP server, stdio and streamable HTTP | one line in the agent's MCP configuration |
 
 LADR needs the **text** of the query for BM25, not only its vector. Integrations therefore plug in at the
