@@ -13,8 +13,8 @@ import org.apache.lucene.util.SparseFixedBitSet;
 
 /**
  * Retrieves documents with adaptive LADR: BM25 finds seed documents, which are scored against the query vector; then
- * the neighbors of the best documents found so far are scored, round after round, until every one of the best documents
- * has been expanded.
+ * the neighbors of the {@link Config#expansionWidth()} best documents found so far are scored, round after round, until
+ * every one of these documents has been expanded.
  *
  * <p>The exploration follows the query: it goes further where relevant documents cluster, and stops early where they
  * do not. It is bounded by {@link Config#maxIterations()}. Higher quality than {@link ProactiveLadrRetriever} for the
@@ -65,19 +65,19 @@ public final class AdaptiveLadrRetriever implements Retriever {
         long start = System.nanoTime();
         Query lexicalQuery = Retrievals.lexicalQuery(corpus, request.query());
         float[] queryVector = corpus.config().encoder().encodeQuery(request.query());
-        int width = Math.max(request.limit(), config.expansionWidth());
+        int capacity = Math.max(request.limit(), config.expansionWidth());
         return corpus.read(snapshot -> {
-            var exploration = new GraphExploration(snapshot, queryVector, width);
+            var exploration = new GraphExploration(snapshot, queryVector, capacity);
             int[] seeds = exploration.visitSeeds(lexicalQuery, config.seedCount());
             var expanded = new SparseFixedBitSet(Math.max(1, snapshot.ordinalCount()));
             int iterations = 0;
-            int[] frontier = unexpanded(exploration.best(), expanded);
+            int[] frontier = unexpanded(exploration.best().top(config.expansionWidth()), expanded);
             while (frontier.length > 0 && iterations < config.maxIterations()) {
                 for (int ordinal : frontier) {
                     exploration.visitNeighbors(ordinal);
                 }
                 iterations++;
-                frontier = unexpanded(exploration.best(), expanded);
+                frontier = unexpanded(exploration.best().top(config.expansionWidth()), expanded);
             }
             return new Response(
                     Retrievals.hitsOfOrdinals(snapshot, exploration.best().drain(), request.limit()),
@@ -102,7 +102,8 @@ public final class AdaptiveLadrRetriever implements Retriever {
      * The configuration of an {@link AdaptiveLadrRetriever}.
      *
      * @param seedCount the number of BM25 results used as seeds
-     * @param expansionWidth the number of best documents whose neighbors are explored; never less than the request limit
+     * @param expansionWidth the number of best documents whose neighbors are explored, whatever the request limit;
+     *     exploration stops when these documents have all been expanded
      * @param maxIterations the maximum number of exploration rounds, which bounds the latency of difficult queries
      */
     public record Config(int seedCount, int expansionWidth, int maxIterations) {
