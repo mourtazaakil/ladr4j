@@ -86,9 +86,8 @@ Code that captured standard output earlier (a console log appender configured fo
 `FileDescriptor.out`, native code) still writes to the channel: configure your loggers to write to standard error
 (SLF4J Simple does by default).
 
-When the input closes, the server waits until the calls in flight are answered, for at most 30 seconds, then stops;
-it stops at once when nothing is pending. A client that writes its requests and closes the pipe immediately still
-receives the answers, unless they are still pending after 30 seconds: those are dropped.
+When the input closes, the server stops at once. A client keeps the pipe open until it has received the answers it
+waits for, as MCP clients do; a script that pipes requests in must do the same (for example `(cat requests.jsonl; sleep 5) | ladr4j serve ...`).
 
 ## Using it from an agent
 

@@ -13,15 +13,12 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.Tool;
 import io.modelcontextprotocol.spec.McpSchema.ToolAnnotations;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -71,9 +68,6 @@ final class SearchTool {
     private final Retriever retriever;
     private final Ladr4jMcpServer.Config config;
     // Calls that started and whose response is not yet written, and, among them, those that returned a result.
-    private final AtomicInteger inFlight = new AtomicInteger();
-    private final AtomicInteger unwritten = new AtomicInteger();
-    private final Object idle = new Object();
 
     SearchTool(Retriever retriever, Ladr4jMcpServer.Config config) {
         this.retriever = retriever;
@@ -101,50 +95,7 @@ final class SearchTool {
      * keeps serving.
      */
     CallToolResult call(McpSyncServerExchange exchange, CallToolRequest request) {
-        inFlight.incrementAndGet();
-        try {
-            return answer(request);
-        } finally {
-            unwritten.incrementAndGet();
-        }
-    }
-
-    /**
-     * Tells that a response was written to the client. A call stays in flight until then: the SDK writes the answer
-     * after this tool returned it, and drops it if the input already ended.
-     */
-    void responseWritten() {
-        if (unwritten.getAndUpdate(count -> Math.max(0, count - 1)) > 0 && inFlight.decrementAndGet() == 0) {
-            synchronized (idle) {
-                idle.notifyAll();
-            }
-        }
-    }
-
-    /**
-     * Waits until every call that started has had its response written.
-     *
-     * @param timeout the longest time to wait
-     * @return {@code true} if no call is in flight, {@code false} if the timeout elapsed first or the thread was
-     *     interrupted
-     */
-    boolean awaitIdle(Duration timeout) {
-        long deadline = System.nanoTime() + timeout.toNanos();
-        synchronized (idle) {
-            while (inFlight.get() > 0) {
-                long remaining = deadline - System.nanoTime();
-                if (remaining <= 0) {
-                    return false;
-                }
-                try {
-                    TimeUnit.NANOSECONDS.timedWait(idle, remaining);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    return false;
-                }
-            }
-        }
-        return true;
+        return answer(request);
     }
 
     private CallToolResult answer(CallToolRequest request) {

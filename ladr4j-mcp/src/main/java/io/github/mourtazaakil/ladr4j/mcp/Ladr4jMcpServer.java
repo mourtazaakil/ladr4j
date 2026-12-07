@@ -12,7 +12,6 @@ import io.modelcontextprotocol.server.transport.StdioServerTransportProvider;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.PrintStream;
-import java.time.Duration;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
@@ -44,9 +43,6 @@ public final class Ladr4jMcpServer implements AutoCloseable {
 
     // The SDK's reader thread stays blocked on System.in after close(), so System.in can be served only once.
     private static final AtomicBoolean STDIN_SERVED = new AtomicBoolean();
-
-    /** The longest the server waits for pending answers once its input is exhausted. */
-    private static final Duration PENDING_ANSWERS_TIMEOUT = Duration.ofSeconds(30);
 
     private final SearchTool searchTool;
     private final Config config;
@@ -93,8 +89,8 @@ public final class Ladr4jMcpServer implements AutoCloseable {
      * {@link java.io.FileDescriptor#out}, native code) still writes to the channel: configure loggers to write to
      * standard error. Standard input is read but never closed.
      *
-     * <p>When the input reaches its end, the server waits until the calls in flight are answered, for at most 30
-     * seconds, and returns at once when none is pending; answers still pending after that time are dropped.
+     * <p>When the input reaches its end, the server stops at once, without waiting for the answers still being computed:
+     * a client keeps its output open until it has received the answers it waits for, as MCP clients do.
      *
      * <p>Standard input can be served once per process, because the SDK's reader thread stays blocked on it after
      * {@link #close()}: end the program with {@code System.exit} once this method returned.
@@ -120,9 +116,7 @@ public final class Ladr4jMcpServer implements AutoCloseable {
             throw new IllegalStateException(alreadyStarted());
         }
         McpSyncServer running = McpServer.sync(new StdioServerTransportProvider(
-                        McpJsonDefaults.getMapper(),
-                        new EndOfInputStream(input, this::endOfInput),
-                        new FlushNotifyingOutputStream(output, searchTool::responseWritten)))
+                        McpJsonDefaults.getMapper(), new EndOfInputStream(input, stopped::countDown), output))
                 .serverInfo(config.name(), config.version())
                 .toolCall(searchTool.definition(), searchTool::call)
                 .build();
@@ -133,12 +127,6 @@ public final class Ladr4jMcpServer implements AutoCloseable {
         } finally {
             running.closeGracefully();
         }
-    }
-
-    // Lets the calls in flight answer before the SDK is told to stop; returns at once when none is pending.
-    private void endOfInput() {
-        searchTool.awaitIdle(PENDING_ANSWERS_TIMEOUT);
-        stopped.countDown();
     }
 
     /**

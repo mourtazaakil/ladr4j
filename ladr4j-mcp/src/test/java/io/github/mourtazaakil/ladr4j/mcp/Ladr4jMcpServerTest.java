@@ -24,7 +24,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
 import org.apache.lucene.index.VectorSimilarityFunction;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,7 +43,6 @@ class Ladr4jMcpServerTest {
     private static final String SOURCE = "geography.md";
     private static final String CAPITAL_QUERY = "capital of France";
     private static final int BUFFER_SIZE = 1 << 16;
-    private static final int LAST_REQUEST_ID = 1000;
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -155,57 +153,12 @@ class Ladr4jMcpServerTest {
     }
 
     @Test
-    void answersTheCallsStillPendingWhenTheInputCloses() throws IOException {
-        CountDownLatch entered = new CountDownLatch(1);
-        CountDownLatch release = new CountDownLatch(1);
-        AdaptiveLadrRetriever delegate = AdaptiveLadrRetriever.of(corpus);
-        try (Ladr4jMcpServer slowServer = Ladr4jMcpServer.of(request -> {
-                    entered.countDown();
-                    awaitUninterruptibly(release);
-                    return delegate.retrieve(request);
-                });
-                Client slowClient = new Client()) {
-            CompletableFuture<Void> slowServing = CompletableFuture.runAsync(
-                    () -> slowServer.serve(slowClient.serverInput(), slowClient.serverOutput()));
-            slowClient.initialize();
-            slowClient.send(Map.of(
-                    "jsonrpc",
-                    "2.0",
-                    "id",
-                    LAST_REQUEST_ID,
-                    "method",
-                    "tools/call",
-                    "params",
-                    Map.of("name", SEARCH, "arguments", Map.of("query", CAPITAL_QUERY))));
-            awaitUninterruptibly(entered);
-            slowClient.closeInput();
-            release.countDown();
+    void stopsServingWhenTheInputEnds() {
+        client.closeInput();
 
-            JsonNode result = slowClient.readResult(LAST_REQUEST_ID);
+        serving.join();
 
-            assertThat(result.path("structuredContent")
-                            .path("hits")
-                            .get(0)
-                            .path("id")
-                            .asString())
-                    .isEqualTo("paris");
-            slowServing.join();
-        }
-    }
-
-    private static void awaitUninterruptibly(CountDownLatch latch) {
-        boolean interrupted = false;
-        while (true) {
-            try {
-                latch.await();
-                break;
-            } catch (InterruptedException e) {
-                interrupted = true;
-            }
-        }
-        if (interrupted) {
-            Thread.currentThread().interrupt();
-        }
+        assertThat(serving).isCompleted();
     }
 
     @Test
