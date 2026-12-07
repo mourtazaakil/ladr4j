@@ -427,7 +427,9 @@ public final class Corpus implements AutoCloseable {
         /**
          * Creates a configuration with default values: a graph degree of {@value #DEFAULT_GRAPH_DEGREE}, batches of
          * {@value #DEFAULT_ENCODING_BATCH_SIZE} documents, Lucene's {@link StandardAnalyzer}, and the global
-         * OpenTelemetry instance, which the OpenTelemetry Java agent or Spring Boot set up when they are present.
+         * OpenTelemetry instance if one is registered, as the OpenTelemetry Java agent does, or a no-op instance
+         * otherwise. It never registers a global instance itself; pass an application's instance, such as the one
+         * Spring Boot creates, with {@link #withOpenTelemetry(OpenTelemetry)}.
          *
          * @param encoder the encoder
          * @return the configuration
@@ -438,7 +440,7 @@ public final class Corpus implements AutoCloseable {
                     DEFAULT_GRAPH_DEGREE,
                     DEFAULT_ENCODING_BATCH_SIZE,
                     new StandardAnalyzer(),
-                    GlobalOpenTelemetry.get());
+                    GlobalOpenTelemetry.getOrNoop());
         }
 
         /**
