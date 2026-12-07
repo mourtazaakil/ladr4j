@@ -1,0 +1,75 @@
+# ladr4j-core
+
+The heart of `ladr4j`: a `Corpus` stored in Apache Lucene, its neighbor graph, and six `Retriever` implementations,
+LADR's two variants among them. It depends on Lucene, the OpenTelemetry API, the SLF4J API and JSpecify only;
+embeddings come from an `Encoder` you provide.
+
+## Dependency
+
+```kotlin
+implementation("io.github.mourtazaakil:ladr4j-core:<version>")
+```
+
+```xml
+<dependency>
+  <groupId>io.github.mourtazaakil</groupId>
+  <artifactId>ladr4j-core</artifactId>
+  <version>VERSION</version>
+</dependency>
+```
+
+Requires Java 21. Run the JVM with `--add-modules jdk.incubator.vector` so that Lucene compares vectors with SIMD.
+
+## Example
+
+```java
+Encoder encoder = ...; // OnnxEncoder from ladr4j-encoder-onnx, or an adapter to your embedding model
+
+try (Corpus corpus = Corpus.open(Path.of("data/corpus"), Corpus.Config.of(encoder))) {
+    corpus.add(List.of(
+            Document.of("paris", "Paris is the capital and largest city of France.", Map.of("lang", "en")),
+            Document.of("everest", "Mount Everest is the highest mountain above sea level.")));
+    corpus.commit();
+
+    Retriever retriever = AdaptiveLadrRetriever.of(corpus);
+    Response response = retriever.retrieve(Request.of("What is the capital of France?", 5));
+}
+```
+
+Adding a document whose id already exists replaces it. `commit()` makes changes durable; `close()` commits pending
+changes. One thread writes at a time; any number of threads retrieve concurrently, each on a consistent snapshot.
+
+## Retrievers
+
+Every retriever has a static factory `of(Corpus)`, and `of(Corpus, Config)` when it has parameters.
+
+| Retriever | Candidates scored | Parameters (`Config`) and defaults |
+|---|---|---|
+| `Bm25Retriever` | lexical index | none |
+| `ExactDenseRetriever` | every document | none |
+| `HnswDenseRetriever` | Lucene HNSW graph | `candidateCount` 100 |
+| `RrfHybridRetriever` | BM25 and HNSW, fused by Reciprocal Rank Fusion | `candidateCount` 100, `rankConstant` 60 |
+| `ProactiveLadrRetriever` | BM25 seeds and their neighbors, one pass | `seedCount` 100 |
+| `AdaptiveLadrRetriever` | BM25 seeds, then the neighbors of the best documents until they stop changing | `seedCount` 100, `expansionWidth` 32, `maxIterations` 16 |
+
+When BM25 finds no seed (a query with no word in common with the corpus), both LADR variants take their seeds from
+the HNSW index instead. Each `Response` carries its hits and `Statistics`: seeds, documents scored, iterations, duration.
+
+## Configuration
+
+`Corpus.Config.of(encoder)` returns the defaults; `withX(...)` methods return modified copies.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `encoder` | (required) | Turns documents and queries into vectors. Its dimension and similarity are recorded at the first commit. |
+| `graphDegree` | 32 | Neighbors per document. Higher improves LADR's recall, at `4 × degree` bytes per document. Recorded at the first commit. |
+| `encodingBatchSize` | 32 | Documents per call to the encoder. |
+| `analyzer` | `StandardAnalyzer` | Analyzer of the BM25 index; use a language-specific one for non-English text. |
+| `openTelemetry` | `GlobalOpenTelemetry.get()` | Destination of spans and metrics; a no-op without an SDK. |
+
+Opening an existing corpus with a different dimension, similarity or degree fails immediately.
+
+## Telemetry
+
+Each retrieval emits a `ladr4j.retrieve` span and duration and scored-documents histograms; the corpus counts added
+and deleted documents and times commits. See [the architecture](../docs/architecture.md#4-telemetry) for every name.
