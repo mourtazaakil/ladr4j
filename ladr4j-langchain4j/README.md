@@ -30,22 +30,36 @@ Requires Java 21 and `dev.langchain4j:langchain4j-core` 1.24 or later (declared 
 
 ## Example
 
+`AiServices` comes from `dev.langchain4j:langchain4j` and the chat model from a model integration such as
+`dev.langchain4j:langchain4j-open-ai`; both are yours to add, `ladr4j-langchain4j` depends only on
+`langchain4j-core`.
+
 ```java
-EmbeddingModel embeddingModel = ...; // any LangChain4j embedding model
+interface Assistant {
 
-try (Corpus corpus = Corpus.open(path, Corpus.Config.of(Langchain4jEncoder.of(embeddingModel)))) {
-    corpus.add(List.of(Document.of("paris", "Paris is the capital of France")));
-    corpus.commit();
-
-    ContentRetriever contentRetriever = Ladr4jContentRetriever.of(AdaptiveLadrRetriever.of(corpus), 5);
-    Assistant assistant = AiServices.builder(Assistant.class)
-            .chatModel(chatModel)
-            .contentRetriever(contentRetriever)
-            .build();
+    String chat(String message);
 }
+
+EmbeddingModel embeddingModel = ...; // any LangChain4j embedding model
+ChatModel chatModel = ...; // any LangChain4j chat model
+Path path = Path.of("corpus");
+
+// Keep the corpus open for the life of the application, and close it when the application stops.
+Corpus corpus = Corpus.open(path, Corpus.Config.of(Langchain4jEncoder.of(embeddingModel)));
+corpus.add(List.of(Document.of("paris", "Paris is the capital of France")));
+corpus.commit();
+
+ContentRetriever contentRetriever = Ladr4jContentRetriever.of(AdaptiveLadrRetriever.of(corpus), 5);
+Assistant assistant = AiServices.builder(Assistant.class)
+        .chatModel(chatModel)
+        .contentRetriever(contentRetriever)
+        .build();
+
+String answer = assistant.chat("What is the capital of France?");
 ```
 
-The corpus and the embedding model stay owned by you: close the corpus when the application stops.
+The corpus and the embedding model stay owned by you: the assistant uses the corpus for every question, so close the
+corpus only when the application stops.
 
 ## Mapping
 
@@ -68,7 +82,7 @@ retriever, which is why there is no minimum-score option.
 |---|---|
 | `Ladr4jContentRetriever.of(retriever)` | at most `DEFAULT_LIMIT` (3) contents per query |
 | `Ladr4jContentRetriever.of(retriever, limit)` | at most `limit` contents per query |
-| `Langchain4jEncoder.of(model)` | compares vectors with `COSINE` |
+| `Langchain4jEncoder.of(model)` | compares vectors with `DEFAULT_SIMILARITY` (`COSINE`) |
 | `Langchain4jEncoder.of(model, similarity)` | compares vectors with `similarity` |
 
 LangChain4j does not say whether an embedding model returns unit-length vectors, so the encoder defaults to cosine
