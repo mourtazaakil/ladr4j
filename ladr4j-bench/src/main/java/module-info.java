@@ -8,5 +8,6 @@ module io.github.mourtazaakil.ladr4j.bench {
     requires java.net.http;
     requires tools.jackson.databind;
 
+    exports io.github.mourtazaakil.ladr4j.bench.beir;
     exports io.github.mourtazaakil.ladr4j.bench.metric;
 }
