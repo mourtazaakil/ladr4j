@@ -16,6 +16,9 @@ import org.apache.lucene.search.Query;
  */
 public final class Bm25Retriever implements Retriever {
 
+    /** Name of this retriever in telemetry. */
+    private static final String NAME = "bm25";
+
     private final Corpus corpus;
 
     private Bm25Retriever(Corpus corpus) {
@@ -34,6 +37,11 @@ public final class Bm25Retriever implements Retriever {
 
     @Override
     public Response retrieve(Request request) {
+        Objects.requireNonNull(request, "request");
+        return corpus.telemetry().retrieve(NAME, request, () -> search(request));
+    }
+
+    private Response search(Request request) {
         long start = System.nanoTime();
         Query query = Retrievals.lexicalQuery(corpus, request.query());
         List<Hit> hits = corpus.read(snapshot -> Retrievals.hits(

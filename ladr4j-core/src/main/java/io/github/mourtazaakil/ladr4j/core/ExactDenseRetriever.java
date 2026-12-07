@@ -23,6 +23,9 @@ import org.apache.lucene.util.Bits;
  */
 public final class ExactDenseRetriever implements Retriever {
 
+    /** Name of this retriever in telemetry. */
+    private static final String NAME = "dense-exact";
+
     private final Corpus corpus;
 
     private ExactDenseRetriever(Corpus corpus) {
@@ -41,6 +44,11 @@ public final class ExactDenseRetriever implements Retriever {
 
     @Override
     public Response retrieve(Request request) {
+        Objects.requireNonNull(request, "request");
+        return corpus.telemetry().retrieve(NAME, request, () -> search(request));
+    }
+
+    private Response search(Request request) {
         long start = System.nanoTime();
         float[] queryVector = corpus.config().encoder().encodeQuery(request.query());
         return corpus.read(snapshot -> {

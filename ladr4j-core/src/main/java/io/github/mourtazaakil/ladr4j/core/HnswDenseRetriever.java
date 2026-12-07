@@ -16,6 +16,9 @@ import org.apache.lucene.search.TopDocs;
  */
 public final class HnswDenseRetriever implements Retriever {
 
+    /** Name of this retriever in telemetry. */
+    private static final String NAME = "dense-hnsw";
+
     private final Corpus corpus;
     private final Config config;
 
@@ -48,6 +51,11 @@ public final class HnswDenseRetriever implements Retriever {
 
     @Override
     public Response retrieve(Request request) {
+        Objects.requireNonNull(request, "request");
+        return corpus.telemetry().retrieve(NAME, request, () -> search(request));
+    }
+
+    private Response search(Request request) {
         long start = System.nanoTime();
         float[] queryVector = corpus.config().encoder().encodeQuery(request.query());
         int count = Math.max(request.limit(), config.candidateCount());

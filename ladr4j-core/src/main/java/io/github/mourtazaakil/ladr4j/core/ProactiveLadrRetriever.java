@@ -19,6 +19,9 @@ import org.apache.lucene.search.Query;
  */
 public final class ProactiveLadrRetriever implements Retriever {
 
+    /** Name of this retriever in telemetry. */
+    private static final String NAME = "ladr-proactive";
+
     private final Corpus corpus;
     private final Config config;
 
@@ -51,6 +54,11 @@ public final class ProactiveLadrRetriever implements Retriever {
 
     @Override
     public Response retrieve(Request request) {
+        Objects.requireNonNull(request, "request");
+        return corpus.telemetry().retrieve(NAME, request, () -> search(request));
+    }
+
+    private Response search(Request request) {
         long start = System.nanoTime();
         Query lexicalQuery = Retrievals.lexicalQuery(corpus, request.query());
         float[] queryVector = corpus.config().encoder().encodeQuery(request.query());

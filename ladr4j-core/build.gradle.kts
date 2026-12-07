@@ -9,4 +9,6 @@ dependencies {
     api(libs.lucene.core)
     api(libs.opentelemetry.api)
     implementation(libs.slf4j.api)
+
+    testImplementation(libs.opentelemetry.sdk.testing)
 }
