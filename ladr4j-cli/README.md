@@ -16,7 +16,7 @@ so that Lucene compares vectors with SIMD instructions.
 | Option | Default | Meaning |
 |---|---|---|
 | `--model` | `MULTILINGUAL_E5_SMALL` | Embedding model, a preset of `ladr4j-encoder-onnx`. Use the model the corpus was indexed with. |
-| `--cache` | `~/.cache/ladr4j` | Directory of downloaded models (and, for `bench`, of datasets and indexed corpora). |
+| `--cache` | `~/.cache/ladr4j` | Directory of downloaded models (and, for `bench`, of datasets, indexed corpora and encoded vectors). |
 | `--corpus` | required | Directory of the corpus (`index`, `search`, `serve`). |
 | `--graph-degree` | 32 | Neighbors per document in the graph (`index`, `search`, `serve`). A corpus can only be reopened with the degree it was created with. |
 | `--retriever` | `ADAPTIVE_LADR` | Retrieval strategy (`search`, `serve`): `BM25`, `EXACT_DENSE`, `HNSW_DENSE`, `RRF_HYBRID`, `PROACTIVE_LADR` or `ADAPTIVE_LADR`, in any case. |
@@ -110,8 +110,10 @@ Only one process may have a corpus open at a time: stop `serve` before running `
 
 Evaluates the six retrievers of `ladr4j-core` on a BEIR dataset and prints a Markdown table of quality
 (nDCG@10, R@10, R@100), latency (p50, p95) and documents scored per query.
-Queries are encoded once before the measurement: latencies are those of retrieval, and the mean encoding time is
-reported separately.
+Every text is encoded once: the vectors are kept in `<cache>/vectors/<dataset>-<model>.vectors`, so indexing the dataset
+again, or a subset of it with `--queries`, never encodes a text again. The command reports how many vectors it encoded,
+in how much time, and how many came from that file. Queries are encoded before the measurement: latencies are those of
+retrieval only.
 
 ```shell
 ladr4j bench --dataset scifact

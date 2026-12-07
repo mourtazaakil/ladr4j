@@ -41,7 +41,7 @@ System.out.print(report.toMarkdown());
 |---|---|
 | `bench.beir` | `BeirDataset`: download (archives pinned by checksum) and load a dataset; `Qrels`: relevance judgments. |
 | `bench.metric` | `Metric` and its implementations `NdcgMetric`, `RecallMetric`, `MrrMetric`, each created with `at(k)`. |
-| `bench.run` | `Benchmark` runs every query against every retriever; `BenchmarkReport` holds the mean of each metric, the latency percentiles (p50, p95) and the mean number of documents scored, and renders them as Markdown. |
+| `bench.run` | `CachedEncoder` keeps the vectors of another encoder in a file, so that a text is encoded once for all the runs; `Benchmark` runs every query against every retriever; `BenchmarkReport` holds the mean of each metric, the latency percentiles (p50, p95) and the mean number of documents scored, and renders them as Markdown. |
 
 ## Configuration
 
@@ -49,5 +49,17 @@ System.out.print(report.toMarkdown());
 |---|---|---|
 | `limit` | 100 | Hits requested per query; must cover the largest metric cutoff. |
 | `warmupQueries` | 100 | Queries each retriever answers before any retriever is measured, so that the JIT compiler and the page cache are warm. |
+
+`CachedEncoder.open(encoder, file, encoderId)` wraps an encoder with a persistent cache of vectors. Passages and queries
+with the same text get different vectors, and a file written for another encoder identifier, dimension or similarity is
+rejected. Only keys and offsets are held in memory.
+
+```java
+try (CachedEncoder encoder = CachedEncoder.open(onnxEncoder, Path.of("cache/quora.vectors"), "multilingual_e5_small")) {
+    Corpus corpus = Corpus.open(directory, Corpus.Config.of(encoder));
+    // ...
+    System.out.println(encoder.computedVectors() + " vectors encoded in " + encoder.computingTime());
+}
+```
 
 Latency is wall-clock time per query, measured sequentially on one thread.
