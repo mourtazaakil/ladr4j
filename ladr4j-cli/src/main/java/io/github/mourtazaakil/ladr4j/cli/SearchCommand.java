@@ -9,6 +9,7 @@ import io.github.mourtazaakil.ladr4j.core.Request;
 import io.github.mourtazaakil.ladr4j.core.Retriever;
 import java.io.PrintWriter;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.Callable;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
@@ -65,6 +66,7 @@ final class SearchCommand implements Callable<Integer> {
             for (int index = 0; index < hits.size(); index++) {
                 Hit hit = hits.get(index);
                 out.printf(
+                        Locale.ROOT,
                         "%2d  %.4f  %s  %s%n",
                         index + 1,
                         hit.score(),

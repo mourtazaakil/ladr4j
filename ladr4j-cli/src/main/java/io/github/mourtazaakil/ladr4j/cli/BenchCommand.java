@@ -94,13 +94,18 @@ final class BenchCommand implements Callable<Integer> {
                         corpusPath,
                         Corpus.Config.of(CachingEncoder.of(onnxEncoder)).withGraphDegree(graphOptions.graphDegree()))) {
             if (corpus.size() != data.corpus().size()) {
-                out.printf("Indexing %d documents into %s...%n", data.corpus().size(), corpusPath);
+                out.printf(
+                        Locale.ROOT,
+                        "Indexing %d documents into %s...%n",
+                        data.corpus().size(),
+                        corpusPath);
                 out.flush();
                 Batches.addAll(corpus, data.corpus(), out);
                 corpus.commit();
             }
             Duration encoding = encodeQueries(corpus, data);
             out.printf(
+                    Locale.ROOT,
                     "Query encoding, excluded from the latencies below: %.2f ms per query on average.%n%n",
                     encoding.toNanos() / NANOS_PER_MILLISECOND / data.queries().size());
             BenchmarkReport report = Benchmark.of(Benchmark.Config.defaults()).run(data, retrievers(corpus), metrics());
