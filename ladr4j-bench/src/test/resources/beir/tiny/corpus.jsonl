@@ -1,0 +1,4 @@
+{"_id": "d1", "title": "First title", "text": "First text."}
+{"_id": "d2", "title": "", "text": "Second text without title."}
+{"_id": "d3", "title": "Only a title", "text": ""}
+{"_id": "d4", "title": "Fourth", "text": "Fourth text."}

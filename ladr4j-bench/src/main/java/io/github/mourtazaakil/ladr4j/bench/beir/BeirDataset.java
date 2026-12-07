@@ -1,0 +1,200 @@
+/*
+ * Copyright 2026 mourtazaakil
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package io.github.mourtazaakil.ladr4j.bench.beir;
+
+import io.github.mourtazaakil.ladr4j.core.Document;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Consumer;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * A dataset in the BEIR format: a corpus, queries and the relevance judgments of one split.
+ *
+ * <p>The text of a document is built as BEIR's own evaluation does: the title, a space and the text, stripped; a
+ * document without title has its text alone. Documents whose text is blank after that are not loaded, because a
+ * {@link Document} cannot be blank. Only the queries that have judgments in the chosen split are kept.
+ *
+ * @param name the name of the dataset, not blank
+ * @param corpus the documents, in the order of the corpus file; the list is copied and immutable
+ * @param queries the text of each query, by query id; the map is copied and immutable
+ * @param qrels the relevance judgments of the queries
+ */
+public record BeirDataset(String name, List<Document> corpus, Map<String, String> queries, Qrels qrels) {
+
+    private static final String CORPUS_FILE = "corpus.jsonl";
+    private static final String QUERIES_FILE = "queries.jsonl";
+    private static final String QRELS_DIRECTORY = "qrels";
+    private static final String QRELS_EXTENSION = ".tsv";
+    private static final String ID_FIELD = "_id";
+    private static final String TITLE_FIELD = "title";
+    private static final String TEXT_FIELD = "text";
+    private static final String TITLE_SEPARATOR = " ";
+    private static final String QRELS_SEPARATOR = "\t";
+    private static final int QRELS_COLUMNS = 3;
+    private static final int QUERY_COLUMN = 0;
+    private static final int DOCUMENT_COLUMN = 1;
+    private static final int SCORE_COLUMN = 2;
+
+    private static final JsonMapper MAPPER = JsonMapper.builder().build();
+
+    /**
+     * Creates a dataset.
+     *
+     * @throws NullPointerException if an argument is {@code null}
+     * @throws IllegalArgumentException if {@code name} is blank
+     */
+    public BeirDataset {
+        Objects.requireNonNull(name, "name");
+        if (name.isBlank()) {
+            throw new IllegalArgumentException("name must not be blank");
+        }
+        corpus = List.copyOf(corpus);
+        queries = Map.copyOf(queries);
+        Objects.requireNonNull(qrels, "qrels");
+    }
+
+    /**
+     * Loads a dataset from a directory in the BEIR format.
+     *
+     * <p>The directory holds {@code corpus.jsonl}, {@code queries.jsonl} and {@code qrels/<split>.tsv}. The name of
+     * the dataset is the name of the directory.
+     *
+     * @param directory the directory of the dataset
+     * @param split the split whose judgments are loaded, for example {@code "test"}
+     * @return the dataset
+     * @throws NullPointerException if an argument is {@code null}
+     * @throws IllegalArgumentException if a file is malformed or the split has no judgment for a known query
+     * @throws UncheckedIOException if a file cannot be read
+     */
+    public static BeirDataset load(Path directory, String split) {
+        Objects.requireNonNull(directory, "directory");
+        Objects.requireNonNull(split, "split");
+        var qrelsFile = directory.resolve(QRELS_DIRECTORY).resolve(split + QRELS_EXTENSION);
+        try {
+            var allQueries = readQueries(directory.resolve(QUERIES_FILE));
+            var judgments = readJudgments(qrelsFile, allQueries.keySet());
+            var queries = new LinkedHashMap<String, String>();
+            allQueries.forEach((id, text) -> {
+                if (judgments.containsKey(id)) {
+                    queries.put(id, text);
+                }
+            });
+            var name = Objects.requireNonNull(directory.toAbsolutePath().getFileName())
+                    .toString();
+            return new BeirDataset(name, readCorpus(directory.resolve(CORPUS_FILE)), queries, new Qrels(judgments));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot load dataset from " + directory, e);
+        }
+    }
+
+    /**
+     * Downloads a dataset from the BEIR download host, unless it is already in the cache, and returns its directory.
+     *
+     * <p>The archive is verified against the MD5 published by BEIR when one is pinned for the dataset
+     * ({@code scifact}, {@code nfcorpus}, {@code fiqa} and {@code trec-covid}); other datasets are not verified. The
+     * archive is written to a temporary file and extracted into a temporary directory, which is moved atomically
+     * to {@code cacheDirectory/name}: a failed download leaves nothing behind. Archive entries that would be
+     * extracted outside that directory are rejected.
+     *
+     * @param name the BEIR name of the dataset, for example {@code "scifact"}
+     * @param cacheDirectory the directory that holds downloaded datasets; created if it does not exist
+     * @return the directory of the dataset, to pass to {@link #load(Path, String)}
+     * @throws NullPointerException if an argument is {@code null}
+     * @throws IllegalArgumentException if the name is not a plain dataset name, the checksum does not match or the
+     *     archive is malformed
+     * @throws UncheckedIOException if the download or the extraction fails
+     */
+    public static Path download(String name, Path cacheDirectory) {
+        Objects.requireNonNull(name, "name");
+        return new BeirDownloader(BeirDownloader.DEFAULT_BASE_URI)
+                .download(name, cacheDirectory, BeirArchive.md5Of(name).orElse(null));
+    }
+
+    private static List<Document> readCorpus(Path file) throws IOException {
+        var corpus = new ArrayList<Document>();
+        forEachJsonLine(file, node -> {
+            var title = node.path(TITLE_FIELD).asString("");
+            var text = node.path(TEXT_FIELD).asString("");
+            var combined = (title + TITLE_SEPARATOR + text).strip();
+            if (!combined.isEmpty()) {
+                corpus.add(Document.of(node.path(ID_FIELD).asString(""), combined));
+            }
+        });
+        return corpus;
+    }
+
+    private static Map<String, String> readQueries(Path file) throws IOException {
+        var queries = new LinkedHashMap<String, String>();
+        forEachJsonLine(
+                file,
+                node -> queries.put(
+                        node.path(ID_FIELD).asString(""), node.path(TEXT_FIELD).asString("")));
+        return queries;
+    }
+
+    /** Reads the judgments of the known queries; the first line of the file is a header. */
+    private static Map<String, Map<String, Integer>> readJudgments(Path file, Set<String> knownQueries)
+            throws IOException {
+        var judgments = new HashMap<String, Map<String, Integer>>();
+        try (BufferedReader reader = Files.newBufferedReader(file)) {
+            reader.readLine();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.isBlank()) {
+                    continue;
+                }
+                var columns = line.split(QRELS_SEPARATOR, -1);
+                if (columns.length < QRELS_COLUMNS) {
+                    throw new IllegalArgumentException("Malformed judgment in " + file + ": " + line);
+                }
+                var queryId = columns[QUERY_COLUMN];
+                if (knownQueries.contains(queryId)) {
+                    var score = parseScore(columns[SCORE_COLUMN], file);
+                    judgments.computeIfAbsent(queryId, id -> new HashMap<>()).put(columns[DOCUMENT_COLUMN], score);
+                }
+            }
+        }
+        return judgments;
+    }
+
+    private static int parseScore(String score, Path file) {
+        try {
+            return Integer.parseInt(score.strip());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Malformed relevance score in " + file + ": " + score, e);
+        }
+    }
+
+    private static void forEachJsonLine(Path file, Consumer<JsonNode> action) throws IOException {
+        try (BufferedReader reader = Files.newBufferedReader(file)) {
+            String line;
+            int number = 0;
+            while ((line = reader.readLine()) != null) {
+                number++;
+                if (line.isBlank()) {
+                    continue;
+                }
+                try {
+                    action.accept(MAPPER.readTree(line));
+                } catch (JacksonException e) {
+                    throw new IllegalArgumentException("Malformed JSON in " + file + " at line " + number, e);
+                }
+            }
+        }
+    }
+}
