@@ -11,11 +11,12 @@ import picocli.CommandLine.Option;
 /** The option that chooses the retriever, shared by the commands that query a corpus. */
 final class RetrieverOptions {
 
+    private static final RetrieverStrategy DEFAULT_STRATEGY = RetrieverStrategy.ADAPTIVE_LADR;
+
     @Option(
             names = "--retriever",
-            defaultValue = "ADAPTIVE_LADR",
             description = "Retrieval strategy, one of ${COMPLETION-CANDIDATES} (default: ${DEFAULT-VALUE}).")
-    private RetrieverStrategy strategy = RetrieverStrategy.ADAPTIVE_LADR;
+    private RetrieverStrategy strategy = DEFAULT_STRATEGY;
 
     /** Creates the chosen retriever over a corpus. */
     Retriever create(Corpus corpus) {

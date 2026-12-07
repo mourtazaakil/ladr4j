@@ -24,14 +24,14 @@ final class ServeCommand implements Callable<Integer> {
     private final CorpusOptions corpusOptions = new CorpusOptions();
 
     @Mixin
-    private final ModelOptions models = new ModelOptions();
+    private final ModelOptions modelOptions = new ModelOptions();
 
     @Mixin
     private final RetrieverOptions retrieverOptions = new RetrieverOptions();
 
     @Override
     public Integer call() {
-        try (OpenedCorpus opened = corpusOptions.openExisting(models);
+        try (OpenedCorpus opened = corpusOptions.openExisting(modelOptions);
                 Ladr4jMcpServer server = Ladr4jMcpServer.of(retrieverOptions.create(opened.corpus()))) {
             server.serveStdio();
         }

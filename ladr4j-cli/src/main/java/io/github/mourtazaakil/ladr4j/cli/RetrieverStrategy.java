@@ -17,22 +17,33 @@ import io.github.mourtazaakil.ladr4j.core.RrfHybridRetriever;
 enum RetrieverStrategy {
 
     /** Lexical search with {@link Bm25Retriever}. */
-    BM25,
+    BM25("BM25"),
 
     /** Exhaustive dense search with {@link ExactDenseRetriever}. */
-    EXACT_DENSE,
+    EXACT_DENSE("Dense, exact"),
 
     /** Approximate dense search with {@link HnswDenseRetriever}. */
-    HNSW_DENSE,
+    HNSW_DENSE("Dense, HNSW"),
 
     /** BM25 and HNSW fused by Reciprocal Rank Fusion, with {@link RrfHybridRetriever}. */
-    RRF_HYBRID,
+    RRF_HYBRID("Hybrid, RRF"),
 
     /** One-pass LADR with {@link ProactiveLadrRetriever}. */
-    PROACTIVE_LADR,
+    PROACTIVE_LADR("LADR, proactive"),
 
     /** Iterative LADR with {@link AdaptiveLadrRetriever}. */
-    ADAPTIVE_LADR;
+    ADAPTIVE_LADR("LADR, adaptive");
+
+    private final String label;
+
+    RetrieverStrategy(String label) {
+        this.label = label;
+    }
+
+    /** Returns the name under which reports list this strategy. */
+    String label() {
+        return label;
+    }
 
     /** Creates the retriever of this strategy over a corpus. */
     Retriever create(Corpus corpus) {

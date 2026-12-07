@@ -60,7 +60,7 @@ final class IndexCommand implements Callable<Integer> {
     private final CorpusOptions corpusOptions = new CorpusOptions();
 
     @Mixin
-    private final ModelOptions models = new ModelOptions();
+    private final ModelOptions modelOptions = new ModelOptions();
 
     @Option(
             names = "--input",
@@ -74,7 +74,7 @@ final class IndexCommand implements Callable<Integer> {
     @Override
     public Integer call() {
         PrintWriter out = spec.commandLine().getOut();
-        try (OpenedCorpus opened = corpusOptions.open(models)) {
+        try (OpenedCorpus opened = corpusOptions.open(modelOptions)) {
             Corpus corpus = opened.corpus();
             int count = addAll(corpus);
             corpus.commit();

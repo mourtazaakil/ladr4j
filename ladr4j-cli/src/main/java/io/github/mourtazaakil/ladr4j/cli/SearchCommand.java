@@ -26,6 +26,7 @@ import picocli.CommandLine.Spec;
 final class SearchCommand implements Callable<Integer> {
 
     private static final String WORD_SEPARATOR = " ";
+    private static final int DEFAULT_LIMIT = 5;
     private static final String NO_HITS = "No passage matches the query.";
 
     @Spec
@@ -36,16 +37,16 @@ final class SearchCommand implements Callable<Integer> {
     private final CorpusOptions corpusOptions = new CorpusOptions();
 
     @Mixin
-    private final ModelOptions models = new ModelOptions();
+    private final ModelOptions modelOptions = new ModelOptions();
 
     @Mixin
     private final RetrieverOptions retrieverOptions = new RetrieverOptions();
 
     @Option(
             names = "--limit",
-            defaultValue = "5",
+            defaultValue = "" + DEFAULT_LIMIT,
             description = "Maximum number of passages to print (default: ${DEFAULT-VALUE}).")
-    private int limit = 5;
+    private int limit = DEFAULT_LIMIT;
 
     @Parameters(paramLabel = "<query>", arity = "1..*", description = "What to look for, in natural language.")
     private List<String> query = List.of();
@@ -53,7 +54,7 @@ final class SearchCommand implements Callable<Integer> {
     @Override
     public Integer call() {
         PrintWriter out = spec.commandLine().getOut();
-        try (OpenedCorpus opened = corpusOptions.openExisting(models)) {
+        try (OpenedCorpus opened = corpusOptions.openExisting(modelOptions)) {
             Retriever retriever = retrieverOptions.create(opened.corpus());
             List<Hit> hits = retriever
                     .retrieve(Request.of(String.join(WORD_SEPARATOR, query), limit))

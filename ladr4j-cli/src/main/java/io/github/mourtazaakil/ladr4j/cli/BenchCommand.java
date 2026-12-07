@@ -11,14 +11,8 @@ import io.github.mourtazaakil.ladr4j.bench.metric.RecallMetric;
 import io.github.mourtazaakil.ladr4j.bench.run.Benchmark;
 import io.github.mourtazaakil.ladr4j.bench.run.BenchmarkReport;
 import io.github.mourtazaakil.ladr4j.bench.run.CachingEncoder;
-import io.github.mourtazaakil.ladr4j.core.AdaptiveLadrRetriever;
-import io.github.mourtazaakil.ladr4j.core.Bm25Retriever;
 import io.github.mourtazaakil.ladr4j.core.Corpus;
-import io.github.mourtazaakil.ladr4j.core.ExactDenseRetriever;
-import io.github.mourtazaakil.ladr4j.core.HnswDenseRetriever;
-import io.github.mourtazaakil.ladr4j.core.ProactiveLadrRetriever;
 import io.github.mourtazaakil.ladr4j.core.Retriever;
-import io.github.mourtazaakil.ladr4j.core.RrfHybridRetriever;
 import io.github.mourtazaakil.ladr4j.encoder.onnx.OnnxEncoder;
 import java.io.PrintWriter;
 import java.nio.file.Path;
@@ -46,6 +40,8 @@ import picocli.CommandLine.Spec;
         versionProvider = VersionProvider.class)
 final class BenchCommand implements Callable<Integer> {
 
+    private static final String DEFAULT_DATASET = "scifact";
+    private static final String DEFAULT_SPLIT = "test";
     private static final int NDCG_CUTOFF = 10;
     private static final int SHORT_RECALL_CUTOFF = 10;
     private static final int LONG_RECALL_CUTOFF = 100;
@@ -60,24 +56,21 @@ final class BenchCommand implements Callable<Integer> {
 
     @Option(
             names = "--dataset",
-            defaultValue = "scifact",
+            defaultValue = DEFAULT_DATASET,
             description = "BEIR dataset name (default: ${DEFAULT-VALUE}).")
-    private String dataset = "scifact";
+    private String dataset = DEFAULT_DATASET;
 
     @Option(
             names = "--split",
-            defaultValue = "test",
+            defaultValue = DEFAULT_SPLIT,
             description = "Split of the judgments (default: ${DEFAULT-VALUE}).")
-    private String split = "test";
+    private String split = DEFAULT_SPLIT;
 
     @Mixin
-    private final ModelOptions models = new ModelOptions();
+    private final ModelOptions modelOptions = new ModelOptions();
 
-    @Option(
-            names = "--graph-degree",
-            defaultValue = "32",
-            description = "Neighbors per document in the graph (default: ${DEFAULT-VALUE}).")
-    private int graphDegree = Corpus.Config.DEFAULT_GRAPH_DEGREE;
+    @Mixin
+    private final GraphOptions graphOptions = new GraphOptions();
 
     @Option(names = "--queries", description = "Evaluate only this many queries, the first ones by id (default: all).")
     private @Nullable Integer queryLimit;
@@ -85,20 +78,21 @@ final class BenchCommand implements Callable<Integer> {
     @Override
     public Integer call() {
         PrintWriter out = spec.commandLine().getOut();
-        BeirDataset loaded =
-                BeirDataset.load(BeirDataset.download(dataset, models.cache().resolve(DATASETS_DIRECTORY)), split);
+        BeirDataset loaded = BeirDataset.load(
+                BeirDataset.download(dataset, modelOptions.cache().resolve(DATASETS_DIRECTORY)), split);
         BeirDataset data = queryLimit == null ? loaded : loaded.withQueryLimit(queryLimit);
-        Path corpusPath = models.cache()
+        Path corpusPath = modelOptions
+                .cache()
                 .resolve(CORPORA_DIRECTORY)
                 .resolve(String.join(
                         CORPUS_NAME_SEPARATOR,
                         dataset,
-                        models.model().name().toLowerCase(Locale.ROOT),
-                        Integer.toString(graphDegree)));
-        try (OnnxEncoder onnxEncoder = models.openEncoder();
+                        modelOptions.model().name().toLowerCase(Locale.ROOT),
+                        Integer.toString(graphOptions.graphDegree())));
+        try (OnnxEncoder onnxEncoder = modelOptions.openEncoder();
                 Corpus corpus = Corpus.open(
                         corpusPath,
-                        Corpus.Config.of(CachingEncoder.of(onnxEncoder)).withGraphDegree(graphDegree))) {
+                        Corpus.Config.of(CachingEncoder.of(onnxEncoder)).withGraphDegree(graphOptions.graphDegree()))) {
             if (corpus.size() != data.corpus().size()) {
                 out.printf("Indexing %d documents into %s...%n", data.corpus().size(), corpusPath);
                 out.flush();
@@ -125,12 +119,9 @@ final class BenchCommand implements Callable<Integer> {
 
     private static Map<String, Retriever> retrievers(Corpus corpus) {
         Map<String, Retriever> retrievers = new LinkedHashMap<>();
-        retrievers.put("BM25", Bm25Retriever.of(corpus));
-        retrievers.put("Dense, exact", ExactDenseRetriever.of(corpus));
-        retrievers.put("Dense, HNSW", HnswDenseRetriever.of(corpus));
-        retrievers.put("Hybrid, RRF", RrfHybridRetriever.of(corpus));
-        retrievers.put("LADR, proactive", ProactiveLadrRetriever.of(corpus));
-        retrievers.put("LADR, adaptive", AdaptiveLadrRetriever.of(corpus));
+        for (RetrieverStrategy strategy : RetrieverStrategy.values()) {
+            retrievers.put(strategy.label(), strategy.create(corpus));
+        }
         return retrievers;
     }
 
