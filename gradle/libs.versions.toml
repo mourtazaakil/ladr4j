@@ -1,0 +1,36 @@
+# Every dependency version of the build lives here, and only here.
+
+[versions]
+assertj = "3.27.7"
+errorprone = "2.53.0"
+errorprone-plugin = "5.2.0"
+jspecify = "1.0.1"
+junit = "6.1.3"
+lucene = "10.6.0"
+nullaway = "0.14.4"
+opentelemetry = "1.68.0"
+palantir-java-format = "2.103.0"
+slf4j = "2.0.20"
+spotless = "8.12.0"
+
+[libraries]
+# Runtime
+jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
+lucene-core = { module = "org.apache.lucene:lucene-core", version.ref = "lucene" }
+opentelemetry-api = { module = "io.opentelemetry:opentelemetry-api", version.ref = "opentelemetry" }
+opentelemetry-bom = { module = "io.opentelemetry:opentelemetry-bom", version.ref = "opentelemetry" }
+slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
+
+# Test
+assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+
+# Static analysis
+errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }
+nullaway = { module = "com.uber.nullaway:nullaway", version.ref = "nullaway" }
+
+# Build logic (Gradle plugins used by the convention plugins)
+gradle-plugin-errorprone = { module = "net.ltgt.gradle:gradle-errorprone-plugin", version.ref = "errorprone-plugin" }
+gradle-plugin-spotless = { module = "com.diffplug.spotless:spotless-plugin-gradle", version.ref = "spotless" }
