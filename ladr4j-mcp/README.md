@@ -44,6 +44,10 @@ try (OnnxEncoder encoder = OnnxEncoder.open(Model.MULTILINGUAL_E5_SMALL);
 The corpus and the retriever stay owned by you: close them after the server. `close()` stops a running
 `serveStdio()` from another thread.
 
+Standard input can be served once per process: the SDK reads it on a non-daemon thread that stays blocked in a read
+after `close()`, and would swallow the input of a later server, so a second `serveStdio()` in the same JVM throws
+`IllegalStateException`. End a program that serves standard input with `System.exit` after `close()`.
+
 ## The `search` tool
 
 | Argument | Type | Meaning |
@@ -76,12 +80,15 @@ modified copies.
 
 ## Standard output
 
-Standard output is the protocol channel: a stray line would corrupt it. While `serveStdio()` runs, the process-wide
-`System.out` is redirected to standard error, and the library itself logs through SLF4J only. Use a logging backend
-that writes to standard error (SLF4J Simple does by default).
+Standard output is the protocol channel: a stray line would corrupt it. While `serveStdio()` runs, later uses of
+the process-wide `System.out` are redirected to standard error, and the library itself logs through SLF4J only.
+Code that captured standard output earlier (a console log appender configured for standard output,
+`FileDescriptor.out`, native code) still writes to the channel: configure your loggers to write to standard error
+(SLF4J Simple does by default).
 
-When the input closes, the server waits two seconds before it stops, so that a client that writes its requests and
-closes the pipe immediately still receives the answers.
+When the input closes, the server waits until the calls in flight are answered, for at most 30 seconds, then stops;
+it stops at once when nothing is pending. A client that writes its requests and closes the pipe immediately still
+receives the answers, unless they are still pending after 30 seconds: those are dropped.
 
 ## Using it from an agent
 
@@ -112,4 +119,4 @@ The same `command` and `args` work in any client that launches stdio servers.
 ## Thread-safety
 
 `Ladr4jMcpServer` is thread-safe. A server serves once: after `serveStdio()` returned or `close()` was called, create
-another one.
+another one (and standard input cannot be served again in the same process).

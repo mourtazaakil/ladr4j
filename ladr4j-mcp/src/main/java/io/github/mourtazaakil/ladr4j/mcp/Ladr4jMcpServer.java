@@ -12,6 +12,7 @@ import io.modelcontextprotocol.server.transport.StdioServerTransportProvider;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.PrintStream;
+import java.time.Duration;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
@@ -28,13 +29,24 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <p>{@link #serveStdio()} speaks the protocol over standard input and output, which is how desktop agents and IDEs
  * launch a local server. The server does not own the retriever or its corpus: close them after the server.
  *
- * <p>The SDK reads the input on a thread of its own, which may stay blocked in a read until the input closes: a
- * program that serves standard input should end with {@code System.exit} once {@link #serveStdio()} returned.
+ * <p>The SDK reads the input on a non-daemon thread of its own, which stays blocked in a read of standard input after
+ * {@link #close()}. That thread would swallow the input of a later server, so standard input can be served once per
+ * process: a second {@link #serveStdio()} in the same JVM fails. A program that serves standard input should end with
+ * {@code System.exit} once {@link #serveStdio()} returned or the server was closed.
+ *
+ * <p>When the input reaches its end, the server waits for the calls still being answered, for at most
+ * 30 seconds, then stops. Answers still pending after that time are dropped.
  *
  * <p>Instances are thread-safe. A server serves once: it cannot be started again after {@link #serveStdio()} returned
  * or {@link #close()} was called.
  */
 public final class Ladr4jMcpServer implements AutoCloseable {
+
+    // The SDK's reader thread stays blocked on System.in after close(), so System.in can be served only once.
+    private static final AtomicBoolean STDIN_SERVED = new AtomicBoolean();
+
+    /** The longest the server waits for pending answers once its input is exhausted. */
+    private static final Duration PENDING_ANSWERS_TIMEOUT = Duration.ofSeconds(30);
 
     private final SearchTool searchTool;
     private final Config config;
@@ -75,13 +87,25 @@ public final class Ladr4jMcpServer implements AutoCloseable {
     /**
      * Serves the protocol over standard input and output, until the input is closed or {@link #close()} is called.
      *
-     * <p>The method blocks. Standard output carries the protocol, so while the server runs the process-wide standard
-     * output is redirected to standard error: nothing else can corrupt the channel. Log to standard error only.
-     * Standard input is read but never closed.
+     * <p>The method blocks. Standard output carries the protocol, so while the server runs the process-wide
+     * {@code System.out} is redirected to standard error: later uses of it cannot corrupt the channel. Code that
+     * captured standard output earlier (a console log appender configured for standard output,
+     * {@link java.io.FileDescriptor#out}, native code) still writes to the channel: configure loggers to write to
+     * standard error. Standard input is read but never closed.
      *
-     * @throws IllegalStateException if the server was already started or closed
+     * <p>When the input reaches its end, the server waits until the calls in flight are answered, for at most 30
+     * seconds, and returns at once when none is pending; answers still pending after that time are dropped.
+     *
+     * <p>Standard input can be served once per process, because the SDK's reader thread stays blocked on it after
+     * {@link #close()}: end the program with {@code System.exit} once this method returned.
+     *
+     * @throws IllegalStateException if the server was already started or closed, or if standard input was already
+     *     served by a server of this process
      */
     public void serveStdio() {
+        if (started.get() || !STDIN_SERVED.compareAndSet(false, true)) {
+            throw new IllegalStateException(alreadyStarted());
+        }
         PrintStream channel = System.out;
         System.setOut(System.err);
         try {
@@ -96,7 +120,9 @@ public final class Ladr4jMcpServer implements AutoCloseable {
             throw new IllegalStateException(alreadyStarted());
         }
         McpSyncServer running = McpServer.sync(new StdioServerTransportProvider(
-                        McpJsonDefaults.getMapper(), new EndOfInputStream(input, stopped::countDown), output))
+                        McpJsonDefaults.getMapper(),
+                        new EndOfInputStream(input, this::endOfInput),
+                        new FlushNotifyingOutputStream(output, searchTool::responseWritten)))
                 .serverInfo(config.name(), config.version())
                 .toolCall(searchTool.definition(), searchTool::call)
                 .build();
@@ -109,9 +135,19 @@ public final class Ladr4jMcpServer implements AutoCloseable {
         }
     }
 
+    // Lets the calls in flight answer before the SDK is told to stop; returns at once when none is pending.
+    private void endOfInput() {
+        searchTool.awaitIdle(PENDING_ANSWERS_TIMEOUT);
+        stopped.countDown();
+    }
+
     /**
      * Stops the server: {@link #serveStdio()} returns. Closing a server that is not serving, or already closed, has no
      * other effect than preventing it from starting.
+     *
+     * <p>Closing does not unblock the SDK's reader thread when the server served standard input: it stays blocked in a
+     * read, so standard input cannot be served again in this process, and the program should end with
+     * {@code System.exit}.
      */
     @Override
     public void close() {
@@ -120,7 +156,7 @@ public final class Ladr4jMcpServer implements AutoCloseable {
     }
 
     private static String alreadyStarted() {
-        return "The server was already started or closed";
+        return "The server was already started or closed, or standard input was already served by this process";
     }
 
     /**
