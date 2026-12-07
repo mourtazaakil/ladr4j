@@ -16,7 +16,8 @@ import picocli.CommandLine.Mixin;
 @Command(
         name = "serve",
         description = "Serve a corpus to MCP-capable agents over standard input and output.",
-        mixinStandardHelpOptions = true)
+        mixinStandardHelpOptions = true,
+        versionProvider = VersionProvider.class)
 final class ServeCommand implements Callable<Integer> {
 
     @Mixin

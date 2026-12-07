@@ -18,7 +18,11 @@ import picocli.CommandLine.Parameters;
 import picocli.CommandLine.Spec;
 
 /** Searches a corpus and prints the ranked hits: rank, score, id and the first line of the text. */
-@Command(name = "search", description = "Search a corpus and print the best passages.", mixinStandardHelpOptions = true)
+@Command(
+        name = "search",
+        description = "Search a corpus and print the best passages.",
+        mixinStandardHelpOptions = true,
+        versionProvider = VersionProvider.class)
 final class SearchCommand implements Callable<Integer> {
 
     private static final String WORD_SEPARATOR = " ";

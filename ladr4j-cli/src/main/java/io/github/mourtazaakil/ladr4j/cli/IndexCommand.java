@@ -34,7 +34,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Command(
         name = "index",
         description = "Add the documents of a JSON Lines file to a corpus, creating the corpus if needed.",
-        mixinStandardHelpOptions = true)
+        mixinStandardHelpOptions = true,
+        versionProvider = VersionProvider.class)
 final class IndexCommand implements Callable<Integer> {
 
     private static final int BATCH_SIZE = 256;

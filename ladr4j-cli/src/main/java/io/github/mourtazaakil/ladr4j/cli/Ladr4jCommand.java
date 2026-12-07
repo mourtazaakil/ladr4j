@@ -14,6 +14,7 @@ import picocli.CommandLine.ParseResult;
         name = "ladr4j",
         description = "Lexically-accelerated dense retrieval on Apache Lucene.",
         mixinStandardHelpOptions = true,
+        versionProvider = VersionProvider.class,
         subcommands = {IndexCommand.class, SearchCommand.class, ServeCommand.class, BenchCommand.class})
 public final class Ladr4jCommand {
 
@@ -28,7 +29,7 @@ public final class Ladr4jCommand {
         System.exit(commandLine().execute(arguments));
     }
 
-    private static CommandLine commandLine() {
+    static CommandLine commandLine() {
         return new CommandLine(new Ladr4jCommand())
                 .setCaseInsensitiveEnumValuesAllowed(true)
                 .setExecutionExceptionHandler(Ladr4jCommand::report);

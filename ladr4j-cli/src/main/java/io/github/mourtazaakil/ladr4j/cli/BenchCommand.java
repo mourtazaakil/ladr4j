@@ -42,7 +42,8 @@ import picocli.CommandLine.Spec;
 @Command(
         name = "bench",
         description = "Compare BM25, dense, hybrid and LADR retrieval on a BEIR dataset.",
-        mixinStandardHelpOptions = true)
+        mixinStandardHelpOptions = true,
+        versionProvider = VersionProvider.class)
 final class BenchCommand implements Callable<Integer> {
 
     private static final int NDCG_CUTOFF = 10;
