@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import org.jspecify.annotations.Nullable;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
@@ -87,10 +88,14 @@ final class BenchCommand implements Callable<Integer> {
             description = "Neighbors per document in the graph (default: ${DEFAULT-VALUE}).")
     private int graphDegree = Corpus.Config.DEFAULT_GRAPH_DEGREE;
 
+    @Option(names = "--queries", description = "Evaluate only this many queries, the first ones by id (default: all).")
+    private @Nullable Integer queryLimit;
+
     @Override
     public Integer call() {
         PrintWriter out = spec.commandLine().getOut();
-        BeirDataset data = BeirDataset.load(BeirDataset.download(dataset, cache.resolve(DATASETS_DIRECTORY)), split);
+        BeirDataset loaded = BeirDataset.load(BeirDataset.download(dataset, cache.resolve(DATASETS_DIRECTORY)), split);
+        BeirDataset data = queryLimit == null ? loaded : loaded.withQueryLimit(queryLimit);
         Path corpusPath = cache.resolve(CORPORA_DIRECTORY)
                 .resolve(String.join(
                         CORPUS_NAME_SEPARATOR,
