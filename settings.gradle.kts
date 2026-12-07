@@ -17,4 +17,5 @@ include(
     "ladr4j-cli",
     "ladr4j-core",
     "ladr4j-encoder-onnx",
+    "ladr4j-langchain4j",
 )
