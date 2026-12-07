@@ -62,6 +62,7 @@ If one method is `encodeQuery`, its counterpart is `encodePassages`.
   * Default parameter values → `Config.defaults()` of the type they configure, backed by `DEFAULT_*` constants.
   * File names and format versions → the type that reads and writes the file.
 * User-facing messages are built in one place per type (a private static method), never duplicated.
+* Format strings used once are written inline, so that Error Prone can check them against their arguments.
 
 ## 3. Nullness and errors
 
