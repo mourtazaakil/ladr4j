@@ -93,6 +93,25 @@ The command downloads the dataset and the model, indexes the corpus once, then e
 test queries and prints a Markdown table of quality, latency and documents scored. Queries are encoded before the
 measurement, so latencies compare retrieval, not the embedding model.
 
+### Results on Quora
+
+522,931 documents, the first 1,000 test queries by id, `multilingual-e5-small` embeddings, graph degree 32,
+100 hits per query, one query at a time on a 4-vCPU cloud machine with JDK 21. Latencies exclude query encoding
+(4.2 ms on average).
+
+| Retriever | nDCG@10 | Recall@100 | p50 (ms) | p95 (ms) | Documents scored |
+| --- | --- | --- | --- | --- | --- |
+| BM25 | 0.719 | 0.945 | 3.35 | 6.28 | 0 |
+| Dense, exact | 0.868 | 0.994 | 87.99 | 101.13 | 522,931 |
+| Dense, HNSW | 0.866 | 0.991 | 3.97 | 5.14 | 100 |
+| Hybrid, RRF | 0.812 | 0.993 | 5.92 | 8.86 | 100 |
+| LADR, proactive | 0.867 | 0.992 | 4.68 | 8.07 | 1,739 |
+| LADR, adaptive | 0.868 | 0.993 | 3.98 | 6.60 | 712 |
+
+Adaptive LADR reaches the quality of exhaustive dense search while scoring 0.14% of the corpus, 22 times faster.
+It is as fast as HNSW here, and needs no approximate index tuning: its seeds come from BM25, which the corpus has
+anyway. Run `ladr4j bench --dataset quora --queries 1000` to reproduce it on your machine.
+
 ## Documentation
 
 * [Architecture](docs/architecture.md): how the corpus, the graph and the retrievers work, storage, concurrency, telemetry.
