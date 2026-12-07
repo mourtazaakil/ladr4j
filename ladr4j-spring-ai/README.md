@@ -41,27 +41,32 @@ ladr4j:
     path: /var/lib/my-app/corpus
 ```
 
-With an `EmbeddingModel` bean (from any Spring AI model starter) in the application:
+With an `EmbeddingModel` bean and a chat model (both from a Spring AI model starter) in the application, the
+auto-configured `Corpus` is filled once, and the `ChatClient` answers with the retrieved documents as context:
 
 ```java
-@Service
-class Assistant {
+@SpringBootApplication
+public class Application {
 
-    private final ChatClient chatClient;
+    public static void main(String[] args) {
+        SpringApplication.run(Application.class, args);
+    }
 
-    Assistant(ChatClient.Builder builder, Ladr4jDocumentRetriever documentRetriever, Corpus corpus) {
-        this.chatClient = builder
-                .defaultAdvisors(RetrievalAugmentationAdvisor.builder().documentRetriever(documentRetriever).build())
-                .build();
+    @Bean
+    ApplicationRunner demo(Corpus corpus, Ladr4jDocumentRetriever documentRetriever, ChatClient.Builder builder) {
+        return arguments -> {
+            corpus.add(List.of(io.github.mourtazaakil.ladr4j.core.Document.of("paris", "Paris is the capital of France")));
+            corpus.commit();
+
+            ChatClient chatClient = builder.defaultAdvisors(RetrievalAugmentationAdvisor.builder()
+                            .documentRetriever(documentRetriever)
+                            .build())
+                    .build();
+            String answer = chatClient.prompt().user("What is the capital of France?").call().content();
+            System.out.println(answer);
+        };
     }
 }
-```
-
-Fill the corpus with the injected `Corpus`:
-
-```java
-corpus.add(List.of(io.github.mourtazaakil.ladr4j.core.Document.of("paris", "Paris is the capital of France")));
-corpus.commit();
 ```
 
 The corpus is closed, and its pending changes committed, when the application context closes.
