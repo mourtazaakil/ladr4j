@@ -130,6 +130,9 @@ It also takes `--model` and `--cache`, described above.
 | `--reindex` | off | Delete the corpus of this run, and only it (a directory under `<cache>/corpora`; anything else is refused), and build it again, so that the build is measured. Encoded vectors are kept, so rebuilding does not encode again. |
 | `--merge` / `--no-merge` | `--merge` | Merge the index into one segment after building it, and report the merge (wall time, CPU time, bytes written) in the build report. Comparing methods on several segments penalizes HNSW, which searches each segment's graph; the merge itself is costly because Lucene rebuilds the HNSW graph, so it is charged to the build. A reused corpus is not merged again: add `--reindex` to build, merge and measure. |
 | `--documents` | all | Index only this many documents: every document judged for the kept queries, then a fixed sample of the others (the same count always picks the same documents; a larger count is a superset). Applied after `--queries`. The corpus is stored apart (`...-n<count>`). |
+| `--limit` | 100 | Hits requested per query. Keep it at least 100 so that Recall@100 is meaningful. |
+| `--sweep` | off | Run each method over a grid of its own parameters instead of its defaults, so that methods are compared as quality/latency curves (see below). |
+| `--csv <file>` | none | Also write the results to this CSV file: `retriever`, one column per metric, `p50 ms`, `p95 ms`, `documents scored`. |
 
 The output starts with an environment line (Java version and vendor, processors, maximum heap, whether
 `jdk.incubator.vector` is present, operating system and architecture). When the corpus is built, a build report follows,
@@ -143,3 +146,19 @@ only on the same subset. A subset needs no new encoding once the full dataset ha
 
 The first run downloads the dataset and the model and indexes the corpus (in batches of 1000, with progress); later runs with the same dataset, model and
 degree reuse the index.
+
+### Parameter sweep
+
+`--sweep` replaces the one row per method by a grid, one row per configuration, labeled with its parameters:
+BM25 and exact dense search once; HNSW `candidates` in 10, 20, 50, 100, 200, 500; RRF hybrid `candidates` in 50, 100, 200, 500;
+proactive LADR `seeds` in 10, 20, 50, 100, 200; adaptive LADR `seeds` in 10, 20, 50, 100 by `width` in 8, 16, 32
+(for example `LADR, adaptive (seeds=20, width=16)`). Every configuration is warmed up before any is measured.
+
+HNSW and RRF fetch `max(limit, candidates)` candidates, so with the default `--limit 100` a candidate count below 100
+changes nothing. Those values are merged into one row at the limit (`candidates=100`) instead of being measured several
+times; lower `--limit` to sweep below 100. Plot the CSV (`--csv sweep.csv`) as Recall@100 or nDCG@10 against p50 latency to
+read each method's Pareto frontier.
+
+```shell
+ladr4j bench --dataset scifact --sweep --csv sweep.csv
+```

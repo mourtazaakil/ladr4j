@@ -33,7 +33,12 @@ BenchmarkReport report = Benchmark.of(Benchmark.Config.defaults()).run(
         Map.of("BM25", Bm25Retriever.of(corpus), "LADR, adaptive", AdaptiveLadrRetriever.of(corpus)),
         List.of(NdcgMetric.at(10), RecallMetric.at(100)));
 System.out.print(report.toMarkdown());
+Files.writeString(Path.of("results.csv"), report.toCsv());
 ```
+
+To compare methods as quality/latency curves, pass one entry per configuration (for example several `candidateCount`
+values of the same retriever, under distinct names). Every retriever is warmed up before any is measured, so the order
+of the entries does not favor any of them.
 
 ## Packages
 
@@ -41,7 +46,7 @@ System.out.print(report.toMarkdown());
 |---|---|
 | `bench.beir` | `BeirDataset`: download (archives pinned by checksum) and load a dataset; `Qrels`: relevance judgments. |
 | `bench.metric` | `Metric` and its implementations `NdcgMetric`, `RecallMetric`, `MrrMetric`, each created with `at(k)`. |
-| `bench.run` | `CachedEncoder` keeps the vectors of another encoder in a file, so that a text is encoded once for all the runs; `Benchmark` runs every query against every retriever; `BenchmarkReport` holds the mean of each metric, the latency percentiles (p50, p95) and the mean number of documents scored, and renders them as Markdown; `ResourceMeter` meters a phase (wall time, process CPU time, peak heap, bytes written) into a `ResourceUsage`; `IndexingReport` renders the cost of a build (indexing, encoding, later phases such as a merge, index size on disk); `Environment` describes the JVM and the machine. |
+| `bench.run` | `CachedEncoder` keeps the vectors of another encoder in a file, so that a text is encoded once for all the runs; `Benchmark` runs every query against every retriever; `BenchmarkReport` holds the mean of each metric, the latency percentiles (p50, p95) and the mean number of documents scored, and renders them as Markdown (`toMarkdown()`) or CSV (`toCsv()`, one line per retriever, to plot quality against latency); `ResourceMeter` meters a phase (wall time, process CPU time, peak heap, bytes written) into a `ResourceUsage`; `IndexingReport` renders the cost of a build (indexing, encoding, later phases such as a merge, index size on disk); `Environment` describes the JVM and the machine. |
 
 ## Configuration
 

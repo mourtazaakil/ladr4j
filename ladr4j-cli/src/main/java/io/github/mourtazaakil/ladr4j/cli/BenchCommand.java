@@ -112,6 +112,22 @@ final class BenchCommand implements Callable<Integer> {
                     + " A reused corpus is left as it is.")
     private boolean merge = true;
 
+    @Option(
+            names = "--limit",
+            defaultValue = "" + Benchmark.Config.DEFAULT_LIMIT,
+            description = "Hits requested per query (default: ${DEFAULT-VALUE}); at least the largest recall cutoff"
+                    + " (" + LONG_RECALL_CUTOFF + ") for that recall to be meaningful.")
+    private int limit = Benchmark.Config.DEFAULT_LIMIT;
+
+    @Option(
+            names = "--sweep",
+            description = "Run each method over a grid of its own parameters (HNSW and RRF candidate count, LADR seed"
+                    + " count and expansion width) instead of its defaults, to compare quality/latency curves.")
+    private boolean sweep;
+
+    @Option(names = "--csv", paramLabel = "<file>", description = "Also write the results to this CSV file.")
+    private @Nullable Path csvFile;
+
     @Override
     public Integer call() {
         PrintWriter out = spec.commandLine().getOut();
@@ -177,11 +193,25 @@ final class BenchCommand implements Callable<Integer> {
                     encoder.computingTime().toMillis() / MILLIS_PER_SECOND,
                     requested - encoder.computedVectors(),
                     vectorsPath);
-            BenchmarkReport report = Benchmark.of(Benchmark.Config.defaults()).run(data, retrievers(corpus), metrics());
+            Map<String, Retriever> compared = sweep ? SweepGrid.retrievers(corpus, limit) : retrievers(corpus);
+            Benchmark.Config config = new Benchmark.Config(limit, Benchmark.Config.DEFAULT_WARMUP_QUERIES);
+            BenchmarkReport report = Benchmark.of(config).run(data, compared, metrics());
             out.print(report.toMarkdown());
+            if (csvFile != null) {
+                writeCsv(csvFile, report);
+                out.printf(Locale.ROOT, "%nResults written to %s.%n", csvFile);
+            }
             out.flush();
         }
         return 0;
+    }
+
+    private static void writeCsv(Path file, BenchmarkReport report) {
+        try {
+            Files.writeString(file, report.toCsv());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** Merges the index into one segment, measuring what it costs. */
