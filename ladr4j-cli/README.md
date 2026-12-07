@@ -21,7 +21,7 @@ so that Lucene compares vectors with SIMD instructions.
 | `--graph-degree` | 32 | Neighbors per document in the graph (`index`, `search`, `serve`). A corpus can only be reopened with the degree it was created with. |
 | `--retriever` | `ADAPTIVE_LADR` | Retrieval strategy (`search`, `serve`): `BM25`, `EXACT_DENSE`, `HNSW_DENSE`, `RRF_HYBRID`, `PROACTIVE_LADR` or `ADAPTIVE_LADR`, in any case. |
 
-Logs go to standard error. A failure is reported in one line on standard error, with a non-zero exit code.
+`ladr4j --version` (and `--version` on any command) prints the tool name and version. Logs go to standard error. A failure is reported in one line on standard error, with a non-zero exit code.
 
 ## `ladr4j index`
 
@@ -66,6 +66,16 @@ ladr4j search --corpus data/corpus --limit 3 "What is the capital of France?"
 | Option | Default | Meaning |
 |---|---|---|
 | `--limit` | 5 | Maximum number of passages to print. |
+| `--filter key=value` | none | Keep only the documents whose metadata maps `key` to `value`. Repeatable: several values for the same key accept a document that has any of them, different keys must all match. |
+
+For example, passages from `geography.md` or `history.md` that are in English:
+
+```shell
+ladr4j search --corpus data/corpus --filter source=geography.md --filter source=history.md --filter lang=en "capital of France"
+```
+
+Values are compared exactly, as strings, with the `metadata` given to `ladr4j index`; a document without the key is
+not accepted. A `--filter` without `=` or with an empty key is an error.
 
 The corpus must exist: a mistyped directory is an error, not an empty corpus.
 

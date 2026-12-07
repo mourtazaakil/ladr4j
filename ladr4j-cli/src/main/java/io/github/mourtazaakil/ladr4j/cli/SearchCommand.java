@@ -4,12 +4,14 @@
  */
 package io.github.mourtazaakil.ladr4j.cli;
 
+import io.github.mourtazaakil.ladr4j.core.Filter;
 import io.github.mourtazaakil.ladr4j.core.Hit;
 import io.github.mourtazaakil.ladr4j.core.Request;
 import io.github.mourtazaakil.ladr4j.core.Retriever;
 import java.io.PrintWriter;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
@@ -49,16 +51,25 @@ final class SearchCommand implements Callable<Integer> {
             description = "Maximum number of passages to print (default: ${DEFAULT-VALUE}).")
     private int limit = DEFAULT_LIMIT;
 
+    @Option(
+            names = "--filter",
+            paramLabel = "<key=value>",
+            description = "Keep only the documents whose metadata has this value; repeat the option to add conditions:"
+                    + " several values for the same key accept any of them, different keys must all match.")
+    private List<String> filters = List.of();
+
     @Parameters(paramLabel = "<query>", arity = "1..*", description = "What to look for, in natural language.")
     private List<String> query = List.of();
 
     @Override
     public Integer call() {
         PrintWriter out = spec.commandLine().getOut();
+        Request request = Request.of(String.join(WORD_SEPARATOR, query), limit);
+        Optional<Filter> filter = FilterParser.parse(filters);
         try (OpenedCorpus opened = corpusOptions.openExisting(modelOptions)) {
             Retriever retriever = retrieverOptions.create(opened.corpus());
             List<Hit> hits = retriever
-                    .retrieve(Request.of(String.join(WORD_SEPARATOR, query), limit))
+                    .retrieve(filter.map(request::withFilter).orElse(request))
                     .hits();
             if (hits.isEmpty()) {
                 out.println(NO_HITS);
