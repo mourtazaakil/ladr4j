@@ -4,6 +4,7 @@
 assertj = "3.27.7"
 errorprone = "2.53.0"
 errorprone-plugin = "5.2.0"
+jackson = "3.3.0"
 jspecify = "1.0.1"
 junit = "6.1.3"
 lucene = "10.6.0"
@@ -18,6 +19,7 @@ tokenizers = "0.41.0"
 [libraries]
 # Runtime
 djl-tokenizers = { module = "ai.djl.huggingface:tokenizers", version.ref = "tokenizers" }
+jackson-databind = { module = "tools.jackson.core:jackson-databind", version.ref = "jackson" }
 jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
 lucene-core = { module = "org.apache.lucene:lucene-core", version.ref = "lucene" }
 onnxruntime = { module = "com.microsoft.onnxruntime:onnxruntime", version.ref = "onnxruntime" }
