@@ -42,7 +42,11 @@ ladr4j index --corpus data/corpus --input documents.jsonl
 |---|---|---|
 | `--input` | required | The JSON Lines file. |
 
-Documents are encoded and added in batches, then committed once; the command prints how many it indexed.
+The whole file is read and checked before the corpus is opened: a missing or unreadable file, or a malformed line
+(reported with the file and the line number, for example a metadata value that is not a string), is an error that
+creates or changes nothing. The documents are then encoded and added in batches of 1000, with progress on standard
+output, and committed once; the command prints how many it indexed. An encoding or index failure midway may leave the
+batches already added committed.
 
 ## `ladr4j search`
 
@@ -112,5 +116,5 @@ It also takes `--model` and `--cache`, described above.
 | `--graph-degree` | 32 | Neighbors per document in the graph. |
 | `--queries` | all | Evaluate only this many queries, the first ones by id, to keep a run short on a large dataset. |
 
-The first run downloads the dataset and the model and indexes the corpus; later runs with the same dataset, model and
+The first run downloads the dataset and the model and indexes the corpus (in batches of 1000, with progress); later runs with the same dataset, model and
 degree reuse the index.

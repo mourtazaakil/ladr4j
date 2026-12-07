@@ -96,7 +96,7 @@ final class BenchCommand implements Callable<Integer> {
             if (corpus.size() != data.corpus().size()) {
                 out.printf("Indexing %d documents into %s...%n", data.corpus().size(), corpusPath);
                 out.flush();
-                corpus.add(data.corpus());
+                Batches.addAll(corpus, data.corpus(), out);
                 corpus.commit();
             }
             Duration encoding = encodeQueries(corpus, data);
