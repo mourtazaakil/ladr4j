@@ -127,6 +127,10 @@ It also takes `--model` and `--cache`, described above.
 | `--split` | `test` | Split of the relevance judgments. |
 | `--graph-degree` | 32 | Neighbors per document in the graph. |
 | `--queries` | all | Evaluate only this many queries, the first ones by id, to keep a run short on a large dataset. |
+| `--documents` | all | Index only this many documents: every document judged for the kept queries, then a fixed sample of the others (the same count always picks the same documents; a larger count is a superset). Applied after `--queries`. The corpus is stored apart (`...-n<count>`). |
+
+With `--documents`, the distractors are sampled, so absolute scores are higher than on the full corpus: compare methods
+only on the same subset. A subset needs no new encoding once the full dataset has been encoded.
 
 The first run downloads the dataset and the model and indexes the corpus (in batches of 1000, with progress); later runs with the same dataset, model and
 degree reuse the index.

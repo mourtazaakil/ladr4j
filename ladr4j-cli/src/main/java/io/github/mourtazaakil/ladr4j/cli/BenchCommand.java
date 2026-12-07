@@ -16,6 +16,7 @@ import io.github.mourtazaakil.ladr4j.core.Retriever;
 import io.github.mourtazaakil.ladr4j.encoder.onnx.OnnxEncoder;
 import java.io.PrintWriter;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -47,6 +48,7 @@ final class BenchCommand implements Callable<Integer> {
     private static final String DATASETS_DIRECTORY = "datasets";
     private static final String CORPORA_DIRECTORY = "corpora";
     private static final String CORPUS_NAME_SEPARATOR = "-";
+    private static final String DOCUMENT_COUNT_PREFIX = "n";
     private static final double MILLIS_PER_SECOND = 1000.0;
     private static final String VECTORS_DIRECTORY = "vectors";
     private static final String VECTORS_EXTENSION = ".vectors";
@@ -76,18 +78,21 @@ final class BenchCommand implements Callable<Integer> {
     @Option(names = "--queries", description = "Evaluate only this many queries, the first ones by id (default: all).")
     private @Nullable Integer queryLimit;
 
+    @Option(
+            names = "--documents",
+            description = "Index only this many documents: those judged for the queries, then a fixed sample of the"
+                    + " others (default: all).")
+    private @Nullable Integer documentLimit;
+
     @Override
     public Integer call() {
         PrintWriter out = spec.commandLine().getOut();
         BeirDataset loaded = BeirDataset.load(
                 BeirDataset.download(dataset, modelOptions.cache().resolve(DATASETS_DIRECTORY)), split);
-        BeirDataset data = queryLimit == null ? loaded : loaded.withQueryLimit(queryLimit);
+        BeirDataset queried = queryLimit == null ? loaded : loaded.withQueryLimit(queryLimit);
+        BeirDataset data = documentLimit == null ? queried : queried.withCorpusLimit(documentLimit);
         String modelName = modelOptions.model().name().toLowerCase(Locale.ROOT);
-        Path corpusPath = modelOptions
-                .cache()
-                .resolve(CORPORA_DIRECTORY)
-                .resolve(String.join(
-                        CORPUS_NAME_SEPARATOR, dataset, modelName, Integer.toString(graphOptions.graphDegree())));
+        Path corpusPath = modelOptions.cache().resolve(CORPORA_DIRECTORY).resolve(corpusDirectoryName(modelName));
         Path vectorsPath = modelOptions
                 .cache()
                 .resolve(VECTORS_DIRECTORY)
@@ -123,6 +128,15 @@ final class BenchCommand implements Callable<Integer> {
             out.flush();
         }
         return 0;
+    }
+
+    /** The corpus directory name; a limited corpus gets the requested document count, as its content differs. */
+    private String corpusDirectoryName(String modelName) {
+        var parts = new ArrayList<>(List.of(dataset, modelName, Integer.toString(graphOptions.graphDegree())));
+        if (documentLimit != null) {
+            parts.add(DOCUMENT_COUNT_PREFIX + documentLimit);
+        }
+        return String.join(CORPUS_NAME_SEPARATOR, parts);
     }
 
     private static Map<String, Retriever> retrievers(Corpus corpus) {
