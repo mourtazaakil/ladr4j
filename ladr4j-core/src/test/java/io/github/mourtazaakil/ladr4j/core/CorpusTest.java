@@ -103,6 +103,32 @@ class CorpusTest {
         }
     }
 
+    @Test
+    void rebuildingTheGraphRemovesDeletedDocumentsFromIt() {
+        int count = 200;
+        int deletedCount = 20;
+        int degree = 8;
+        List<Document> documents = Corpora.randomDocuments(count, SEED);
+
+        try (Corpus corpus = Corpus.open(path, Corpus.Config.of(ENCODER).withGraphDegree(degree))) {
+            corpus.add(documents);
+            // Added in one batch, document i has ordinal i.
+            corpus.delete(documents.subList(0, deletedCount).stream()
+                    .map(Document::id)
+                    .toList());
+
+            corpus.rebuildGraph();
+
+            List<Integer> linked = corpus.read(snapshot -> IntStream.range(0, count)
+                    .flatMap(ordinal -> IntStream.of(snapshot.graph().neighbors(ordinal)))
+                    .boxed()
+                    .toList());
+            assertThat(linked)
+                    .isNotEmpty()
+                    .allSatisfy(neighbor -> assertThat(neighbor).isGreaterThanOrEqualTo(deletedCount));
+        }
+    }
+
     // Fraction of the exact nearest neighbors of every document that the graph links it to.
     private static double graphRecall(Snapshot snapshot, List<float[]> vectors, int degree) {
         int found = 0;
