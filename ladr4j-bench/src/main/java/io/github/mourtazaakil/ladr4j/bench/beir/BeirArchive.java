@@ -17,6 +17,7 @@ enum BeirArchive {
     SCIFACT("scifact", "5f7d1de60b170fc8027bb7898e2efca1"),
     NFCORPUS("nfcorpus", "a89dba18a62ef92f7d323ec890a0d38d"),
     FIQA("fiqa", "17918ed23cd04fb15047f73e6c3bd9d9"),
+    QUORA("quora", "18fb154900ba42a600f84b839c173167"),
     TREC_COVID("trec-covid", "ce62140cb23feb9becf6270d0d1fe6d1");
 
     private final String datasetName;

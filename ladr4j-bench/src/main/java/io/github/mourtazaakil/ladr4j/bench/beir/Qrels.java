@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * The relevance judgments of a set of queries.
@@ -35,6 +36,24 @@ public record Qrels(Map<String, Map<String, Integer>> judgments) {
         var copy = new HashMap<String, Map<String, Integer>>();
         judgments.forEach((queryId, documents) -> copy.put(queryId, Map.copyOf(documents)));
         judgments = Map.copyOf(copy);
+    }
+
+    /**
+     * Returns the judgments of some queries only.
+     *
+     * @param queryIds the ids of the queries kept
+     * @return the judgments of those of these queries that have some
+     * @throws IllegalArgumentException if none of these queries has a judgment
+     */
+    public Qrels restrictedTo(Set<String> queryIds) {
+        var kept = new HashMap<String, Map<String, Integer>>();
+        queryIds.forEach(queryId -> {
+            var documents = judgments.get(queryId);
+            if (documents != null) {
+                kept.put(queryId, documents);
+            }
+        });
+        return new Qrels(kept);
     }
 
     /**
