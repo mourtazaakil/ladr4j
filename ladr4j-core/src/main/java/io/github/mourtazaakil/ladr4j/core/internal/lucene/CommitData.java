@@ -1,0 +1,111 @@
+/*
+ * Copyright 2026 mourtazaakil
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package io.github.mourtazaakil.ladr4j.core.internal.lucene;
+
+import java.util.Map;
+import org.apache.lucene.index.VectorSimilarityFunction;
+
+/**
+ * The corpus state recorded in each Lucene commit, next to the documents it describes.
+ *
+ * <p>Because it is written by the same atomic operation as the documents, the graph generation and the next ordinal can
+ * never disagree with the committed documents.
+ *
+ * @param formatVersion the version of the corpus format
+ * @param graphGeneration the generation of the graph file that matches this commit, or {@link #NO_GRAPH}
+ * @param nextOrdinal the ordinal the next added document receives
+ * @param dimension the number of components of every vector
+ * @param similarity the function that compares vectors
+ * @param degree the maximum number of neighbors per node of the graph
+ */
+public record CommitData(
+        int formatVersion,
+        long graphGeneration,
+        int nextOrdinal,
+        int dimension,
+        VectorSimilarityFunction similarity,
+        int degree) {
+
+    /** Version of the corpus format written by this release. */
+    public static final int FORMAT_VERSION_CURRENT = 1;
+
+    /** Graph generation of a corpus that has never been committed with a graph. */
+    public static final long NO_GRAPH = -1;
+
+    private static final String FORMAT_VERSION = "ladr4j.format.version";
+    private static final String GRAPH_GENERATION = "ladr4j.graph.generation";
+    private static final String NEXT_ORDINAL = "ladr4j.ordinal.next";
+    private static final String DIMENSION = "ladr4j.vector.dimension";
+    private static final String SIMILARITY = "ladr4j.vector.similarity";
+    private static final String DEGREE = "ladr4j.graph.degree";
+
+    /**
+     * Returns the state of a new, empty corpus.
+     *
+     * @param dimension the number of components of every vector
+     * @param similarity the function that compares vectors
+     * @param degree the maximum number of neighbors per node
+     * @return the initial state
+     */
+    public static CommitData initial(int dimension, VectorSimilarityFunction similarity, int degree) {
+        return new CommitData(FORMAT_VERSION_CURRENT, NO_GRAPH, 0, dimension, similarity, degree);
+    }
+
+    /**
+     * Reads the state from the user data of a Lucene commit.
+     *
+     * @param userData the commit user data
+     * @return the state
+     * @throws IllegalStateException if the commit was not written by ladr4j, or by an unsupported version
+     */
+    public static CommitData fromUserData(Map<String, String> userData) {
+        int formatVersion = Integer.parseInt(required(userData, FORMAT_VERSION));
+        if (formatVersion != FORMAT_VERSION_CURRENT) {
+            throw new IllegalStateException("unsupported corpus format version " + formatVersion
+                    + ", this release reads version " + FORMAT_VERSION_CURRENT);
+        }
+        return new CommitData(
+                formatVersion,
+                Long.parseLong(required(userData, GRAPH_GENERATION)),
+                Integer.parseInt(required(userData, NEXT_ORDINAL)),
+                Integer.parseInt(required(userData, DIMENSION)),
+                VectorSimilarityFunction.valueOf(required(userData, SIMILARITY)),
+                Integer.parseInt(required(userData, DEGREE)));
+    }
+
+    /**
+     * Writes the state as Lucene commit user data.
+     *
+     * @return the commit user data
+     */
+    public Map<String, String> toUserData() {
+        return Map.of(
+                FORMAT_VERSION, Integer.toString(formatVersion),
+                GRAPH_GENERATION, Long.toString(graphGeneration),
+                NEXT_ORDINAL, Integer.toString(nextOrdinal),
+                DIMENSION, Integer.toString(dimension),
+                SIMILARITY, similarity.name(),
+                DEGREE, Integer.toString(degree));
+    }
+
+    /**
+     * Returns a copy with another graph generation and next ordinal.
+     *
+     * @param newGraphGeneration the graph generation
+     * @param newNextOrdinal the next ordinal
+     * @return the new state
+     */
+    public CommitData withProgress(long newGraphGeneration, int newNextOrdinal) {
+        return new CommitData(formatVersion, newGraphGeneration, newNextOrdinal, dimension, similarity, degree);
+    }
+
+    private static String required(Map<String, String> userData, String key) {
+        String value = userData.get(key);
+        if (value == null) {
+            throw new IllegalStateException("not a ladr4j corpus: the last commit has no '" + key + "'");
+        }
+        return value;
+    }
+}
