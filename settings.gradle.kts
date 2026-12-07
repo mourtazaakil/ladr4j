@@ -18,5 +18,6 @@ include(
     "ladr4j-core",
     "ladr4j-encoder-onnx",
     "ladr4j-langchain4j",
+    "ladr4j-mcp",
     "ladr4j-spring-ai",
 )
