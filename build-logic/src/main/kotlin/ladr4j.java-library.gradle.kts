@@ -2,6 +2,7 @@
 
 plugins {
     id("ladr4j.java-conventions")
+    id("ladr4j.publishing")
     `java-library`
 }
 

@@ -8,6 +8,7 @@ jackson = "3.3.0"
 jspecify = "1.0.1"
 junit = "6.1.3"
 lucene = "10.6.0"
+maven-publish-plugin = "0.37.0"
 nullaway = "0.14.4"
 onnxruntime = "1.32.0"
 opentelemetry = "1.68.0"
@@ -40,4 +41,5 @@ nullaway = { module = "com.uber.nullaway:nullaway", version.ref = "nullaway" }
 
 # Build logic (Gradle plugins used by the convention plugins)
 gradle-plugin-errorprone = { module = "net.ltgt.gradle:gradle-errorprone-plugin", version.ref = "errorprone-plugin" }
+gradle-plugin-maven-publish = { module = "com.vanniktech:gradle-maven-publish-plugin", version.ref = "maven-publish-plugin" }
 gradle-plugin-spotless = { module = "com.diffplug.spotless:spotless-plugin-gradle", version.ref = "spotless" }

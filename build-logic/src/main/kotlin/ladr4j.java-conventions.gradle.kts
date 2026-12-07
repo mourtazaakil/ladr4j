@@ -10,10 +10,6 @@ plugins {
     id("com.diffplug.spotless")
 }
 
-java {
-    withSourcesJar()
-    withJavadocJar()
-}
 
 dependencies {
     errorprone(catalog.library("errorprone-core"))
