@@ -146,9 +146,9 @@ Per-query structures (visited set, heaps) are sized to the work, not to the corp
 
 * Vector comparisons go through Lucene, which uses SIMD through the Panama Vector API when the JVM runs with
   `--add-modules jdk.incubator.vector`. The CLI and the container image do it by default.
-* LADR prefetches the vectors of a batch of candidates before scoring them, so that memory-mapped pages are read ahead.
 * The visited set is a sparse bitset: its cost depends on the number of candidates, not on the corpus size.
-* Filters are evaluated once per request into a bitset, then checked in constant time per candidate.
+* Filters are evaluated once per request into a bitset (one bit per document), then checked in constant time per candidate.
+* Graph construction searches the neighbors of new documents in parallel; only the final update of the lists is sequential.
 
 ## 4. Telemetry
 
