@@ -13,4 +13,5 @@ rootProject.name = "ladr4j"
 
 include(
     "ladr4j-core",
+    "ladr4j-encoder-onnx",
 )
