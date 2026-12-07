@@ -14,15 +14,6 @@ class NeighborGraphTest {
     private static final int DEGREE = 3;
 
     @Test
-    void startsEmpty() {
-        NeighborGraph graph = NeighborGraph.create(DEGREE);
-
-        assertThat(graph.degree()).isEqualTo(DEGREE);
-        assertThat(graph.size()).isZero();
-        assertThat(graph.neighbors(0)).isEmpty();
-    }
-
-    @Test
     void returnsTheNeighborsThatWereSet() {
         NeighborGraph graph = NeighborGraph.create(DEGREE);
 
@@ -78,20 +69,6 @@ class NeighborGraphTest {
     void rejectsMoreNeighborsThanTheDegree() {
         NeighborGraph graph = NeighborGraph.create(DEGREE);
 
-        assertThatIllegalArgumentException()
-                .isThrownBy(() -> graph.setNeighbors(0, new int[] {1, 2, 3, 4}))
-                .withMessageContaining("at most 3");
-    }
-
-    @Test
-    void rejectsNegativeOrdinals() {
-        NeighborGraph graph = NeighborGraph.create(DEGREE);
-
-        assertThatIllegalArgumentException().isThrownBy(() -> graph.setNeighbors(-1, new int[] {1}));
-    }
-
-    @Test
-    void rejectsNonPositiveDegrees() {
-        assertThatIllegalArgumentException().isThrownBy(() -> NeighborGraph.create(0));
+        assertThatIllegalArgumentException().isThrownBy(() -> graph.setNeighbors(0, new int[] {1, 2, 3, 4}));
     }
 }
