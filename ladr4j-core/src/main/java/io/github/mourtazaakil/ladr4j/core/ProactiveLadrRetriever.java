@@ -22,6 +22,8 @@ public final class ProactiveLadrRetriever implements Retriever {
     /** Name of this retriever in telemetry. */
     private static final String NAME = "ladr-proactive";
 
+    private static final int[] NO_SEEDS = new int[0];
+
     private final Corpus corpus;
     private final Config config;
 
@@ -65,13 +67,18 @@ public final class ProactiveLadrRetriever implements Retriever {
         Query filter = Retrievals.filterQuery(request);
         return corpus.read(snapshot -> {
             var exploration = new GraphExploration(snapshot, queryVector, filter, request.limit());
-            int[] seeds = exploration.visitSeeds(lexicalQuery, config.seedCount());
-            for (int seed : seeds) {
-                exploration.visitNeighbors(seed);
+            int budget = config.seedCount() * snapshot.graph().degree();
+            int[] seeds = NO_SEEDS;
+            if (!exploration.visitAllAcceptedWithin(budget)) {
+                seeds = exploration.visitSeeds(lexicalQuery, config.seedCount());
+                for (int seed : seeds) {
+                    exploration.visitNeighbors(seed);
+                }
             }
             return new Response(
                     Retrievals.hitsOfOrdinals(snapshot, exploration.best().drain(), request.limit()),
-                    new Response.Statistics(seeds.length, exploration.scored(), 1, Retrievals.since(start)));
+                    new Response.Statistics(
+                            seeds.length, exploration.scored(), seeds.length == 0 ? 0 : 1, Retrievals.since(start)));
         });
     }
 

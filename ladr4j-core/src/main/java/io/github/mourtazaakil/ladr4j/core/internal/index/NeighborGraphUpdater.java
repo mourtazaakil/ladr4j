@@ -7,9 +7,10 @@ package io.github.mourtazaakil.ladr4j.core.internal.index;
 import io.github.mourtazaakil.ladr4j.core.internal.graph.NeighborGraph;
 import io.github.mourtazaakil.ladr4j.core.internal.lucene.Fields;
 import java.io.IOException;
-import java.io.UncheckedIOException;
+import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.stream.IntStream;
+import java.util.List;
+import java.util.concurrent.ForkJoinTask;
 import org.apache.lucene.search.KnnFloatVectorQuery;
 import org.apache.lucene.search.ScoreDoc;
 import org.apache.lucene.search.TopDocs;
@@ -78,30 +79,58 @@ public final class NeighborGraphUpdater {
     }
 
     // Returns the nearest neighbors of consecutive ordinals, or null for an ordinal without a live document. Each task
-    // reads vectors through its own reader, as Lucene's vector values are not thread-safe; the searcher is.
+    // reads vectors through its own reader, as Lucene's vector values are not thread-safe; the searcher is. Every task
+    // is joined before returning, even when one fails, so that none outlives the snapshot the caller then releases.
     private static int[] @Nullable [] nearestInParallel(Snapshot snapshot, int firstOrdinal, int count)
             throws IOException {
         int[] @Nullable [] nearest = new int[count][];
         int degree = snapshot.graph().degree();
-        int chunks = Math.ceilDiv(count, CHUNK_SIZE);
-        try {
-            IntStream.range(0, chunks).parallel().forEach(chunk -> {
-                try {
-                    VectorReader vectors = snapshot.vectorReader();
-                    int end = Math.min(count, (chunk + 1) * CHUNK_SIZE);
-                    for (int index = chunk * CHUNK_SIZE; index < end; index++) {
-                        int ordinal = firstOrdinal + index;
-                        float[] vector = vectors.copy(ordinal);
-                        nearest[index] = vector == null ? null : nearest(snapshot, ordinal, vector, degree);
-                    }
-                } catch (IOException e) {
-                    throw new UncheckedIOException(e);
+        List<ForkJoinTask<?>> tasks = new ArrayList<>();
+        for (int start = 0; start < count; start += CHUNK_SIZE) {
+            int chunkStart = start;
+            int chunkEnd = Math.min(count, start + CHUNK_SIZE);
+            tasks.add(ForkJoinTask.adapt(() -> {
+                VectorReader vectors = snapshot.vectorReader();
+                for (int index = chunkStart; index < chunkEnd; index++) {
+                    int ordinal = firstOrdinal + index;
+                    float[] vector = vectors.copy(ordinal);
+                    nearest[index] = vector == null ? null : nearest(snapshot, ordinal, vector, degree);
                 }
-            });
-        } catch (UncheckedIOException e) {
-            throw e.getCause();
+                return null;
+            }));
+        }
+        tasks.forEach(ForkJoinTask::fork);
+        @Nullable Throwable failure = null;
+        for (ForkJoinTask<?> task : tasks) {
+            try {
+                task.join();
+            } catch (RuntimeException e) {
+                if (failure == null) {
+                    failure = e;
+                } else {
+                    failure.addSuppressed(e);
+                }
+            }
+        }
+        if (failure != null) {
+            throw unwrap(failure);
         }
         return nearest;
+    }
+
+    // ForkJoinTask.adapt wraps a checked exception in a RuntimeException, and join() may wrap it again when the task
+    // ran
+    // on another thread: the IOException, if any, is somewhere in the cause chain.
+    private static IOException unwrap(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof IOException io) {
+                return io;
+            }
+        }
+        if (failure instanceof RuntimeException runtime) {
+            throw runtime;
+        }
+        return new IOException(failure);
     }
 
     private static int[] nearest(Snapshot snapshot, int ordinal, float[] vector, int degree) throws IOException {
@@ -127,7 +156,8 @@ public final class NeighborGraphUpdater {
         }
         float[] nodeVector = vectors.copy(node);
         if (nodeVector == null) {
-            return; // A deleted node keeps its list as it is: it only serves as a path.
+            return; // A deleted node is never scored nor expanded: its list is left as it is until the graph is
+            // rebuilt.
         }
         int length = current.length + 1;
         int[] ordinals = Arrays.copyOf(current, length);

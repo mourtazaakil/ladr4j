@@ -19,6 +19,10 @@ reference strategies behind one interface, and plugs into LangChain4j, Spring AI
 * **One Lucene index.** Text, metadata, vectors and the HNSW index live in Lucene; vectors are memory-mapped and
   compared with SIMD. The neighbor graph is maintained incrementally as documents are added and committed atomically
   with the index.
+* **Metadata filters.** `Filter.equal`, `anyOf` and `allOf` restrict any retriever to the documents whose metadata
+  match, for multi-tenant or per-language search.
+* **Ready for agents.** A `ContentRetriever` for LangChain4j, a `DocumentRetriever` and Spring Boot auto-configuration
+  for Spring AI, and an MCP server that any MCP-capable agent can call.
 * **Local embeddings.** `ladr4j-encoder-onnx` runs Hugging Face models with ONNX Runtime, pinned and checksummed.
   Or bring the embedding model your application already uses.
 * **Observable.** Spans and metrics through the OpenTelemetry API; no-op unless an SDK or the Java agent is present.
@@ -53,6 +57,19 @@ try (OnnxEncoder encoder = OnnxEncoder.open(Model.MULTILINGUAL_E5_SMALL);
 
 Run the JVM with `--add-modules jdk.incubator.vector` to let Lucene compare vectors with SIMD instructions.
 
+## Command line
+
+```shell
+./gradlew :ladr4j-cli:installDist
+export PATH="$PWD/ladr4j-cli/build/install/ladr4j/bin:$PATH"
+
+ladr4j index --corpus data/corpus --input passages.jsonl     # {"id": "...", "text": "...", "metadata": {...}} per line
+ladr4j search --corpus data/corpus "What is the capital of France?"
+ladr4j serve --corpus data/corpus                            # MCP server over standard input and output
+```
+
+See [`ladr4j-cli`](ladr4j-cli) for every option, and [`ladr4j-mcp`](ladr4j-mcp) to declare the server in an agent.
+
 ## Modules
 
 | Module | Purpose |
@@ -61,19 +78,39 @@ Run the JVM with `--add-modules jdk.incubator.vector` to let Lucene compare vect
 | [`ladr4j-encoder-onnx`](ladr4j-encoder-onnx) | `Encoder` running a Hugging Face model locally with ONNX Runtime. |
 | [`ladr4j-langchain4j`](ladr4j-langchain4j) | `Ladr4jContentRetriever` for LangChain4j RAG, `Langchain4jEncoder` to reuse a LangChain4j `EmbeddingModel`. |
 | [`ladr4j-spring-ai`](ladr4j-spring-ai) | `Ladr4jDocumentRetriever` for Spring AI RAG, `SpringAiEncoder`, and Spring Boot auto-configuration. |
+| [`ladr4j-mcp`](ladr4j-mcp) | `Ladr4jMcpServer`: a Model Context Protocol server that lets any MCP-capable agent search a corpus. |
 | [`ladr4j-bench`](ladr4j-bench) | BEIR datasets, IR metrics and a benchmark runner. |
-| [`ladr4j-cli`](ladr4j-cli) | Command-line tool: `ladr4j bench`. |
+| [`ladr4j-cli`](ladr4j-cli) | Command-line tool: `ladr4j index`, `search`, `serve` (MCP) and `bench`. |
 | [`ladr4j-bom`](ladr4j-bom) | Bill of materials aligning the versions of every module. |
 
 ## Benchmark
 
 ```shell
-./gradlew :ladr4j-cli:installDist
-ladr4j-cli/build/install/ladr4j/bin/ladr4j bench --dataset scifact
+ladr4j bench --dataset scifact
 ```
 
 The command downloads the dataset and the model, indexes the corpus once, then evaluates every retriever on the
-test queries and prints a Markdown table of quality and latency.
+test queries and prints a Markdown table of quality, latency and documents scored. Queries are encoded before the
+measurement, so latencies compare retrieval, not the embedding model.
+
+### Results on Quora
+
+522,931 documents, the first 1,000 test queries by id, `multilingual-e5-small` embeddings, graph degree 32,
+100 hits per query, one query at a time on a 4-vCPU cloud machine with JDK 21. Latencies exclude query encoding
+(4.2 ms on average).
+
+| Retriever | nDCG@10 | Recall@100 | p50 (ms) | p95 (ms) | Documents scored |
+| --- | --- | --- | --- | --- | --- |
+| BM25 | 0.719 | 0.945 | 3.35 | 6.28 | 0 |
+| Dense, exact | 0.868 | 0.994 | 87.99 | 101.13 | 522,931 |
+| Dense, HNSW | 0.866 | 0.991 | 3.97 | 5.14 | 100 |
+| Hybrid, RRF | 0.812 | 0.993 | 5.92 | 8.86 | 100 |
+| LADR, proactive | 0.867 | 0.992 | 4.68 | 8.07 | 1,739 |
+| LADR, adaptive | 0.868 | 0.993 | 3.98 | 6.60 | 712 |
+
+Adaptive LADR reaches the quality of exhaustive dense search while scoring 0.14% of the corpus, 22 times faster.
+It is as fast as HNSW here, and needs no approximate index tuning: its seeds come from BM25, which the corpus has
+anyway. Run `ladr4j bench --dataset quora --queries 1000` to reproduce it on your machine.
 
 ## Documentation
 

@@ -141,6 +141,22 @@ class RetrieverTest {
     }
 
     @Test
+    void ladrReturnsTheExactResultsWhenTheFilterIsSelective() {
+        // One document in five passes: few enough for LADR to score them all rather than explore the graph.
+        Request request =
+                Request.of(documents.get(42).text(), LIMIT).withFilter(Filter.equal(Corpora.BUCKET, Corpora.bucket(0)));
+
+        List<Float> exact = scores(ExactDenseRetriever.of(corpus).retrieve(request));
+
+        assertThat(scores(ProactiveLadrRetriever.of(corpus).retrieve(request)))
+                .zipSatisfy(
+                        exact, (actual, expected) -> assertThat(actual).isCloseTo(expected, within(SCORE_TOLERANCE)));
+        assertThat(scores(AdaptiveLadrRetriever.of(corpus).retrieve(request)))
+                .zipSatisfy(
+                        exact, (actual, expected) -> assertThat(actual).isCloseTo(expected, within(SCORE_TOLERANCE)));
+    }
+
+    @Test
     void ladrScoresFewerDocumentsThanExactSearch() {
         Request request = Request.of(documents.get(42).text(), LIMIT);
 

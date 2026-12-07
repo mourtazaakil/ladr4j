@@ -32,7 +32,7 @@ ladr4j/
 ├── ladr4j-langchain4j/     Ladr4jContentRetriever and Langchain4jEncoder
 ├── ladr4j-spring-ai/       Ladr4jDocumentRetriever, SpringAiEncoder and Spring Boot auto-configuration
 ├── ladr4j-mcp/             MCP server exposing the corpus as tools to any agent
-├── ladr4j-bench/           BEIR datasets, IR metrics and JMH benchmarks
+├── ladr4j-bench/           BEIR datasets, IR metrics and a benchmark runner
 └── ladr4j-cli/             Single executable: index, search, serve (MCP), bench
 ```
 
@@ -92,7 +92,7 @@ instructions. `ladr4j` does not duplicate them.
 Lucene document ids change when segments merge, so they cannot address the graph. Every document receives a
 stable **ordinal** when it is added (`0, 1, 2, ...`, never reused). The graph is indexed by ordinal.
 When a reader is opened, `ladr4j` builds the two-way mapping between ordinals and Lucene document ids
-(8 bytes per document, linear time), so that BM25 hits lead to the graph and graph nodes lead to vectors.
+(about 12 bytes per document, linear time), so that BM25 hits lead to the graph and graph nodes lead to vectors.
 
 ### 3.3 Storage layout
 
@@ -117,8 +117,9 @@ in parallel on the common fork-join pool; they become its neighbor list. The new
 it fills a free slot, or replaces the farthest neighbor if it is closer.
 The graph stays close to an exact k-nearest-neighbor graph without ever recomputing it.
 
-**Deletion.** A deleted document is never returned and never scored, but its neighbor list is kept:
-it remains a path between documents that are still alive.
+**Deletion.** A deleted document is never returned and never scored. It stays in the lists of its neighbors until a
+closer document displaces it (lists are re-ranked on every insertion, and a deleted neighbor ranks last) or the graph
+is rebuilt. Exploration does not pass through it.
 
 **Rebuild.** `Corpus.rebuildGraph()` recomputes every neighbor list from the HNSW index, in parallel,
 and drops deleted documents from the graph. Useful after a bulk import or many deletions.
@@ -129,10 +130,10 @@ and drops deleted documents from the graph. Useful after a bulk import or many d
 |---|---|---|
 | Vectors | `n × dimension × 4` bytes | Lucene, memory-mapped, off-heap |
 | Neighbor graph | `n × degree × 4` bytes | on-heap |
-| Ordinal mapping | `n × 8` bytes | on-heap, per open reader |
+| Ordinal mapping | about `n × 12` bytes | on-heap, per open snapshot |
 
 Example: 1 M documents, 384 dimensions, degree 32 → 1.5 GB of vectors (off-heap, paged by the OS),
-128 MB of graph and 8 MB of mapping (heap). The benchmark reports these numbers for every configuration.
+128 MB of graph and 12 MB of mapping (heap). The benchmark reports these numbers for every configuration.
 
 ### 3.6 Concurrency
 
@@ -140,14 +141,17 @@ One writer, many readers. Writes are serialized by the corpus; retrievers are th
 A search works on a **snapshot**: a Lucene reader, its ordinal mapping, and the graph as of that reader,
 acquired and released through a Lucene `ReferenceManager`. A neighbor list is immutable once published:
 an update replaces the whole list, so a concurrent search sees either the old list or the new one, never a mix.
-Per-query structures (visited set, heaps) are sized to the work, not to the corpus.
+Per-query structures (visited set, heaps) are sized to the work, not to the corpus; a filter adds one bit per document.
 
 ### 3.7 Performance
 
 * Vector comparisons go through Lucene, which uses SIMD through the Panama Vector API when the JVM runs with
-  `--add-modules jdk.incubator.vector`. The CLI and the container image do it by default.
+  `--add-modules jdk.incubator.vector`. The CLI launcher does it by default.
 * The visited set is a sparse bitset: its cost depends on the number of candidates, not on the corpus size.
-* Filters are evaluated once per request into a bitset (one bit per document), then checked in constant time per candidate.
+* BM25 and HNSW search hand a filter to Lucene. Exact search and LADR evaluate it once per request into a bitset
+  (one bit per document) and check each candidate in constant time. When a filter accepts fewer documents than LADR
+  would score anyway (seeds × degree), LADR scores them all: the result is exact, and cheaper than exploring a graph
+  whose paths mostly cross rejected documents.
 * Graph construction searches the neighbors of new documents in parallel; only the final update of the lists is sequential.
 
 ## 4. Telemetry
@@ -170,7 +174,8 @@ All names live in `internal.telemetry.TelemetryNames`; the instrumentation scope
 A failed retrieval records the exception on its span, sets the span status to `ERROR` and still records its duration.
 Retriever names are `bm25`, `dense-exact`, `dense-hnsw`, `hybrid-rrf`, `ladr-proactive` and `ladr-adaptive`.
 
-The `ladr4j-cli` executable ships the OpenTelemetry SDK with autoconfiguration, configured through the standard `OTEL_*` environment variables.
+To collect the telemetry of the `ladr4j-cli` executable, attach the OpenTelemetry Java agent (`JAVA_OPTS=-javaagent:...`):
+it registers the global instance, configured through the standard `OTEL_*` environment variables.
 
 ## 5. Integrations
 
@@ -178,7 +183,7 @@ The `ladr4j-cli` executable ships the OpenTelemetry SDK with autoconfiguration, 
 |---|---|---|
 | `ladr4j-langchain4j` | `Ladr4jContentRetriever` | `RetrievalAugmentor` / `AiServices.builder(...).contentRetriever(...)` |
 | `ladr4j-spring-ai` | `Ladr4jDocumentRetriever` + auto-configuration | `ladr4j.corpus.path=...` in `application.yml`, then `RetrievalAugmentationAdvisor` |
-| `ladr4j-mcp` | MCP server, stdio and streamable HTTP | one line in the agent's MCP configuration |
+| `ladr4j-mcp` | MCP server over standard input and output | one entry in the agent's MCP configuration, running `ladr4j serve` |
 
 LADR needs the **text** of the query for BM25, not only its vector. Integrations therefore plug in at the
 retriever level (`ContentRetriever`, `DocumentRetriever`), not at the vector store level.
@@ -188,6 +193,6 @@ retriever level (`ContentRetriever`, `DocumentRetriever`), not at the vector sto
 * Gradle (Kotlin DSL) with a version catalog and convention plugins in `build-logic`: a module's build file declares only its dependencies.
 * Java 21 bytecode (the Lucene 10 baseline), tested on Java 21 and 25.
 * Spotless (palantir-java-format), Error Prone, NullAway, `-Xlint:all -Werror`, `-Xdoclint:all`.
-* JUnit Jupiter, AssertJ, JaCoCo; JMH for microbenchmarks.
-* GitHub Actions: build, test, Javadoc and dependency review on every pull request; Dependabot for updates.
-* Releases to Maven Central (signed), and a container image for `ladr4j-cli` built with Jib (no Dockerfile).
+* JUnit Jupiter, AssertJ, JaCoCo; BEIR datasets for end-to-end quality and latency (`ladr4j bench`).
+* GitHub Actions: build, test and Javadoc on JDK 21 and 25 for every pull request; Dependabot for updates.
+* Releases to Maven Central (signed), published by a workflow when a GitHub release is created.

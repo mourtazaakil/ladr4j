@@ -6,6 +6,7 @@ package io.github.mourtazaakil.ladr4j.core;
 
 import io.github.mourtazaakil.ladr4j.core.internal.util.Arguments;
 import io.github.mourtazaakil.ladr4j.core.internal.util.TopScores;
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.Objects;
 import org.apache.lucene.search.Query;
@@ -24,6 +25,8 @@ public final class AdaptiveLadrRetriever implements Retriever {
 
     /** Name of this retriever in telemetry. */
     private static final String NAME = "ladr-adaptive";
+
+    private static final int[] NO_SEEDS = new int[0];
 
     private final Corpus corpus;
     private final Config config;
@@ -69,21 +72,32 @@ public final class AdaptiveLadrRetriever implements Retriever {
         int capacity = Math.max(request.limit(), config.expansionWidth());
         return corpus.read(snapshot -> {
             var exploration = new GraphExploration(snapshot, queryVector, filter, capacity);
-            int[] seeds = exploration.visitSeeds(lexicalQuery, config.seedCount());
-            var expanded = new SparseFixedBitSet(Math.max(1, snapshot.ordinalCount()));
+            int budget = config.seedCount() * snapshot.graph().degree();
+            int[] seeds = NO_SEEDS;
             int iterations = 0;
-            int[] frontier = unexpanded(exploration.best().top(config.expansionWidth()), expanded);
-            while (frontier.length > 0 && iterations < config.maxIterations()) {
-                for (int ordinal : frontier) {
-                    exploration.visitNeighbors(ordinal);
-                }
-                iterations++;
-                frontier = unexpanded(exploration.best().top(config.expansionWidth()), expanded);
+            if (!exploration.visitAllAcceptedWithin(budget)) {
+                seeds = exploration.visitSeeds(lexicalQuery, config.seedCount());
+                iterations = expand(exploration, snapshot.ordinalCount());
             }
             return new Response(
                     Retrievals.hitsOfOrdinals(snapshot, exploration.best().drain(), request.limit()),
                     new Response.Statistics(seeds.length, exploration.scored(), iterations, Retrievals.since(start)));
         });
+    }
+
+    // Expands the best documents round after round, until they have all been expanded; returns the number of rounds.
+    private int expand(GraphExploration exploration, int ordinalCount) throws IOException {
+        var expanded = new SparseFixedBitSet(Math.max(1, ordinalCount));
+        int iterations = 0;
+        int[] frontier = unexpanded(exploration.best().top(config.expansionWidth()), expanded);
+        while (frontier.length > 0 && iterations < config.maxIterations()) {
+            for (int ordinal : frontier) {
+                exploration.visitNeighbors(ordinal);
+            }
+            iterations++;
+            frontier = unexpanded(exploration.best().top(config.expansionWidth()), expanded);
+        }
+        return iterations;
     }
 
     // Returns the best documents that have not been expanded yet, and marks them expanded.
