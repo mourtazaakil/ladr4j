@@ -11,6 +11,87 @@ The `ladr4j` command-line tool. It is an application, not a library, and is not 
 The launcher is `ladr4j-cli/build/install/ladr4j/bin/ladr4j`. It runs the JVM with `--add-modules jdk.incubator.vector`,
 so that Lucene compares vectors with SIMD instructions.
 
+## Options shared by the commands
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--model` | `MULTILINGUAL_E5_SMALL` | Embedding model, a preset of `ladr4j-encoder-onnx`. Use the model the corpus was indexed with. |
+| `--cache` | `~/.cache/ladr4j` | Directory of downloaded models (and, for `bench`, of datasets and indexed corpora). |
+| `--corpus` | required | Directory of the corpus (`index`, `search`, `serve`). |
+| `--graph-degree` | 32 | Neighbors per document in the graph (`index`, `search`, `serve`). A corpus can only be reopened with the degree it was created with. |
+| `--retriever` | `ADAPTIVE_LADR` | Retrieval strategy (`search`, `serve`): `BM25`, `EXACT_DENSE`, `HNSW_DENSE`, `RRF_HYBRID`, `PROACTIVE_LADR` or `ADAPTIVE_LADR`, in any case. |
+
+Logs go to standard error. A failure is reported in one line on standard error, with a non-zero exit code.
+
+## `ladr4j index`
+
+Adds documents to a corpus, creating it if the directory does not exist. The input is a JSON Lines file, one object
+per line: `id` and `text` are required, `metadata` is an optional object of string values. Blank lines are ignored,
+and a document whose `id` is already in the corpus is replaced.
+
+```json
+{"id": "paris", "text": "Paris is the capital and largest city of France.", "metadata": {"source": "geography.md"}}
+{"id": "everest", "text": "Mount Everest is the highest mountain above sea level."}
+```
+
+```shell
+ladr4j index --corpus data/corpus --input documents.jsonl
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--input` | required | The JSON Lines file. |
+
+Documents are encoded and added in batches, then committed once; the command prints how many it indexed.
+
+## `ladr4j search`
+
+Prints the best passages for a query, one per line: rank, score, id and the first line of the text. Scores are
+comparable within one query only.
+
+```shell
+ladr4j search --corpus data/corpus --limit 3 "What is the capital of France?"
+```
+
+```text
+ 1  0.9423  paris  Paris is the capital and largest city of France.
+ 2  0.8685  lucene  Apache Lucene is a search library that provides full-text indexing and BM25 ranking.
+ 3  0.8530  python  Python is a high-level programming language known for readability.
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--limit` | 5 | Maximum number of passages to print. |
+
+The corpus must exist: a mistyped directory is an error, not an empty corpus.
+
+## `ladr4j serve`
+
+Serves the corpus to any MCP-capable agent (Claude Desktop, Claude Code, IDEs) over standard input and output,
+until the agent closes its end. The agent gets one tool, `search`, described in [`ladr4j-mcp`](../ladr4j-mcp).
+Standard output carries the protocol, so the command prints nothing else there.
+
+```shell
+ladr4j serve --corpus data/corpus
+```
+
+Declare it in the agent, for example in Claude Desktop's `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "ladr4j": {
+      "command": "/path/to/ladr4j-cli/build/install/ladr4j/bin/ladr4j",
+      "args": ["serve", "--corpus", "/path/to/corpus"]
+    }
+  }
+}
+```
+
+or in Claude Code: `claude mcp add ladr4j -- /path/to/ladr4j serve --corpus /path/to/corpus`.
+
+Only one process may have a corpus open at a time: stop `serve` before running `index` on the same corpus.
+
 ## `ladr4j bench`
 
 Evaluates the six retrievers of `ladr4j-core` on a BEIR dataset and prints a Markdown table of quality
@@ -22,12 +103,12 @@ reported separately.
 ladr4j bench --dataset scifact
 ```
 
+It also takes `--model` and `--cache`, described above.
+
 | Option | Default | Meaning |
 |---|---|---|
 | `--dataset` | `scifact` | BEIR dataset name. |
 | `--split` | `test` | Split of the relevance judgments. |
-| `--model` | `MULTILINGUAL_E5_SMALL` | Embedding model, a preset of `ladr4j-encoder-onnx`. |
-| `--cache` | `~/.cache/ladr4j` | Directory of downloaded datasets and models, and of indexed corpora. |
 | `--graph-degree` | 32 | Neighbors per document in the graph. |
 | `--queries` | all | Evaluate only this many queries, the first ones by id, to keep a run short on a large dataset. |
 
