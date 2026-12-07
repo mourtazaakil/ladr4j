@@ -9,7 +9,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.mourtazaakil.ladr4j.core.Bm25Retriever;
 import io.github.mourtazaakil.ladr4j.core.Corpus;
 import io.github.mourtazaakil.ladr4j.core.Retriever;
-import io.github.mourtazaakil.ladr4j.core.internal.telemetry.TelemetryNames;
 import io.github.mourtazaakil.ladr4j.spring.ai.HashingEmbeddingModel;
 import io.github.mourtazaakil.ladr4j.spring.ai.Ladr4jDocumentRetriever;
 import io.github.mourtazaakil.ladr4j.spring.ai.SpringAiEncoder;
@@ -34,6 +33,8 @@ class Ladr4jAutoConfigurationTest {
 
     private static final String PATH_PROPERTY = "ladr4j.corpus.path=";
     private static final String STRATEGY_PROPERTY = "ladr4j.retriever.strategy=";
+    // The documented span name, part of the telemetry contract (docs/architecture.md).
+    private static final String RETRIEVE_SPAN = "ladr4j.retrieve";
 
     @TempDir
     Path directory;
@@ -125,7 +126,7 @@ class Ladr4jAutoConfigurationTest {
 
                     assertThat(exporter.getFinishedSpanItems())
                             .extracting(SpanData::getName)
-                            .contains(TelemetryNames.RETRIEVE_SPAN);
+                            .contains(RETRIEVE_SPAN);
                 });
         tracerProvider.close();
     }
