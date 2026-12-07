@@ -153,17 +153,21 @@ Per-query structures (visited set, heaps) are sized to the work, not to the corp
 ## 4. Telemetry
 
 Libraries depend on the OpenTelemetry **API** only. Without an SDK, every call is a no-op.
-`Telemetry.of(OpenTelemetry)` accepts an instance; the default is `GlobalOpenTelemetry`, which picks up the
-OpenTelemetry Java agent or Spring Boot's OpenTelemetry support automatically.
+`Corpus.Config.withOpenTelemetry(OpenTelemetry)` accepts an instance; the default is `GlobalOpenTelemetry`,
+which picks up the OpenTelemetry Java agent or Spring Boot's OpenTelemetry support automatically.
+All names live in `internal.telemetry.TelemetryNames`; the instrumentation scope is `io.github.mourtazaakil.ladr4j`.
 
-| Kind | Name | Attributes |
-|---|---|---|
-| Span | `ladr4j.retrieve` | `ladr4j.retriever`, `ladr4j.limit` |
-| Span | `ladr4j.retrieve.seed` / `.expand` / `.score` / `.fetch` | phase-specific counts |
-| Histogram | `ladr4j.retrieve.duration` (s) | `ladr4j.retriever` |
-| Histogram | `ladr4j.retrieve.candidates` | `ladr4j.retriever` |
-| Counter | `ladr4j.corpus.documents.added` / `.deleted` | |
-| Histogram | `ladr4j.corpus.commit.duration` (s) | |
+| Kind | Name | Unit | Attributes |
+|---|---|---|---|
+| Span | `ladr4j.retrieve` | | `ladr4j.retriever`, `ladr4j.limit`, `ladr4j.hits`, `ladr4j.seeds`, `ladr4j.scored`, `ladr4j.iterations` |
+| Histogram | `ladr4j.retrieve.duration` | `s` | `ladr4j.retriever`, `error.type` on failure |
+| Histogram | `ladr4j.retrieve.scored` | `{document}` | `ladr4j.retriever` |
+| Counter | `ladr4j.corpus.documents.added` | `{document}` | |
+| Counter | `ladr4j.corpus.documents.deleted` | `{document}` | |
+| Histogram | `ladr4j.corpus.commit.duration` | `s` | |
+
+A failed retrieval records the exception on its span, sets the span status to `ERROR` and still records its duration.
+Retriever names are `bm25`, `dense-exact`, `dense-hnsw`, `hybrid-rrf`, `ladr-proactive` and `ladr-adaptive`.
 
 The `ladr4j-cli` executable ships the OpenTelemetry SDK with autoconfiguration, configured through the standard `OTEL_*` environment variables.
 

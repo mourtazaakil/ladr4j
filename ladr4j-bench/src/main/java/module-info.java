@@ -10,4 +10,5 @@ module io.github.mourtazaakil.ladr4j.bench {
 
     exports io.github.mourtazaakil.ladr4j.bench.beir;
     exports io.github.mourtazaakil.ladr4j.bench.metric;
+    exports io.github.mourtazaakil.ladr4j.bench.run;
 }

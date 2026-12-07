@@ -1,0 +1,51 @@
+/*
+ * Copyright 2026 mourtazaakil
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package io.github.mourtazaakil.ladr4j.core;
+
+import java.util.List;
+import java.util.Objects;
+import org.apache.lucene.search.Query;
+
+/**
+ * Retrieves documents by lexical matching with BM25, without vectors.
+ *
+ * <p>Fast and strong on queries that share words with the relevant documents; blind to synonyms and paraphrases. Scores
+ * are BM25 scores.
+ */
+public final class Bm25Retriever implements Retriever {
+
+    /** Name of this retriever in telemetry. */
+    private static final String NAME = "bm25";
+
+    private final Corpus corpus;
+
+    private Bm25Retriever(Corpus corpus) {
+        this.corpus = corpus;
+    }
+
+    /**
+     * Creates a retriever.
+     *
+     * @param corpus the corpus to search
+     * @return the retriever
+     */
+    public static Bm25Retriever of(Corpus corpus) {
+        return new Bm25Retriever(Objects.requireNonNull(corpus, "corpus"));
+    }
+
+    @Override
+    public Response retrieve(Request request) {
+        Objects.requireNonNull(request, "request");
+        return corpus.telemetry().retrieve(NAME, request, () -> search(request));
+    }
+
+    private Response search(Request request) {
+        long start = System.nanoTime();
+        Query query = Retrievals.lexicalQuery(corpus, request.query());
+        List<Hit> hits = corpus.read(snapshot -> Retrievals.hits(
+                snapshot, Retrievals.bm25(snapshot, query, request.limit()).scoreDocs, request.limit()));
+        return new Response(hits, new Response.Statistics(0, 0, 0, Retrievals.since(start)));
+    }
+}
