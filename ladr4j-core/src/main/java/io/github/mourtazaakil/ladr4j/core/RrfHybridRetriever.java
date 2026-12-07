@@ -60,10 +60,11 @@ public final class RrfHybridRetriever implements Retriever {
         long start = System.nanoTime();
         Query lexicalQuery = Retrievals.lexicalQuery(corpus, request.query());
         float[] queryVector = corpus.config().encoder().encodeQuery(request.query());
+        Query filter = Retrievals.filterQuery(request);
         int count = Math.max(request.limit(), config.candidateCount());
         return corpus.read(snapshot -> {
-            TopDocs lexical = Retrievals.bm25(snapshot, lexicalQuery, count);
-            TopDocs dense = Retrievals.hnsw(snapshot, queryVector, count);
+            TopDocs lexical = Retrievals.bm25(snapshot, lexicalQuery, filter, count);
+            TopDocs dense = Retrievals.hnsw(snapshot, queryVector, filter, count);
             TopDocs fused = TopDocs.rrf(request.limit(), config.rankConstant(), new TopDocs[] {lexical, dense});
             int scored = Math.toIntExact(dense.totalHits.value());
             return new Response(

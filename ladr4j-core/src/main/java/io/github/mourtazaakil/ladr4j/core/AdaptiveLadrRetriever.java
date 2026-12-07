@@ -65,9 +65,10 @@ public final class AdaptiveLadrRetriever implements Retriever {
         long start = System.nanoTime();
         Query lexicalQuery = Retrievals.lexicalQuery(corpus, request.query());
         float[] queryVector = corpus.config().encoder().encodeQuery(request.query());
+        Query filter = Retrievals.filterQuery(request);
         int capacity = Math.max(request.limit(), config.expansionWidth());
         return corpus.read(snapshot -> {
-            var exploration = new GraphExploration(snapshot, queryVector, capacity);
+            var exploration = new GraphExploration(snapshot, queryVector, filter, capacity);
             int[] seeds = exploration.visitSeeds(lexicalQuery, config.seedCount());
             var expanded = new SparseFixedBitSet(Math.max(1, snapshot.ordinalCount()));
             int iterations = 0;

@@ -62,8 +62,9 @@ public final class ProactiveLadrRetriever implements Retriever {
         long start = System.nanoTime();
         Query lexicalQuery = Retrievals.lexicalQuery(corpus, request.query());
         float[] queryVector = corpus.config().encoder().encodeQuery(request.query());
+        Query filter = Retrievals.filterQuery(request);
         return corpus.read(snapshot -> {
-            var exploration = new GraphExploration(snapshot, queryVector, request.limit());
+            var exploration = new GraphExploration(snapshot, queryVector, filter, request.limit());
             int[] seeds = exploration.visitSeeds(lexicalQuery, config.seedCount());
             for (int seed : seeds) {
                 exploration.visitNeighbors(seed);

@@ -12,8 +12,10 @@ import java.util.Objects;
 import org.apache.lucene.index.FloatVectorValues;
 import org.apache.lucene.index.LeafReaderContext;
 import org.apache.lucene.search.DocIdSetIterator;
+import org.apache.lucene.search.Query;
 import org.apache.lucene.search.VectorScorer;
 import org.apache.lucene.util.Bits;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Retrieves documents by comparing the query vector to the vector of every document.
@@ -51,18 +53,22 @@ public final class ExactDenseRetriever implements Retriever {
     private Response search(Request request) {
         long start = System.nanoTime();
         float[] queryVector = corpus.config().encoder().encodeQuery(request.query());
+        Query filter = Retrievals.filterQuery(request);
         return corpus.read(snapshot -> {
+            Bits accepted = Retrievals.accepted(snapshot, filter);
             TopScores best = new TopScores(request.limit());
             int scored = 0;
             for (LeafReaderContext leaf : snapshot.reader().leaves()) {
-                scored += scoreLeaf(leaf, queryVector, best);
+                scored += scoreLeaf(leaf, queryVector, accepted, best);
             }
             List<Hit> hits = Retrievals.hitsOfDocs(snapshot, best.drain(), request.limit());
             return new Response(hits, new Response.Statistics(0, scored, 0, Retrievals.since(start)));
         });
     }
 
-    private static int scoreLeaf(LeafReaderContext leaf, float[] queryVector, TopScores best) throws IOException {
+    // Scores the live documents of a segment that the filter accepts; every live document if accepted is null.
+    private static int scoreLeaf(LeafReaderContext leaf, float[] queryVector, @Nullable Bits accepted, TopScores best)
+            throws IOException {
         FloatVectorValues values = leaf.reader().getFloatVectorValues(Fields.VECTOR);
         if (values == null) {
             return 0;
@@ -72,7 +78,8 @@ public final class ExactDenseRetriever implements Retriever {
         DocIdSetIterator docs = scorer.iterator();
         int scored = 0;
         for (int doc = docs.nextDoc(); doc != DocIdSetIterator.NO_MORE_DOCS; doc = docs.nextDoc()) {
-            if (liveDocs == null || liveDocs.get(doc)) {
+            boolean live = liveDocs == null || liveDocs.get(doc);
+            if (live && (accepted == null || accepted.get(leaf.docBase + doc))) {
                 best.offer(leaf.docBase + doc, scorer.score());
                 scored++;
             }

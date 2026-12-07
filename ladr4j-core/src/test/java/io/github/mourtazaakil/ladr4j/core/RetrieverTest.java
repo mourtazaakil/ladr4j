@@ -88,6 +88,22 @@ class RetrieverTest {
 
     @ParameterizedTest
     @MethodSource("retrievers")
+    void returnsOnlyTheDocumentsTheFilterAccepts(Function<Corpus, Retriever> factory) {
+        // The query matches an odd document best: the filter must hide it and still return accepted documents.
+        List<String> buckets = List.of(Corpora.bucket(0), Corpora.bucket(2));
+        Filter filter = Filter.allOf(Filter.equal(Corpora.PARITY, Corpora.EVEN), Filter.anyOf(Corpora.BUCKET, buckets));
+        Request request = Request.of(documents.get(123).text(), LIMIT).withFilter(filter);
+
+        Response response = factory.apply(corpus).retrieve(request);
+
+        assertThat(response.hits()).isNotEmpty().allSatisfy(hit -> {
+            assertThat(hit.document().metadata()).containsEntry(Corpora.PARITY, Corpora.EVEN);
+            assertThat(hit.document().metadata().get(Corpora.BUCKET)).isIn(buckets);
+        });
+    }
+
+    @ParameterizedTest
+    @MethodSource("retrievers")
     void neverReturnsDeletedDocuments(Function<Corpus, Retriever> factory, @TempDir Path otherPath) {
         List<Document> small = Corpora.randomDocuments(50, SEED);
         try (Corpus other = Corpus.open(otherPath, Corpus.Config.of(new HashingEncoder(DIMENSION)))) {

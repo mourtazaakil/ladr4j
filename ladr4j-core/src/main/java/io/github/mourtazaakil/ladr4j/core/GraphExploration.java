@@ -12,6 +12,7 @@ import java.util.Arrays;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.search.ScoreDoc;
 import org.apache.lucene.search.TopDocs;
+import org.apache.lucene.util.Bits;
 import org.apache.lucene.util.SparseFixedBitSet;
 import org.jspecify.annotations.Nullable;
 
@@ -26,14 +27,18 @@ final class GraphExploration {
     private final Snapshot snapshot;
     private final VectorReader vectors;
     private final float[] queryVector;
+    private final @Nullable Query filter;
+    private final @Nullable Bits accepted;
     private final SparseFixedBitSet visited;
     private final TopScores best;
     private int scored;
 
-    GraphExploration(Snapshot snapshot, float[] queryVector, int capacity) throws IOException {
+    GraphExploration(Snapshot snapshot, float[] queryVector, @Nullable Query filter, int capacity) throws IOException {
         this.snapshot = snapshot;
         this.vectors = snapshot.vectorReader();
         this.queryVector = queryVector;
+        this.filter = filter;
+        this.accepted = Retrievals.accepted(snapshot, filter);
         this.visited = new SparseFixedBitSet(Math.max(1, snapshot.ordinalCount()));
         this.best = new TopScores(capacity);
     }
@@ -45,9 +50,9 @@ final class GraphExploration {
      * @return the ordinals of the seeds
      */
     int[] visitSeeds(@Nullable Query lexicalQuery, int count) throws IOException {
-        TopDocs top = Retrievals.bm25(snapshot, lexicalQuery, count);
+        TopDocs top = Retrievals.bm25(snapshot, lexicalQuery, filter, count);
         if (top.scoreDocs.length == 0) {
-            top = Retrievals.hnsw(snapshot, queryVector, count);
+            top = Retrievals.hnsw(snapshot, queryVector, filter, count);
         }
         int[] seeds = new int[top.scoreDocs.length];
         int found = 0;
@@ -68,9 +73,12 @@ final class GraphExploration {
         }
     }
 
-    /** Scores a document against the query, unless it was visited already or is unknown to the snapshot. */
+    /**
+     * Scores a document against the query, unless it was visited already, is unknown to the snapshot, or is rejected by
+     * the filter. A rejected document is neither scored nor expanded: the exploration stays among accepted documents.
+     */
     private void visit(int ordinal) throws IOException {
-        if (ordinal >= snapshot.ordinalCount() || visited.getAndSet(ordinal)) {
+        if (ordinal >= snapshot.ordinalCount() || visited.getAndSet(ordinal) || !isAccepted(ordinal)) {
             return;
         }
         float score = vectors.score(ordinal, queryVector);
@@ -78,6 +86,14 @@ final class GraphExploration {
             scored++;
             best.offer(ordinal, score);
         }
+    }
+
+    private boolean isAccepted(int ordinal) {
+        if (accepted == null) {
+            return true;
+        }
+        int doc = snapshot.doc(ordinal);
+        return doc != Snapshot.ABSENT && accepted.get(doc);
     }
 
     /** Returns the best documents found so far, as kept by a bounded heap that the caller may inspect. */

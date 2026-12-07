@@ -45,7 +45,9 @@ public final class Bm25Retriever implements Retriever {
         long start = System.nanoTime();
         Query query = Retrievals.lexicalQuery(corpus, request.query());
         List<Hit> hits = corpus.read(snapshot -> Retrievals.hits(
-                snapshot, Retrievals.bm25(snapshot, query, request.limit()).scoreDocs, request.limit()));
+                snapshot,
+                Retrievals.bm25(snapshot, query, Retrievals.filterQuery(request), request.limit()).scoreDocs,
+                request.limit()));
         return new Response(hits, new Response.Statistics(0, 0, 0, Retrievals.since(start)));
     }
 }

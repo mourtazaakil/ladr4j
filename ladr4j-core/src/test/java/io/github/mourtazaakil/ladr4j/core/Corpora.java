@@ -6,6 +6,7 @@ package io.github.mourtazaakil.ladr4j.core;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 
 /** Generates reproducible corpora of random texts for tests. */
@@ -15,17 +16,45 @@ final class Corpora {
     private static final int WORDS_PER_DOCUMENT = 12;
     private static final String WORD_PREFIX = "w";
     private static final String ID_PREFIX = "doc-";
+    private static final int PARITY_MODULUS = 2;
+
+    /** Metadata key whose value is {@link #EVEN} or {@link #ODD}, the parity of the document's position. */
+    static final String PARITY = "parity";
+
+    /** Value of {@link #PARITY} for documents at an even position. */
+    static final String EVEN = "even";
+
+    /** Value of {@link #PARITY} for documents at an odd position. */
+    static final String ODD = "odd";
+
+    /** Metadata key whose value is the position of the document modulo {@link #BUCKET_COUNT}, as a string. */
+    static final String BUCKET = "bucket";
+
+    /** Number of distinct values of {@link #BUCKET}. */
+    static final int BUCKET_COUNT = 5;
 
     private Corpora() {}
 
-    /** Returns {@code count} documents with ids {@code doc-0, doc-1, ...} and texts drawn from a fixed vocabulary. */
+    /**
+     * Returns {@code count} documents with ids {@code doc-0, doc-1, ...}, texts drawn from a fixed vocabulary, and the
+     * metadata {@link #PARITY} and {@link #BUCKET} derived from their position.
+     */
     static List<Document> randomDocuments(int count, long seed) {
         Random random = new Random(seed);
         List<Document> documents = new ArrayList<>(count);
         for (int index = 0; index < count; index++) {
-            documents.add(Document.of(id(index), randomText(random)));
+            documents.add(Document.of(id(index), randomText(random), metadata(index)));
         }
         return documents;
+    }
+
+    private static Map<String, String> metadata(int index) {
+        return Map.of(PARITY, index % PARITY_MODULUS == 0 ? EVEN : ODD, BUCKET, bucket(index % BUCKET_COUNT));
+    }
+
+    /** Returns the value of {@link #BUCKET} for a bucket number. */
+    static String bucket(int number) {
+        return Integer.toString(number);
     }
 
     /** Returns the id of the document generated at a position. */
