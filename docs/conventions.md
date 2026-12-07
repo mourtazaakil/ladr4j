@@ -95,6 +95,9 @@ and its license is compatible with Apache 2.0. Versions live in `gradle/libs.ver
 * Compilation runs with `-Xlint:all -Werror`, Error Prone and NullAway. A warning is a build failure.
 * Imports are explicit; no wildcard imports.
 * A method does one thing. A class has one reason to change.
+* Boilerplate is removed with the language and the tools the community recommends: records, static factories,
+  `var` when the type is obvious, switch expressions, pattern matching, text blocks, try-with-resources. No Lombok and
+  no code generators: modern Java makes them unnecessary.
 * Code is idiomatic modern Java, in the spirit of *Effective Java*: records for values, `sealed` types for closed
   hierarchies, `AutoCloseable` and try-with-resources for every resource, static factories over public constructors,
   immutability by default, standard library types (`List.of`, `Map.copyOf`, `Duration`, `Path`) over custom ones.
@@ -106,6 +109,12 @@ and its license is compatible with Apache 2.0. Versions live in `gradle/libs.ver
 * Test classes are named after the class they test, with the `Test` suffix: `AdaptiveLadrRetrieverTest`.
 * Test methods describe the behaviour: `returnsExactResultsWhenGraphCoversCorpus()`.
 * JUnit Jupiter and AssertJ. No mocking of types we own; tests use real, small in-memory corpora.
+* A test checks a contract a user relies on: a behavior, an invariant, a failure mode. No tests of accessors,
+  `toString` or implementation details.
+* A test must not break when the implementation improves: no exact floating-point scores, no ordering among near-ties,
+  no timings, no full error messages (a stable keyword at most). Prefer properties: "a relevant passage scores higher
+  than an irrelevant one", "with a complete graph, LADR returns the exact results".
+* Fewer, robust tests are better than many fragile ones. `@ParameterizedTest` replaces copy-pasted variants.
 * Microbenchmarks use JMH and live in `src/jmh` of the module they measure.
 
 ## 8. Language
