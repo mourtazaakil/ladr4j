@@ -12,10 +12,14 @@ import io.github.mourtazaakil.ladr4j.core.internal.index.SnapshotManager;
 import io.github.mourtazaakil.ladr4j.core.internal.lucene.CommitData;
 import io.github.mourtazaakil.ladr4j.core.internal.lucene.Fields;
 import io.github.mourtazaakil.ladr4j.core.internal.lucene.LuceneDocuments;
+import io.github.mourtazaakil.ladr4j.core.internal.telemetry.Telemetry;
 import io.github.mourtazaakil.ladr4j.core.internal.util.Arguments;
+import io.opentelemetry.api.GlobalOpenTelemetry;
+import io.opentelemetry.api.OpenTelemetry;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -70,6 +74,7 @@ public final class Corpus implements AutoCloseable {
     private final IndexWriter writer;
     private final NeighborGraph graph;
     private final SnapshotManager snapshots;
+    private final Telemetry telemetry;
     private final ReentrantLock writeLock = new ReentrantLock();
 
     private CommitData committed;
@@ -93,6 +98,7 @@ public final class Corpus implements AutoCloseable {
         this.committed = committed;
         this.nextOrdinal = committed.nextOrdinal();
         this.snapshots = new SnapshotManager(writer, graph, config.encoder().similarity(), () -> nextOrdinal);
+        this.telemetry = Telemetry.of(config.openTelemetry());
     }
 
     /**
@@ -199,6 +205,7 @@ public final class Corpus implements AutoCloseable {
                 snapshots.release(snapshot);
             }
         });
+        telemetry.documentsAdded(documents.size());
     }
 
     /**
@@ -217,6 +224,7 @@ public final class Corpus implements AutoCloseable {
             writer.deleteDocuments(terms);
             snapshots.maybeRefreshBlocking();
         });
+        telemetry.documentsDeleted(terms.length);
     }
 
     /**
@@ -276,6 +284,11 @@ public final class Corpus implements AutoCloseable {
         }
     }
 
+    /** Returns the instrumentation of this corpus and of its retrievers. */
+    Telemetry telemetry() {
+        return telemetry;
+    }
+
     private List<float[]> encode(List<Document> documents) {
         Encoder encoder = config.encoder();
         int batchSize = config.encodingBatchSize();
@@ -318,6 +331,7 @@ public final class Corpus implements AutoCloseable {
     // Writes the graph of the next generation first, then records it in the Lucene commit: a crash in between leaves
     // the previous commit and its graph untouched.
     private void commitChanges() throws IOException {
+        long start = System.nanoTime();
         long generation = committed.graphGeneration() + 1;
         NeighborGraphFormat.write(graph, graphDirectory, NeighborGraphFormat.fileName(generation));
         CommitData next = committed.withProgress(generation, nextOrdinal);
@@ -326,6 +340,7 @@ public final class Corpus implements AutoCloseable {
         committed = next;
         changed = false;
         deleteStaleGraphFiles(graphDirectory, generation);
+        telemetry.commitDuration(Duration.ofNanos(System.nanoTime() - start));
     }
 
     private static void checkCompatible(CommitData committed, Config config, Path path) {
@@ -384,8 +399,10 @@ public final class Corpus implements AutoCloseable {
      *     cost of memory ({@code 4 * graphDegree} bytes per document) and indexing time
      * @param encodingBatchSize the number of documents encoded per call to the encoder
      * @param analyzer the analyzer of the BM25 index
+     * @param openTelemetry where spans and metrics are sent; without an OpenTelemetry SDK, nothing is recorded
      */
-    public record Config(Encoder encoder, int graphDegree, int encodingBatchSize, Analyzer analyzer) {
+    public record Config(
+            Encoder encoder, int graphDegree, int encodingBatchSize, Analyzer analyzer, OpenTelemetry openTelemetry) {
 
         /** Default {@link #graphDegree()}. */
         public static final int DEFAULT_GRAPH_DEGREE = 32;
@@ -402,19 +419,26 @@ public final class Corpus implements AutoCloseable {
         public Config {
             Objects.requireNonNull(encoder, "encoder");
             Objects.requireNonNull(analyzer, "analyzer");
+            Objects.requireNonNull(openTelemetry, "openTelemetry");
             Arguments.requirePositive(graphDegree, "graphDegree");
             Arguments.requirePositive(encodingBatchSize, "encodingBatchSize");
         }
 
         /**
          * Creates a configuration with default values: a graph degree of {@value #DEFAULT_GRAPH_DEGREE}, batches of
-         * {@value #DEFAULT_ENCODING_BATCH_SIZE} documents, and Lucene's {@link StandardAnalyzer}.
+         * {@value #DEFAULT_ENCODING_BATCH_SIZE} documents, Lucene's {@link StandardAnalyzer}, and the global
+         * OpenTelemetry instance, which the OpenTelemetry Java agent or Spring Boot set up when they are present.
          *
          * @param encoder the encoder
          * @return the configuration
          */
         public static Config of(Encoder encoder) {
-            return new Config(encoder, DEFAULT_GRAPH_DEGREE, DEFAULT_ENCODING_BATCH_SIZE, new StandardAnalyzer());
+            return new Config(
+                    encoder,
+                    DEFAULT_GRAPH_DEGREE,
+                    DEFAULT_ENCODING_BATCH_SIZE,
+                    new StandardAnalyzer(),
+                    GlobalOpenTelemetry.get());
         }
 
         /**
@@ -424,7 +448,7 @@ public final class Corpus implements AutoCloseable {
          * @return the new configuration
          */
         public Config withGraphDegree(int newGraphDegree) {
-            return new Config(encoder, newGraphDegree, encodingBatchSize, analyzer);
+            return new Config(encoder, newGraphDegree, encodingBatchSize, analyzer, openTelemetry);
         }
 
         /**
@@ -434,7 +458,7 @@ public final class Corpus implements AutoCloseable {
          * @return the new configuration
          */
         public Config withEncodingBatchSize(int newEncodingBatchSize) {
-            return new Config(encoder, graphDegree, newEncodingBatchSize, analyzer);
+            return new Config(encoder, graphDegree, newEncodingBatchSize, analyzer, openTelemetry);
         }
 
         /**
@@ -444,7 +468,17 @@ public final class Corpus implements AutoCloseable {
          * @return the new configuration
          */
         public Config withAnalyzer(Analyzer newAnalyzer) {
-            return new Config(encoder, graphDegree, encodingBatchSize, newAnalyzer);
+            return new Config(encoder, graphDegree, encodingBatchSize, newAnalyzer, openTelemetry);
+        }
+
+        /**
+         * Returns a copy that sends spans and metrics to another OpenTelemetry instance.
+         *
+         * @param newOpenTelemetry the OpenTelemetry instance
+         * @return the new configuration
+         */
+        public Config withOpenTelemetry(OpenTelemetry newOpenTelemetry) {
+            return new Config(encoder, graphDegree, encodingBatchSize, analyzer, newOpenTelemetry);
         }
     }
 }
