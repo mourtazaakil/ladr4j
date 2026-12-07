@@ -2,4 +2,5 @@
 
 plugins {
     `java-platform`
+    id("ladr4j.publishing")
 }
