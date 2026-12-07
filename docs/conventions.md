@@ -15,7 +15,6 @@ as `ArrayList` implements `List` and `BM25Similarity` extends `Similarity`.
 |---|---|
 | `Retriever` | `Bm25Retriever`, `ExactDenseRetriever`, `HnswDenseRetriever`, `RrfHybridRetriever`, `ProactiveLadrRetriever`, `AdaptiveLadrRetriever` |
 | `Encoder` | `OnnxEncoder`, `Langchain4jEncoder`, `SpringAiEncoder` |
-| `GraphBuilder` | `ExactGraphBuilder`, `HnswGraphBuilder` |
 | `Metric` | `NdcgMetric`, `RecallMetric`, `MrrMetric` |
 
 Adapters to a third-party interface use `Ladr4j` as the distinguishing part:
@@ -36,8 +35,8 @@ If one method is `encodeQuery`, its counterpart is `encodePassages`.
 * A module is named `ladr4j-<name>`.
 * A module's root package is the base package followed by `<name>`, with `-` replaced by `.`:
   `ladr4j-encoder-onnx` → `io.github.mourtazaakil.ladr4j.encoder.onnx`.
-* A package groups one concept: `retriever`, `graph`, `encoder`, `telemetry`.
-  It is named with a singular noun.
+* A package groups one concept and is named with a singular noun (`graph`, `telemetry`).
+  The public API of a module may live in its root package when it is small and cohesive, as in `ladr4j-core`.
 * The public API is the smallest set of types a user needs. Visibility is as narrow as possible:
   package-private by default, `public` only when another package or module needs the type.
 * Code that is not public API but must be shared across packages lives under an `internal` package
@@ -108,3 +107,7 @@ and its license is compatible with Apache 2.0. Versions live in `gradle/libs.ver
 * Test methods describe the behaviour: `returnsExactResultsWhenGraphCoversCorpus()`.
 * JUnit Jupiter and AssertJ. No mocking of types we own; tests use real, small in-memory corpora.
 * Microbenchmarks use JMH and live in `src/jmh` of the module they measure.
+
+## 8. Language
+
+Code, Javadoc and documentation are written in American English, as the JDK and Lucene are: `neighbor`, `normalize`, `behavior`.
