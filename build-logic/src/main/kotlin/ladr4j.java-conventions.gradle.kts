@@ -30,9 +30,9 @@ tasks.withType<JavaCompile>().configureEach {
     options.encoding = Ladr4jBuild.ENCODING
     options.compilerArgs.addAll(
         listOf(
-            // All warnings, except the one raised by depending transitively on a module that declares its name in
-            // its manifest instead of a module-info (the OpenTelemetry API): such a name is stable by design.
-            "-Xlint:all,-requires-transitive-automatic",
+            // All warnings, except those raised by requiring a module that declares its name in its manifest
+            // instead of a module-info (the OpenTelemetry API, for example): such a name is stable by design.
+            "-Xlint:all,-requires-automatic,-requires-transitive-automatic",
             "-Werror",
             "-parameters",
             // Lets NullAway read JSpecify type-use annotations from compiled classes on Java 21.
