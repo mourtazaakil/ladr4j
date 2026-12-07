@@ -4,15 +4,17 @@
  */
 package io.github.mourtazaakil.ladr4j.cli;
 
+import java.util.Objects;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
+import picocli.CommandLine.ParseResult;
 
 /** The {@code ladr4j} command: groups the subcommands of the command-line tool. */
 @Command(
         name = "ladr4j",
         description = "Lexically-accelerated dense retrieval on Apache Lucene.",
         mixinStandardHelpOptions = true,
-        subcommands = {BenchCommand.class})
+        subcommands = {IndexCommand.class, BenchCommand.class})
 public final class Ladr4jCommand {
 
     private Ladr4jCommand() {}
@@ -23,6 +25,22 @@ public final class Ladr4jCommand {
      * @param arguments the command-line arguments
      */
     public static void main(String[] arguments) {
-        System.exit(new CommandLine(new Ladr4jCommand()).execute(arguments));
+        System.exit(commandLine().execute(arguments));
+    }
+
+    private static CommandLine commandLine() {
+        return new CommandLine(new Ladr4jCommand())
+                .setCaseInsensitiveEnumValuesAllowed(true)
+                .setExecutionExceptionHandler(Ladr4jCommand::report);
+    }
+
+    // A failure of a command is told in one line on standard error, without a stack trace.
+    private static int report(Exception exception, CommandLine commandLine, ParseResult parseResult) {
+        commandLine
+                .getErr()
+                .println(commandLine
+                        .getColorScheme()
+                        .errorText(Objects.toString(exception.getMessage(), exception.toString())));
+        return commandLine.getCommandSpec().exitCodeOnExecutionException();
     }
 }

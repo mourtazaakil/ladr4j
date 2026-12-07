@@ -12,6 +12,7 @@ application {
 dependencies {
     implementation(project(":ladr4j-bench"))
     implementation(project(":ladr4j-encoder-onnx"))
+    implementation(libs.jackson.databind)
     implementation(libs.picocli)
     runtimeOnly(libs.slf4j.simple)
 }
