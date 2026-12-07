@@ -11,17 +11,27 @@ import io.github.mourtazaakil.ladr4j.bench.metric.RecallMetric;
 import io.github.mourtazaakil.ladr4j.bench.run.Benchmark;
 import io.github.mourtazaakil.ladr4j.bench.run.BenchmarkReport;
 import io.github.mourtazaakil.ladr4j.bench.run.CachedEncoder;
+import io.github.mourtazaakil.ladr4j.bench.run.Environment;
+import io.github.mourtazaakil.ladr4j.bench.run.IndexingReport;
+import io.github.mourtazaakil.ladr4j.bench.run.ResourceMeter;
+import io.github.mourtazaakil.ladr4j.bench.run.ResourceUsage;
 import io.github.mourtazaakil.ladr4j.core.Corpus;
 import io.github.mourtazaakil.ladr4j.core.Retriever;
 import io.github.mourtazaakil.ladr4j.encoder.onnx.OnnxEncoder;
+import java.io.IOException;
 import java.io.PrintWriter;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
@@ -50,6 +60,7 @@ final class BenchCommand implements Callable<Integer> {
     private static final String CORPUS_NAME_SEPARATOR = "-";
     private static final String DOCUMENT_COUNT_PREFIX = "n";
     private static final double MILLIS_PER_SECOND = 1000.0;
+    private static final double BYTES_PER_MEBIBYTE = 1024.0 * 1024.0;
     private static final String VECTORS_DIRECTORY = "vectors";
     private static final String VECTORS_EXTENSION = ".vectors";
 
@@ -84,6 +95,12 @@ final class BenchCommand implements Callable<Integer> {
                     + " others (default: all).")
     private @Nullable Integer documentLimit;
 
+    @Option(
+            names = "--reindex",
+            description = "Delete the indexed corpus (only the one of this run, under the cache) and build it again, to"
+                    + " measure the cost of the build.")
+    private boolean reindex;
+
     @Override
     public Integer call() {
         PrintWriter out = spec.commandLine().getOut();
@@ -92,11 +109,17 @@ final class BenchCommand implements Callable<Integer> {
         BeirDataset queried = queryLimit == null ? loaded : loaded.withQueryLimit(queryLimit);
         BeirDataset data = documentLimit == null ? queried : queried.withCorpusLimit(documentLimit);
         String modelName = modelOptions.model().name().toLowerCase(Locale.ROOT);
-        Path corpusPath = modelOptions.cache().resolve(CORPORA_DIRECTORY).resolve(corpusDirectoryName(modelName));
+        Path corporaPath = modelOptions.cache().resolve(CORPORA_DIRECTORY);
+        Path corpusPath = corporaPath.resolve(corpusDirectoryName(modelName));
         Path vectorsPath = modelOptions
                 .cache()
                 .resolve(VECTORS_DIRECTORY)
                 .resolve(dataset + CORPUS_NAME_SEPARATOR + modelName + VECTORS_EXTENSION);
+        out.println(Environment.current().toLine());
+        out.println();
+        if (reindex) {
+            deleteCorpus(corporaPath, corpusPath);
+        }
         try (OnnxEncoder onnxEncoder = modelOptions.openEncoder();
                 CachedEncoder encoder = CachedEncoder.open(onnxEncoder, vectorsPath, modelName);
                 Corpus corpus = Corpus.open(
@@ -109,9 +132,28 @@ final class BenchCommand implements Callable<Integer> {
                         data.corpus().size(),
                         corpusPath);
                 out.flush();
+                long computedBefore = encoder.computedVectors();
+                Duration encodingBefore = encoder.computingTime();
+                ResourceMeter meter = ResourceMeter.start();
                 Batches.addAll(corpus, data.corpus(), out);
                 corpus.commit();
+                ResourceUsage usage = meter.stop();
                 requested += data.corpus().size();
+                IndexingReport build = new IndexingReport(
+                        data.corpus().size(),
+                        usage,
+                        encoder.computingTime().minus(encodingBefore),
+                        encoder.computedVectors() - computedBefore,
+                        List.of(),
+                        IndexingReport.sizeOnDisk(corpusPath));
+                out.printf(Locale.ROOT, "%n%s%n", build.toMarkdown());
+            } else {
+                out.printf(
+                        Locale.ROOT,
+                        "Reusing the corpus %s (%d documents, %.1f MiB on disk); use --reindex to measure the build.%n%n",
+                        corpusPath,
+                        corpus.size(),
+                        IndexingReport.sizeOnDisk(corpusPath) / BYTES_PER_MEBIBYTE);
             }
             // Encoding every query now keeps the encoder out of the latencies measured below.
             data.queries().values().forEach(encoder::encodeQuery);
@@ -137,6 +179,28 @@ final class BenchCommand implements Callable<Integer> {
             parts.add(DOCUMENT_COUNT_PREFIX + documentLimit);
         }
         return String.join(CORPUS_NAME_SEPARATOR, parts);
+    }
+
+    /**
+     * Deletes a corpus directory so that it is built again. Only a direct child of the corpora directory of the cache
+     * is deleted: anything else is refused, so that a wrong path can never remove user data.
+     */
+    static void deleteCorpus(Path corporaDirectory, Path corpus) {
+        Path parent = corpus.toAbsolutePath().normalize().getParent();
+        if (parent == null || !parent.equals(corporaDirectory.toAbsolutePath().normalize())) {
+            throw new IllegalArgumentException(
+                    "Refusing to delete " + corpus + ": it is not a corpus directory under " + corporaDirectory);
+        }
+        if (!Files.exists(corpus)) {
+            return;
+        }
+        try (Stream<Path> files = Files.walk(corpus)) {
+            for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
+                Files.delete(file);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private static Map<String, Retriever> retrievers(Corpus corpus) {

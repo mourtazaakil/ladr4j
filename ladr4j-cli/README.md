@@ -127,7 +127,15 @@ It also takes `--model` and `--cache`, described above.
 | `--split` | `test` | Split of the relevance judgments. |
 | `--graph-degree` | 32 | Neighbors per document in the graph. |
 | `--queries` | all | Evaluate only this many queries, the first ones by id, to keep a run short on a large dataset. |
+| `--reindex` | off | Delete the corpus of this run, and only it (a directory under `<cache>/corpora`; anything else is refused), and build it again, so that the build is measured. Encoded vectors are kept, so rebuilding does not encode again. |
 | `--documents` | all | Index only this many documents: every document judged for the kept queries, then a fixed sample of the others (the same count always picks the same documents; a larger count is a superset). Applied after `--queries`. The corpus is stored apart (`...-n<count>`). |
+
+The output starts with an environment line (Java version and vendor, processors, maximum heap, whether
+`jdk.incubator.vector` is present, operating system and architecture). When the corpus is built, a build report follows,
+before the retrieval table: indexing wall and CPU time, encoding time and vectors computed, peak heap, bytes written
+(`n/a` where the platform does not report them) and the size of the index on disk. When an existing corpus is reused, the
+command says so and prints its size on disk only; add `--reindex` to measure the build. Peak heap includes garbage not
+yet collected, and bytes written counts what the process asked the kernel to write, Lucene merges included.
 
 With `--documents`, the distractors are sampled, so absolute scores are higher than on the full corpus: compare methods
 only on the same subset. A subset needs no new encoding once the full dataset has been encoded.
