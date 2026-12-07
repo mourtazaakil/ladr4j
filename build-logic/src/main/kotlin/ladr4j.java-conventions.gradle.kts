@@ -10,7 +10,6 @@ plugins {
     id("com.diffplug.spotless")
 }
 
-
 dependencies {
     errorprone(catalog.library("errorprone-core"))
     errorprone(catalog.library("nullaway"))

@@ -34,7 +34,8 @@ jobs:
           cache-read-only: true
 
       # The release version is the tag without its leading "v" (v1.2.3 publishes 1.2.3).
-      - name: Publish
-        run: ./gradlew publishToMavenCentral --console=plain -Pversion="${RELEASE_TAG#v}"
+      # The full build runs first, so that a release is never published without its tests passing.
+      - name: Build and publish
+        run: ./gradlew build publishToMavenCentral --console=plain -Pversion="${RELEASE_TAG#v}"
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
