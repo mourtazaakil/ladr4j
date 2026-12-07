@@ -7,6 +7,7 @@ errorprone-plugin = "5.2.0"
 jackson = "3.3.0"
 jspecify = "1.0.1"
 junit = "6.1.3"
+langchain4j = "1.24.1"
 lucene = "10.6.0"
 maven-publish-plugin = "0.37.0"
 nullaway = "0.14.4"
@@ -16,6 +17,8 @@ palantir-java-format = "2.103.0"
 picocli = "4.7.7"
 slf4j = "2.0.20"
 spotless = "8.12.0"
+spring-ai = "2.1.0"
+spring-boot = "4.2.0"
 tokenizers = "0.41.0"
 
 [libraries]
@@ -23,6 +26,8 @@ tokenizers = "0.41.0"
 djl-tokenizers = { module = "ai.djl.huggingface:tokenizers", version.ref = "tokenizers" }
 jackson-databind = { module = "tools.jackson.core:jackson-databind", version.ref = "jackson" }
 jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
+langchain4j-bom = { module = "dev.langchain4j:langchain4j-bom", version.ref = "langchain4j" }
+langchain4j-core = { module = "dev.langchain4j:langchain4j-core" }
 lucene-core = { module = "org.apache.lucene:lucene-core", version.ref = "lucene" }
 onnxruntime = { module = "com.microsoft.onnxruntime:onnxruntime", version.ref = "onnxruntime" }
 opentelemetry-api = { module = "io.opentelemetry:opentelemetry-api", version.ref = "opentelemetry" }
@@ -30,6 +35,10 @@ opentelemetry-bom = { module = "io.opentelemetry:opentelemetry-bom", version.ref
 picocli = { module = "info.picocli:picocli", version.ref = "picocli" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
 slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
+spring-ai-bom = { module = "org.springframework.ai:spring-ai-bom", version.ref = "spring-ai" }
+spring-ai-rag = { module = "org.springframework.ai:spring-ai-rag" }
+spring-boot-autoconfigure = { module = "org.springframework.boot:spring-boot-autoconfigure" }
+spring-boot-dependencies = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
 
 # Test
 assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
@@ -37,6 +46,7 @@ junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 opentelemetry-sdk-testing = { module = "io.opentelemetry:opentelemetry-sdk-testing" }
+spring-boot-test = { module = "org.springframework.boot:spring-boot-test" }
 
 # Static analysis
 errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }

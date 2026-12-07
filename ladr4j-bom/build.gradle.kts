@@ -9,5 +9,7 @@ dependencies {
         api(project(":ladr4j-bench"))
         api(project(":ladr4j-core"))
         api(project(":ladr4j-encoder-onnx"))
+        api(project(":ladr4j-langchain4j"))
+        api(project(":ladr4j-spring-ai"))
     }
 }
