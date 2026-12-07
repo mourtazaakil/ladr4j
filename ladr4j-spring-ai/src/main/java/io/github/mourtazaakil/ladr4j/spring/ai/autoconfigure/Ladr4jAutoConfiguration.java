@@ -15,9 +15,12 @@ import io.github.mourtazaakil.ladr4j.core.Retriever;
 import io.github.mourtazaakil.ladr4j.core.RrfHybridRetriever;
 import io.github.mourtazaakil.ladr4j.spring.ai.Ladr4jDocumentRetriever;
 import io.github.mourtazaakil.ladr4j.spring.ai.SpringAiEncoder;
+import io.opentelemetry.api.GlobalOpenTelemetry;
+import io.opentelemetry.api.OpenTelemetry;
 import java.nio.file.Path;
 import java.util.Objects;
 import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -67,18 +70,22 @@ public class Ladr4jAutoConfiguration {
      *
      * @param encoder the encoder
      * @param properties the properties
+     * @param openTelemetry the application's {@link OpenTelemetry}, if it defines one; otherwise the global instance, or
+     *     a no-op one if none is registered
      * @return the corpus, which Spring closes on shutdown because it is {@link AutoCloseable}
      */
     @Bean
     @ConditionalOnMissingBean(Corpus.class)
-    public Corpus ladr4jCorpus(Encoder encoder, Ladr4jProperties properties) {
+    public Corpus ladr4jCorpus(
+            Encoder encoder, Ladr4jProperties properties, ObjectProvider<OpenTelemetry> openTelemetry) {
         var corpus = properties.corpus();
         Path path = Objects.requireNonNull(corpus.path(), Ladr4jProperties.CORPUS_PATH);
         return Corpus.open(
                 path,
                 Corpus.Config.of(encoder)
                         .withGraphDegree(corpus.graphDegree())
-                        .withEncodingBatchSize(corpus.encodingBatchSize()));
+                        .withEncodingBatchSize(corpus.encodingBatchSize())
+                        .withOpenTelemetry(openTelemetry.getIfAvailable(GlobalOpenTelemetry::getOrNoop)));
     }
 
     /**

@@ -9,14 +9,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.mourtazaakil.ladr4j.core.Bm25Retriever;
 import io.github.mourtazaakil.ladr4j.core.Corpus;
 import io.github.mourtazaakil.ladr4j.core.Retriever;
+import io.github.mourtazaakil.ladr4j.core.internal.telemetry.TelemetryNames;
 import io.github.mourtazaakil.ladr4j.spring.ai.HashingEmbeddingModel;
 import io.github.mourtazaakil.ladr4j.spring.ai.Ladr4jDocumentRetriever;
 import io.github.mourtazaakil.ladr4j.spring.ai.SpringAiEncoder;
+import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.sdk.OpenTelemetrySdk;
+import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
+import io.opentelemetry.sdk.trace.SdkTracerProvider;
+import io.opentelemetry.sdk.trace.data.SpanData;
+import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
 import java.nio.file.Path;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.ai.rag.Query;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
@@ -81,5 +89,26 @@ class Ladr4jAutoConfigurationTest {
                 Corpus.open(directory, Corpus.Config.of(SpringAiEncoder.of(new HashingEmbeddingModel())))) {
             assertThat(reopened.size()).isZero();
         }
+    }
+
+    @Test
+    void tracesRetrievalsWithTheApplicationsOpenTelemetry() {
+        var exporter = InMemorySpanExporter.create();
+        var tracerProvider = SdkTracerProvider.builder()
+                .addSpanProcessor(SimpleSpanProcessor.create(exporter))
+                .build();
+        OpenTelemetry openTelemetry =
+                OpenTelemetrySdk.builder().setTracerProvider(tracerProvider).build();
+
+        runner.withPropertyValues(PATH_PROPERTY + directory)
+                .withBean(OpenTelemetry.class, () -> openTelemetry)
+                .run(context -> {
+                    context.getBean(Ladr4jDocumentRetriever.class).retrieve(new Query("capital of France"));
+
+                    assertThat(exporter.getFinishedSpanItems())
+                            .extracting(SpanData::getName)
+                            .contains(TelemetryNames.RETRIEVE_SPAN);
+                });
+        tracerProvider.close();
     }
 }
