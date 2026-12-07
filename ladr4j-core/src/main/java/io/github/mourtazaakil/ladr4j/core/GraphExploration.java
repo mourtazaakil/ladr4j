@@ -1,0 +1,92 @@
+/*
+ * Copyright 2026 mourtazaakil
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package io.github.mourtazaakil.ladr4j.core;
+
+import io.github.mourtazaakil.ladr4j.core.internal.index.Snapshot;
+import io.github.mourtazaakil.ladr4j.core.internal.index.VectorReader;
+import io.github.mourtazaakil.ladr4j.core.internal.util.TopScores;
+import java.io.IOException;
+import java.util.Arrays;
+import org.apache.lucene.search.Query;
+import org.apache.lucene.search.ScoreDoc;
+import org.apache.lucene.search.TopDocs;
+import org.apache.lucene.util.SparseFixedBitSet;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The state of one LADR search: the documents visited so far and the best ones among them.
+ *
+ * <p>Each document is scored at most once. Memory is proportional to the number of documents visited, not to the size
+ * of the corpus. Not thread-safe: one instance per search.
+ */
+final class GraphExploration {
+
+    private final Snapshot snapshot;
+    private final VectorReader vectors;
+    private final float[] queryVector;
+    private final SparseFixedBitSet visited;
+    private final TopScores best;
+    private int scored;
+
+    GraphExploration(Snapshot snapshot, float[] queryVector, int capacity) throws IOException {
+        this.snapshot = snapshot;
+        this.vectors = snapshot.vectorReader();
+        this.queryVector = queryVector;
+        this.visited = new SparseFixedBitSet(Math.max(1, snapshot.ordinalCount()));
+        this.best = new TopScores(capacity);
+    }
+
+    /**
+     * Visits the seed documents: the best BM25 matches, or, when the query shares no term with the corpus, the best
+     * HNSW matches, so that a query is never left without a starting point.
+     *
+     * @return the ordinals of the seeds
+     */
+    int[] visitSeeds(@Nullable Query lexicalQuery, int count) throws IOException {
+        TopDocs top = Retrievals.bm25(snapshot, lexicalQuery, count);
+        if (top.scoreDocs.length == 0) {
+            top = Retrievals.hnsw(snapshot, queryVector, count);
+        }
+        int[] seeds = new int[top.scoreDocs.length];
+        int found = 0;
+        for (ScoreDoc hit : top.scoreDocs) {
+            int ordinal = snapshot.ordinal(hit.doc);
+            if (ordinal != Snapshot.ABSENT) {
+                seeds[found++] = ordinal;
+                visit(ordinal);
+            }
+        }
+        return Arrays.copyOf(seeds, found);
+    }
+
+    /** Visits the neighbors of a document. */
+    void visitNeighbors(int ordinal) throws IOException {
+        for (int neighbor : snapshot.graph().neighbors(ordinal)) {
+            visit(neighbor);
+        }
+    }
+
+    /** Scores a document against the query, unless it was visited already or is unknown to the snapshot. */
+    private void visit(int ordinal) throws IOException {
+        if (ordinal >= snapshot.ordinalCount() || visited.getAndSet(ordinal)) {
+            return;
+        }
+        float score = vectors.score(ordinal, queryVector);
+        if (score != VectorReader.NO_SCORE) {
+            scored++;
+            best.offer(ordinal, score);
+        }
+    }
+
+    /** Returns the best documents found so far, as kept by a bounded heap that the caller may inspect. */
+    TopScores best() {
+        return best;
+    }
+
+    /** Returns the number of documents scored. */
+    int scored() {
+        return scored;
+    }
+}

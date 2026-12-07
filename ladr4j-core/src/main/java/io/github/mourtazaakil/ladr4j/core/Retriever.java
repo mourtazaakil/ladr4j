@@ -14,7 +14,9 @@ package io.github.mourtazaakil.ladr4j.core;
  *   <li>{@link Bm25Retriever}: lexical matching only;
  *   <li>{@link ExactDenseRetriever}: every document, the quality ceiling of dense retrieval;
  *   <li>{@link HnswDenseRetriever}: an approximate nearest-neighbor search;
- *   <li>{@link RrfHybridRetriever}: BM25 and HNSW results, fused by rank.
+ *   <li>{@link RrfHybridRetriever}: BM25 and HNSW results, fused by rank;
+ *   <li>{@link ProactiveLadrRetriever}: BM25 seeds and their neighbors, in one pass;
+ *   <li>{@link AdaptiveLadrRetriever}: BM25 seeds, then the neighbors of the best documents until they stop changing.
  * </ul>
  *
  * <p>Implementations are thread-safe and see the changes made to the corpus up to the moment they start.
