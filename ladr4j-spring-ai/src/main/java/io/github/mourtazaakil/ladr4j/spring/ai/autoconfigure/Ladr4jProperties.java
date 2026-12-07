@@ -9,6 +9,7 @@ import io.github.mourtazaakil.ladr4j.core.Corpus;
 import io.github.mourtazaakil.ladr4j.core.ProactiveLadrRetriever;
 import io.github.mourtazaakil.ladr4j.core.RrfHybridRetriever;
 import io.github.mourtazaakil.ladr4j.spring.ai.Ladr4jDocumentRetriever;
+import io.github.mourtazaakil.ladr4j.spring.ai.SpringAiEncoder;
 import java.nio.file.Path;
 import java.util.Objects;
 import org.apache.lucene.index.VectorSimilarityFunction;
@@ -20,7 +21,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * The {@code ladr4j.*} properties of the auto-configuration.
  *
  * <p>Every property except {@code ladr4j.corpus.path} has a default, which is the default of the ladr4j class it
- * configures. Invalid values fail the startup of the application.
+ * configures; the tuning parameters of the retriever strategies are unset by default and keep the default of the chosen
+ * strategy. Invalid values fail the startup of the application.
  *
  * @param corpus the corpus
  * @param retriever the retriever
@@ -63,7 +65,8 @@ public record Ladr4jProperties(
      * @param path the directory of the corpus, created if it does not exist; the auto-configuration is active only when
      *     it is set
      * @param similarity the function that compares vectors, {@code COSINE} unless the embedding model is known to
-     *     normalize its vectors; fixed when the corpus is created
+     *     normalize its vectors; fixed when the corpus is created. Ignored if the application defines its own
+     *     {@link io.github.mourtazaakil.ladr4j.core.Encoder} bean, which then decides the similarity
      * @param graphDegree the maximum number of neighbors per document in the graph, see {@link Corpus.Config}
      * @param encodingBatchSize the number of documents encoded per call to the embedding model
      */
@@ -72,7 +75,7 @@ public record Ladr4jProperties(
 
         /** Applies the defaults to the properties that are not set. */
         public CorpusProperties {
-            similarity = Objects.requireNonNullElse(similarity, VectorSimilarityFunction.COSINE);
+            similarity = Objects.requireNonNullElse(similarity, SpringAiEncoder.DEFAULT_SIMILARITY);
             graphDegree = Objects.requireNonNullElse(graphDegree, Corpus.Config.DEFAULT_GRAPH_DEGREE);
             encodingBatchSize =
                     Objects.requireNonNullElse(encodingBatchSize, Corpus.Config.DEFAULT_ENCODING_BATCH_SIZE);
@@ -81,37 +84,35 @@ public record Ladr4jProperties(
 
     /**
      * The properties of the retriever, under {@code ladr4j.retriever}. The parameters of a strategy other than the one
-     * chosen are ignored.
+     * chosen are ignored. Each tuning parameter that is not set keeps the default of the chosen strategy, see the
+     * {@code Config.defaults()} of the retriever.
      *
      * @param strategy how documents are retrieved, {@code ADAPTIVE_LADR} by default
      * @param limit the number of documents returned per query by the {@link Ladr4jDocumentRetriever}
-     * @param seedCount the number of BM25 results used as seeds, for the LADR strategies
-     * @param expansionWidth the number of best documents whose neighbors are explored, for {@code ADAPTIVE_LADR}
-     * @param maxIterations the maximum number of exploration rounds, for {@code ADAPTIVE_LADR}
-     * @param candidateCount the number of candidates per search, for {@code HNSW_DENSE} and {@code RRF_HYBRID}
-     * @param rankConstant the constant of the reciprocal rank fusion, for {@code RRF_HYBRID}
+     * @param seedCount the number of BM25 results used as seeds, for the LADR strategies; unset: the default of the
+     *     chosen strategy
+     * @param expansionWidth the number of best documents whose neighbors are explored, for {@code ADAPTIVE_LADR};
+     *     unset: the default of the strategy
+     * @param maxIterations the maximum number of exploration rounds, for {@code ADAPTIVE_LADR}; unset: the default of
+     *     the strategy
+     * @param candidateCount the number of candidates per search, for {@code HNSW_DENSE} and {@code RRF_HYBRID}; unset:
+     *     the default of the chosen strategy
+     * @param rankConstant the constant of the reciprocal rank fusion, for {@code RRF_HYBRID}; unset: the default of the
+     *     strategy
      */
     public record RetrieverProperties(
             Strategy strategy,
             Integer limit,
-            Integer seedCount,
-            Integer expansionWidth,
-            Integer maxIterations,
-            Integer candidateCount,
-            Integer rankConstant) {
+            @Nullable Integer seedCount,
+            @Nullable Integer expansionWidth,
+            @Nullable Integer maxIterations,
+            @Nullable Integer candidateCount,
+            @Nullable Integer rankConstant) {
 
-        /** Applies the defaults to the properties that are not set. */
+        /** Applies the defaults to the properties that are not set, except the tuning parameters of the strategies. */
         public RetrieverProperties {
             strategy = Objects.requireNonNullElse(strategy, Strategy.ADAPTIVE_LADR);
             limit = Objects.requireNonNullElse(limit, Ladr4jDocumentRetriever.DEFAULT_LIMIT);
-            seedCount = Objects.requireNonNullElse(seedCount, AdaptiveLadrRetriever.Config.DEFAULT_SEED_COUNT);
-            expansionWidth =
-                    Objects.requireNonNullElse(expansionWidth, AdaptiveLadrRetriever.Config.DEFAULT_EXPANSION_WIDTH);
-            maxIterations =
-                    Objects.requireNonNullElse(maxIterations, AdaptiveLadrRetriever.Config.DEFAULT_MAX_ITERATIONS);
-            candidateCount =
-                    Objects.requireNonNullElse(candidateCount, RrfHybridRetriever.Config.DEFAULT_CANDIDATE_COUNT);
-            rankConstant = Objects.requireNonNullElse(rankConstant, RrfHybridRetriever.Config.DEFAULT_RANK_CONSTANT);
         }
     }
 }

@@ -51,7 +51,7 @@ class Ladr4jContentRetrieverTest {
     }
 
     @Test
-    void returnsTheRelevantDocumentFirstWithItsTextIdAndMetadata() {
+    void returnsTheRelevantDocumentFirstWithItsIdTextMetadataAndScore() {
         List<Content> contents = contentRetriever.retrieve(Query.from("capital of France"));
 
         Content best = contents.getFirst();

@@ -12,11 +12,20 @@ import io.github.mourtazaakil.ladr4j.core.Retriever;
 import io.github.mourtazaakil.ladr4j.spring.ai.HashingEmbeddingModel;
 import io.github.mourtazaakil.ladr4j.spring.ai.Ladr4jDocumentRetriever;
 import io.github.mourtazaakil.ladr4j.spring.ai.SpringAiEncoder;
+import io.opentelemetry.api.OpenTelemetry;
+import io.opentelemetry.sdk.OpenTelemetrySdk;
+import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
+import io.opentelemetry.sdk.trace.SdkTracerProvider;
+import io.opentelemetry.sdk.trace.data.SpanData;
+import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
 import java.nio.file.Path;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.ai.rag.Query;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
@@ -24,6 +33,8 @@ class Ladr4jAutoConfigurationTest {
 
     private static final String PATH_PROPERTY = "ladr4j.corpus.path=";
     private static final String STRATEGY_PROPERTY = "ladr4j.retriever.strategy=";
+    // The documented span name, part of the telemetry contract (docs/architecture.md).
+    private static final String RETRIEVE_SPAN = "ladr4j.retrieve";
 
     @TempDir
     Path directory;
@@ -61,6 +72,22 @@ class Ladr4jAutoConfigurationTest {
                 .run(context -> assertThat(context.getBean(Retriever.class)).isInstanceOf(Bm25Retriever.class));
     }
 
+    @ParameterizedTest
+    @EnumSource(Ladr4jProperties.Strategy.class)
+    void startsEveryStrategyWithItsOwnDefaults(Ladr4jProperties.Strategy strategy) {
+        runner.withPropertyValues(PATH_PROPERTY + directory, STRATEGY_PROPERTY + strategy)
+                .run(context -> assertThat(context).hasNotFailed().hasSingleBean(Retriever.class));
+    }
+
+    @Test
+    void failsToStartWhenATuningPropertyOfTheChosenStrategyIsInvalid() {
+        runner.withPropertyValues(
+                        PATH_PROPERTY + directory,
+                        STRATEGY_PROPERTY + "proactive-ladr",
+                        "ladr4j.retriever.seed-count=0")
+                .run(context -> assertThat(context).hasFailed());
+    }
+
     @Test
     void backsOffForABeanTheApplicationDefines() {
         Retriever custom = request -> {
@@ -81,5 +108,26 @@ class Ladr4jAutoConfigurationTest {
                 Corpus.open(directory, Corpus.Config.of(SpringAiEncoder.of(new HashingEmbeddingModel())))) {
             assertThat(reopened.size()).isZero();
         }
+    }
+
+    @Test
+    void tracesRetrievalsWithTheApplicationsOpenTelemetry() {
+        var exporter = InMemorySpanExporter.create();
+        var tracerProvider = SdkTracerProvider.builder()
+                .addSpanProcessor(SimpleSpanProcessor.create(exporter))
+                .build();
+        OpenTelemetry openTelemetry =
+                OpenTelemetrySdk.builder().setTracerProvider(tracerProvider).build();
+
+        runner.withPropertyValues(PATH_PROPERTY + directory)
+                .withBean(OpenTelemetry.class, () -> openTelemetry)
+                .run(context -> {
+                    context.getBean(Ladr4jDocumentRetriever.class).retrieve(new Query("capital of France"));
+
+                    assertThat(exporter.getFinishedSpanItems())
+                            .extracting(SpanData::getName)
+                            .contains(RETRIEVE_SPAN);
+                });
+        tracerProvider.close();
     }
 }

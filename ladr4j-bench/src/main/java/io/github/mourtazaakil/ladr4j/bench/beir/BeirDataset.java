@@ -69,6 +69,28 @@ public record BeirDataset(String name, List<Document> corpus, Map<String, String
     }
 
     /**
+     * Returns a copy of this dataset reduced to some of its queries, to keep a benchmark short on a large dataset.
+     *
+     * <p>The queries kept are the first ones in the order of their ids, so that the same count always selects the
+     * same queries. The corpus is unchanged.
+     *
+     * @param count the maximum number of queries kept, strictly positive
+     * @return the reduced dataset, or this dataset if it has no more than {@code count} queries
+     * @throws IllegalArgumentException if {@code count} is not strictly positive
+     */
+    public BeirDataset withQueryLimit(int count) {
+        if (count <= 0) {
+            throw new IllegalArgumentException("count must be strictly positive, but was " + count);
+        }
+        if (queries.size() <= count) {
+            return this;
+        }
+        var kept = new LinkedHashMap<String, String>();
+        queries.keySet().stream().sorted().limit(count).forEach(id -> kept.put(id, queries.get(id)));
+        return new BeirDataset(name, corpus, kept, qrels.restrictedTo(kept.keySet()));
+    }
+
+    /**
      * Loads a dataset from a directory in the BEIR format.
      *
      * <p>The directory holds {@code corpus.jsonl}, {@code queries.jsonl} and {@code qrels/<split>.tsv}. The name of

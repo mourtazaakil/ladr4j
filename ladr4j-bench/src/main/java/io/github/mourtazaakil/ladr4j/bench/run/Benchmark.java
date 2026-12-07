@@ -54,17 +54,23 @@ public final class Benchmark {
      * @return the report
      */
     public BenchmarkReport run(BeirDataset dataset, Map<String, Retriever> retrievers, List<Metric> metrics) {
+        // Every retriever is warmed up before any is measured: they share the JIT-compiled code of Lucene and the
+        // page cache, so measuring one while the others are still cold would favor the last ones.
+        retrievers.values().forEach(retriever -> warmUp(retriever, dataset));
         List<BenchmarkReport.Row> rows = new ArrayList<>(retrievers.size());
         retrievers.forEach((name, retriever) -> rows.add(measure(name, retriever, dataset, metrics)));
         return new BenchmarkReport(
                 dataset.name(), dataset.corpus().size(), dataset.queries().size(), metricNames(metrics), rows);
     }
 
+    private void warmUp(Retriever retriever, BeirDataset dataset) {
+        dataset.queries().values().stream()
+                .limit(config.warmupQueries())
+                .forEach(query -> retriever.retrieve(Request.of(query, config.limit())));
+    }
+
     private BenchmarkReport.Row measure(String name, Retriever retriever, BeirDataset dataset, List<Metric> metrics) {
         List<Map.Entry<String, String>> queries = List.copyOf(dataset.queries().entrySet());
-        queries.stream()
-                .limit(config.warmupQueries())
-                .forEach(query -> retriever.retrieve(Request.of(query.getValue(), config.limit())));
 
         Map<String, List<String>> rankings = new HashMap<>();
         long[] nanos = new long[queries.size()];
@@ -106,7 +112,7 @@ public final class Benchmark {
      * The configuration of a {@link Benchmark}.
      *
      * @param limit the number of hits requested per query; at least the largest cutoff of the metrics
-     * @param warmupQueries the number of queries answered before measuring each retriever
+     * @param warmupQueries the number of queries each retriever answers before any retriever is measured
      */
     public record Config(int limit, int warmupQueries) {
 
@@ -114,7 +120,7 @@ public final class Benchmark {
         public static final int DEFAULT_LIMIT = 100;
 
         /** Default {@link #warmupQueries()}. */
-        public static final int DEFAULT_WARMUP_QUERIES = 20;
+        public static final int DEFAULT_WARMUP_QUERIES = 100;
 
         /**
          * Creates a configuration.

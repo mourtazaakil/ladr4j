@@ -48,6 +48,6 @@ System.out.print(report.toMarkdown());
 | `Benchmark.Config` | Default | Meaning |
 |---|---|---|
 | `limit` | 100 | Hits requested per query; must cover the largest metric cutoff. |
-| `warmupQueries` | 20 | Queries run before measuring, per retriever, so that the JIT compiler and the page cache are warm. |
+| `warmupQueries` | 100 | Queries each retriever answers before any retriever is measured, so that the JIT compiler and the page cache are warm. |
 
 Latency is wall-clock time per query, measured sequentially on one thread.

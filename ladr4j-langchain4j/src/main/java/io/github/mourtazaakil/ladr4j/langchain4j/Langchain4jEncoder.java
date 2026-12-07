@@ -16,15 +16,21 @@ import org.apache.lucene.index.VectorSimilarityFunction;
  * An {@link Encoder} backed by a LangChain4j {@link EmbeddingModel}.
  *
  * <p>LangChain4j does not say whether a model returns unit-length vectors, and a corpus must compare vectors with the
- * right function, so the similarity is a parameter. It defaults to {@link VectorSimilarityFunction#COSINE}, which is
+ * right function, so the similarity is a parameter. It defaults to {@link #DEFAULT_SIMILARITY}, which is
  * correct for every model. Pass {@link VectorSimilarityFunction#DOT_PRODUCT} only if the model normalizes its output:
  * it is faster, and equivalent to cosine on unit vectors.
  *
  * <p>The model embeds queries and passages alike; to use a model that expects prefixes, wrap it or implement
- * {@link Encoder} directly. The dimension is read once, when the encoder is created, which costs one embedding call.
+ * {@link Encoder} directly. The dimension is read once, when the encoder is created, which may cost one embedding call.
  * The encoder is thread-safe if the model is. The model stays owned by the caller.
  */
 public final class Langchain4jEncoder implements Encoder {
+
+    /**
+     * The similarity used when none is given: {@link VectorSimilarityFunction#COSINE}, which is correct whether or not
+     * the model normalizes its vectors.
+     */
+    public static final VectorSimilarityFunction DEFAULT_SIMILARITY = VectorSimilarityFunction.COSINE;
 
     private final EmbeddingModel model;
     private final VectorSimilarityFunction similarity;
@@ -37,13 +43,13 @@ public final class Langchain4jEncoder implements Encoder {
     }
 
     /**
-     * Creates an encoder that compares vectors with {@link VectorSimilarityFunction#COSINE}.
+     * Creates an encoder that compares vectors with {@link #DEFAULT_SIMILARITY}.
      *
      * @param model the embedding model
      * @return the encoder
      */
     public static Langchain4jEncoder of(EmbeddingModel model) {
-        return of(model, VectorSimilarityFunction.COSINE);
+        return of(model, DEFAULT_SIMILARITY);
     }
 
     /**

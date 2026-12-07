@@ -153,8 +153,9 @@ Per-query structures (visited set, heaps) are sized to the work, not to the corp
 ## 4. Telemetry
 
 Libraries depend on the OpenTelemetry **API** only. Without an SDK, every call is a no-op.
-`Corpus.Config.withOpenTelemetry(OpenTelemetry)` accepts an instance; the default is `GlobalOpenTelemetry`,
-which picks up the OpenTelemetry Java agent or Spring Boot's OpenTelemetry support automatically.
+`Corpus.Config.withOpenTelemetry(OpenTelemetry)` accepts an instance. The default is the global instance when one is
+registered, as the OpenTelemetry Java agent does, and a no-op otherwise; `ladr4j` never registers a global instance.
+The Spring Boot auto-configuration passes the application's `OpenTelemetry` bean.
 All names live in `internal.telemetry.TelemetryNames`; the instrumentation scope is `io.github.mourtazaakil.ladr4j`.
 
 | Kind | Name | Unit | Attributes |

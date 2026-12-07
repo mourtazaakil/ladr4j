@@ -71,6 +71,20 @@ public final class TopScores {
     }
 
     /**
+     * Returns the identifiers with the highest scores, in no particular order. This instance is unchanged.
+     *
+     * @param count the maximum number of identifiers returned, strictly positive
+     * @return the {@code count} best identifiers, or all of them if fewer are kept
+     */
+    public TopScores top(int count) {
+        TopScores top = new TopScores(count);
+        for (int index = 0; index < size; index++) {
+            top.offer(ids[index], scores[index]);
+        }
+        return top;
+    }
+
+    /**
      * Removes every identifier kept and returns them, highest score first, with their scores.
      *
      * @return the ranking; this instance is empty afterwards

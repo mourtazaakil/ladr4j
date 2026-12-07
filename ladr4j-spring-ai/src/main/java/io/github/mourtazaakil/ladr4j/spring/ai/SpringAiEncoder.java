@@ -14,7 +14,7 @@ import org.springframework.ai.embedding.EmbeddingModel;
  * An {@link Encoder} backed by a Spring AI {@link EmbeddingModel}.
  *
  * <p>Spring AI does not say whether a model returns unit-length vectors, and a corpus must compare vectors with the
- * right function, so the similarity is a parameter. It defaults to {@link VectorSimilarityFunction#COSINE}, which is
+ * right function, so the similarity is a parameter. It defaults to {@link #DEFAULT_SIMILARITY}, which is
  * correct for every model. Pass {@link VectorSimilarityFunction#DOT_PRODUCT} only if the model normalizes its output:
  * it is faster, and equivalent to cosine on unit vectors.
  *
@@ -23,6 +23,12 @@ import org.springframework.ai.embedding.EmbeddingModel;
  * The encoder is thread-safe if the model is. The model stays owned by the caller.
  */
 public final class SpringAiEncoder implements Encoder {
+
+    /**
+     * The similarity used when none is given: {@link VectorSimilarityFunction#COSINE}, which is correct whether or not
+     * the model normalizes its vectors.
+     */
+    public static final VectorSimilarityFunction DEFAULT_SIMILARITY = VectorSimilarityFunction.COSINE;
 
     private final EmbeddingModel model;
     private final VectorSimilarityFunction similarity;
@@ -35,13 +41,13 @@ public final class SpringAiEncoder implements Encoder {
     }
 
     /**
-     * Creates an encoder that compares vectors with {@link VectorSimilarityFunction#COSINE}.
+     * Creates an encoder that compares vectors with {@link #DEFAULT_SIMILARITY}.
      *
      * @param model the embedding model
      * @return the encoder
      */
     public static SpringAiEncoder of(EmbeddingModel model) {
-        return of(model, VectorSimilarityFunction.COSINE);
+        return of(model, DEFAULT_SIMILARITY);
     }
 
     /**
