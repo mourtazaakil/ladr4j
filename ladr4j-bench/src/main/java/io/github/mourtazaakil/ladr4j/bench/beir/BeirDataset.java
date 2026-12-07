@@ -8,10 +8,13 @@ import io.github.mourtazaakil.ladr4j.core.Document;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,6 +52,13 @@ public record BeirDataset(String name, List<Document> corpus, Map<String, String
     private static final int QUERY_COLUMN = 0;
     private static final int DOCUMENT_COLUMN = 1;
     private static final int SCORE_COLUMN = 2;
+
+    private static final long HASH_OFFSET_BASIS = 0xcbf29ce484222325L;
+    private static final long HASH_PRIME = 0x100000001b3L;
+    private static final long MIX_MULTIPLIER_1 = 0xff51afd7ed558ccdL;
+    private static final long MIX_MULTIPLIER_2 = 0xc4ceb9fe1a85ec53L;
+    private static final int MIX_SHIFT = 33;
+    private static final int BYTE_MASK = 0xff;
 
     private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
@@ -88,6 +98,53 @@ public record BeirDataset(String name, List<Document> corpus, Map<String, String
         var kept = new LinkedHashMap<String, String>();
         queries.keySet().stream().sorted().limit(count).forEach(id -> kept.put(id, queries.get(id)));
         return new BeirDataset(name, corpus, kept, qrels.restrictedTo(kept.keySet()));
+    }
+
+    /**
+     * Returns a copy of this dataset reduced to some of its documents, to iterate quickly on a large corpus.
+     *
+     * <p>Every document judged for a query of this dataset is kept, whatever its score (zero included). The other
+     * documents, the distractors, are then added up to {@code count} documents in a fixed pseudo-random order that
+     * depends only on the document ids, so that the same count always selects the same documents and a larger count
+     * selects a superset of a smaller one. A judged document is never dropped: the result may therefore exceed
+     * {@code count}. The kept documents stay in the order of the corpus; the queries and the judgments are unchanged.
+     *
+     * <p>Because the distractors are sampled, the corpus is easier than the full one: absolute scores on a subset are
+     * higher than on the full corpus, and only comparisons between methods on the same subset are meaningful.
+     *
+     * @param count the number of documents to keep, judged documents included, strictly positive
+     * @return the reduced dataset, or this dataset if its corpus has no more than {@code count} documents
+     * @throws IllegalArgumentException if {@code count} is not strictly positive
+     */
+    public BeirDataset withCorpusLimit(int count) {
+        if (count <= 0) {
+            throw new IllegalArgumentException("count must be strictly positive, but was " + count);
+        }
+        if (corpus.size() <= count) {
+            return this;
+        }
+        var kept = new HashSet<String>();
+        queries.keySet().forEach(queryId -> kept.addAll(qrels.judgments(queryId).keySet()));
+        corpus.stream()
+                .map(Document::id)
+                .filter(id -> !kept.contains(id))
+                .sorted(Comparator.comparingLong(BeirDataset::sampleRank).thenComparing(Comparator.naturalOrder()))
+                .limit(Math.max(0, count - kept.size()))
+                .forEach(kept::add);
+        var reduced =
+                corpus.stream().filter(document -> kept.contains(document.id())).toList();
+        return new BeirDataset(name, reduced, queries, qrels);
+    }
+
+    /** A 64-bit hash of the id (FNV-1a, then a murmur3 finalizer to spread similar ids), used as sampling rank. */
+    private static long sampleRank(String id) {
+        long hash = HASH_OFFSET_BASIS;
+        for (byte b : id.getBytes(StandardCharsets.UTF_8)) {
+            hash = (hash ^ (b & BYTE_MASK)) * HASH_PRIME;
+        }
+        hash = (hash ^ (hash >>> MIX_SHIFT)) * MIX_MULTIPLIER_1;
+        hash = (hash ^ (hash >>> MIX_SHIFT)) * MIX_MULTIPLIER_2;
+        return hash ^ (hash >>> MIX_SHIFT);
     }
 
     /**

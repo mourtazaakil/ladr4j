@@ -5,17 +5,24 @@
 package io.github.mourtazaakil.ladr4j.bench.beir;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import io.github.mourtazaakil.ladr4j.core.Document;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Objects;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 class BeirDatasetTest {
+
+    private static final int CORPUS_SIZE = 100;
+    private static final List<String> JUDGED = List.of("d010", "d020", "d030");
 
     private static BeirDataset dataset;
 
@@ -46,6 +53,51 @@ class BeirDatasetTest {
     void readsGradedJudgmentsOfTheSplit() {
         assertThat(dataset.qrels().judgments("q1")).containsOnly(entry("d1", 2), entry("d2", 1), entry("d4", 0));
         assertThat(dataset.qrels().judgments("q2")).containsOnly(entry("d3", 1));
+    }
+
+    @Test
+    void corpusLimitKeepsEveryJudgedDocumentWhateverItsScore() {
+        assertThat(ids(sample().withCorpusLimit(JUDGED.size()))).containsExactlyElementsOf(JUDGED);
+        assertThat(ids(sample().withCorpusLimit(1))).containsExactlyElementsOf(JUDGED);
+    }
+
+    @Test
+    void corpusLimitFillsWithDistractorsUpToTheCountInCorpusOrder() {
+        var limited = sample().withCorpusLimit(20);
+        assertThat(ids(limited)).hasSize(20).containsAll(JUDGED).isSorted();
+        assertThat(limited.queries()).isEqualTo(sample().queries());
+        assertThat(limited.qrels()).isEqualTo(sample().qrels());
+    }
+
+    @Test
+    void corpusLimitIsDeterministicAndNested() {
+        var small = ids(sample().withCorpusLimit(20));
+        assertThat(ids(sample().withCorpusLimit(20))).isEqualTo(small);
+        assertThat(ids(sample().withCorpusLimit(40))).containsAll(small);
+    }
+
+    @Test
+    void corpusLimitReturnsTheSameDatasetWhenTheCorpusIsNotLarger() {
+        var dataset = sample();
+        assertThat(dataset.withCorpusLimit(CORPUS_SIZE)).isSameAs(dataset);
+        assertThat(dataset.withCorpusLimit(CORPUS_SIZE + 1)).isSameAs(dataset);
+    }
+
+    @Test
+    void corpusLimitMustBeStrictlyPositive() {
+        assertThatIllegalArgumentException().isThrownBy(() -> sample().withCorpusLimit(0));
+    }
+
+    private static BeirDataset sample() {
+        var corpus = IntStream.range(0, CORPUS_SIZE)
+                .mapToObj(i -> Document.of(String.format(Locale.ROOT, "d%03d", i), "text " + i))
+                .toList();
+        var judgments = Map.of("q1", Map.of("d010", 0, "d020", 1, "d030", 2));
+        return new BeirDataset("sample", corpus, Map.of("q1", "query"), new Qrels(judgments));
+    }
+
+    private static List<String> ids(BeirDataset data) {
+        return data.corpus().stream().map(Document::id).toList();
     }
 
     private static Entry<String, Integer> entry(String documentId, int relevance) {
