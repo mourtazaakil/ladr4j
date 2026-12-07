@@ -26,6 +26,8 @@ dependencies {
 }
 
 tasks.withType<JavaCompile>().configureEach {
+    // Compile the formatted sources: Error Prone re-reads them from disk and must see what javac parsed.
+    mustRunAfter(tasks.named("spotlessApply"))
     options.release = Ladr4jBuild.JAVA_RELEASE
     options.encoding = Ladr4jBuild.ENCODING
     options.compilerArgs.addAll(
