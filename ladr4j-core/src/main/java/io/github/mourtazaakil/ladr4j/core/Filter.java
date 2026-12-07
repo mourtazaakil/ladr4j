@@ -14,8 +14,8 @@ import java.util.Set;
  * A condition on the metadata of documents. A retriever given a filter returns only the documents it accepts.
  *
  * <p>Values are compared exactly, as strings, as they were given in {@link Document#metadata()}. A document without the
- * key is not accepted. Filters are evaluated once per request into a bit set, then checked in constant time for each
- * candidate.
+ * key is not accepted. BM25 and HNSW search hand the filter to Lucene; exact search and LADR evaluate it once per
+ * request into a bit set and check each candidate against it.
  *
  * <pre>{@code
  * Filter filter = Filter.allOf(Filter.equal("tenant", "acme"), Filter.anyOf("lang", List.of("en", "fr")));
@@ -43,7 +43,7 @@ public sealed interface Filter {
      * @return the filter
      */
     static Filter anyOf(String key, Collection<String> values) {
-        return new AnyOf(key, Set.copyOf(values));
+        return new AnyOf(key, Set.copyOf(Objects.requireNonNull(values, "values")));
     }
 
     /**
@@ -53,7 +53,7 @@ public sealed interface Filter {
      * @return the filter
      */
     static Filter allOf(Filter... filters) {
-        return new AllOf(List.of(filters));
+        return new AllOf(List.of(Objects.requireNonNull(filters, "filters")));
     }
 
     /**
@@ -92,7 +92,7 @@ public sealed interface Filter {
          */
         public AnyOf {
             Arguments.requireNonBlank(key, "key");
-            values = Set.copyOf(values);
+            values = Set.copyOf(Objects.requireNonNull(values, "values"));
             if (values.isEmpty()) {
                 throw new IllegalArgumentException("values must not be empty");
             }
@@ -113,7 +113,7 @@ public sealed interface Filter {
          * @throws IllegalArgumentException if {@code filters} is empty
          */
         public AllOf {
-            filters = List.copyOf(filters);
+            filters = List.copyOf(Objects.requireNonNull(filters, "filters"));
             if (filters.isEmpty()) {
                 throw new IllegalArgumentException("filters must not be empty");
             }
