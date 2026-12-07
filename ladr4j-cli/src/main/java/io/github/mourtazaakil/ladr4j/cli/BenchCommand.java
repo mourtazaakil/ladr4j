@@ -10,6 +10,7 @@ import io.github.mourtazaakil.ladr4j.bench.metric.NdcgMetric;
 import io.github.mourtazaakil.ladr4j.bench.metric.RecallMetric;
 import io.github.mourtazaakil.ladr4j.bench.run.Benchmark;
 import io.github.mourtazaakil.ladr4j.bench.run.BenchmarkReport;
+import io.github.mourtazaakil.ladr4j.bench.run.CachingEncoder;
 import io.github.mourtazaakil.ladr4j.core.AdaptiveLadrRetriever;
 import io.github.mourtazaakil.ladr4j.core.Bm25Retriever;
 import io.github.mourtazaakil.ladr4j.core.Corpus;
@@ -22,6 +23,7 @@ import io.github.mourtazaakil.ladr4j.encoder.onnx.Model;
 import io.github.mourtazaakil.ladr4j.encoder.onnx.OnnxEncoder;
 import java.io.PrintWriter;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -49,6 +51,7 @@ final class BenchCommand implements Callable<Integer> {
     private static final String CORPORA_DIRECTORY = "corpora";
     private static final String MODELS_DIRECTORY = "models";
     private static final String CORPUS_NAME_SEPARATOR = "-";
+    private static final double NANOS_PER_MILLISECOND = 1_000_000.0;
 
     @Spec
     @SuppressWarnings("NullAway.Init") // Injected by picocli before call() runs.
@@ -94,20 +97,32 @@ final class BenchCommand implements Callable<Integer> {
                         dataset,
                         model.name().toLowerCase(Locale.ROOT),
                         Integer.toString(graphDegree)));
-        try (OnnxEncoder encoder = OnnxEncoder.open(model, cache.resolve(MODELS_DIRECTORY));
-                Corpus corpus =
-                        Corpus.open(corpusPath, Corpus.Config.of(encoder).withGraphDegree(graphDegree))) {
+        try (OnnxEncoder onnxEncoder = OnnxEncoder.open(model, cache.resolve(MODELS_DIRECTORY));
+                Corpus corpus = Corpus.open(
+                        corpusPath,
+                        Corpus.Config.of(CachingEncoder.of(onnxEncoder)).withGraphDegree(graphDegree))) {
             if (corpus.size() != data.corpus().size()) {
                 out.printf("Indexing %d documents into %s...%n", data.corpus().size(), corpusPath);
                 out.flush();
                 corpus.add(data.corpus());
                 corpus.commit();
             }
+            Duration encoding = encodeQueries(corpus, data);
+            out.printf(
+                    "Query encoding, excluded from the latencies below: %.2f ms per query on average.%n%n",
+                    encoding.toNanos() / NANOS_PER_MILLISECOND / data.queries().size());
             BenchmarkReport report = Benchmark.of(Benchmark.Config.defaults()).run(data, retrievers(corpus), metrics());
             out.print(report.toMarkdown());
             out.flush();
         }
         return 0;
+    }
+
+    // Encodes every query once, so that the encoder remembers it and the benchmark measures retrieval only.
+    private static Duration encodeQueries(Corpus corpus, BeirDataset data) {
+        long start = System.nanoTime();
+        data.queries().values().forEach(corpus.config().encoder()::encodeQuery);
+        return Duration.ofNanos(System.nanoTime() - start);
     }
 
     private static Map<String, Retriever> retrievers(Corpus corpus) {
