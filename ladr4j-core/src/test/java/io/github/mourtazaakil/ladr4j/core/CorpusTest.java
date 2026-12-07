@@ -1,0 +1,137 @@
+/*
+ * Copyright 2026 mourtazaakil
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package io.github.mourtazaakil.ladr4j.core;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+
+import io.github.mourtazaakil.ladr4j.core.internal.index.Snapshot;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class CorpusTest {
+
+    private static final int DIMENSION = 64;
+    private static final long SEED = 42;
+    private static final Encoder ENCODER = new HashingEncoder(DIMENSION);
+
+    @TempDir
+    Path path;
+
+    @Test
+    void keepsCommittedDocumentsAcrossReopening() {
+        try (Corpus corpus = Corpus.open(path, Corpus.Config.of(ENCODER))) {
+            corpus.add(Corpora.randomDocuments(10, SEED));
+            corpus.commit();
+        }
+
+        try (Corpus corpus = Corpus.open(path, Corpus.Config.of(ENCODER))) {
+            assertThat(corpus.size()).isEqualTo(10);
+        }
+    }
+
+    @Test
+    void commitsPendingChangesOnClose() {
+        try (Corpus corpus = Corpus.open(path, Corpus.Config.of(ENCODER))) {
+            corpus.add(Corpora.randomDocuments(5, SEED));
+        }
+
+        try (Corpus corpus = Corpus.open(path, Corpus.Config.of(ENCODER))) {
+            assertThat(corpus.size()).isEqualTo(5);
+        }
+    }
+
+    @Test
+    void replacesDocumentsWithTheSameId() {
+        try (Corpus corpus = Corpus.open(path, Corpus.Config.of(ENCODER))) {
+            corpus.add(List.of(Document.of("a", "first version")));
+            corpus.add(List.of(Document.of("a", "second version")));
+
+            assertThat(corpus.size()).isEqualTo(1);
+            assertThat(corpus.read(snapshot -> snapshot.document(0)).text()).isEqualTo("second version");
+        }
+    }
+
+    @Test
+    void deletesDocuments() {
+        try (Corpus corpus = Corpus.open(path, Corpus.Config.of(ENCODER))) {
+            corpus.add(Corpora.randomDocuments(10, SEED));
+
+            corpus.delete(List.of(Corpora.id(3), Corpora.id(7), "unknown"));
+
+            assertThat(corpus.size()).isEqualTo(8);
+        }
+    }
+
+    @Test
+    void refusesToReopenWithAnotherGraphDegree() {
+        Corpus.Config config = Corpus.Config.of(ENCODER);
+        try (Corpus corpus = Corpus.open(path, config)) {
+            corpus.add(Corpora.randomDocuments(3, SEED));
+        }
+
+        assertThatIllegalStateException()
+                .isThrownBy(() -> Corpus.open(path, config.withGraphDegree(config.graphDegree() + 1)));
+    }
+
+    @Test
+    void linksDocumentsToTheirNearestNeighbors() {
+        int count = 300;
+        int degree = 8;
+        List<Document> documents = Corpora.randomDocuments(count, SEED);
+        List<float[]> vectors =
+                ENCODER.encodePassages(documents.stream().map(Document::text).toList());
+
+        try (Corpus corpus = Corpus.open(path, Corpus.Config.of(ENCODER).withGraphDegree(degree))) {
+            // Several batches: documents of later batches must also become neighbors of earlier ones.
+            for (int start = 0; start < count; start += count / 3) {
+                corpus.add(documents.subList(start, start + count / 3));
+            }
+
+            double recall = corpus.read(snapshot -> graphRecall(snapshot, vectors, degree));
+
+            assertThat(recall).isGreaterThan(0.9);
+        }
+    }
+
+    // Fraction of the exact nearest neighbors of every document that the graph links it to.
+    private static double graphRecall(Snapshot snapshot, List<float[]> vectors, int degree) {
+        int found = 0;
+        for (int ordinal = 0; ordinal < vectors.size(); ordinal++) {
+            Set<Integer> linked = new HashSet<>();
+            for (int neighbor : snapshot.graph().neighbors(ordinal)) {
+                linked.add(neighbor);
+            }
+            for (int neighbor : exactNeighbors(vectors, ordinal, degree)) {
+                found += linked.contains(neighbor) ? 1 : 0;
+            }
+        }
+        return (double) found / (vectors.size() * degree);
+    }
+
+    private static List<Integer> exactNeighbors(List<float[]> vectors, int ordinal, int degree) {
+        float[] vector = vectors.get(ordinal);
+        List<Integer> others =
+                new ArrayList<>(IntStream.range(0, vectors.size()).boxed().toList());
+        others.remove(Integer.valueOf(ordinal));
+        others.sort(Comparator.comparingDouble((Integer other) -> -dot(vector, vectors.get(other))));
+        return others.subList(0, degree);
+    }
+
+    private static double dot(float[] left, float[] right) {
+        double sum = 0;
+        for (int index = 0; index < left.length; index++) {
+            sum += left[index] * right[index];
+        }
+        return sum;
+    }
+}
