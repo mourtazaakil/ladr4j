@@ -81,7 +81,7 @@ final class Retrievals {
      * Returns the live documents a filter accepts, by Lucene document id, or {@code null} if the filter is {@code null}
      * and every document is accepted. Costs one pass over the matching documents.
      */
-    static @Nullable Bits accepted(Snapshot snapshot, @Nullable Query filter) throws IOException {
+    static @Nullable FixedBitSet accepted(Snapshot snapshot, @Nullable Query filter) throws IOException {
         if (filter == null) {
             return null;
         }

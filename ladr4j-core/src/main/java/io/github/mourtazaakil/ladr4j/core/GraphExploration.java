@@ -9,10 +9,12 @@ import io.github.mourtazaakil.ladr4j.core.internal.index.VectorReader;
 import io.github.mourtazaakil.ladr4j.core.internal.util.TopScores;
 import java.io.IOException;
 import java.util.Arrays;
+import org.apache.lucene.search.DocIdSetIterator;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.search.ScoreDoc;
 import org.apache.lucene.search.TopDocs;
-import org.apache.lucene.util.Bits;
+import org.apache.lucene.util.BitSetIterator;
+import org.apache.lucene.util.FixedBitSet;
 import org.apache.lucene.util.SparseFixedBitSet;
 import org.jspecify.annotations.Nullable;
 
@@ -20,7 +22,8 @@ import org.jspecify.annotations.Nullable;
  * The state of one LADR search: the documents visited so far and the best ones among them.
  *
  * <p>Each document is scored at most once. Memory is proportional to the number of documents visited, not to the size
- * of the corpus. Not thread-safe: one instance per search.
+ * of the corpus, except that a filter is first evaluated into a bit set with one bit per document. Not thread-safe: one
+ * instance per search.
  */
 final class GraphExploration {
 
@@ -28,7 +31,7 @@ final class GraphExploration {
     private final VectorReader vectors;
     private final float[] queryVector;
     private final @Nullable Query filter;
-    private final @Nullable Bits accepted;
+    private final @Nullable FixedBitSet accepted;
     private final SparseFixedBitSet visited;
     private final TopScores best;
     private int scored;
@@ -64,6 +67,29 @@ final class GraphExploration {
             }
         }
         return Arrays.copyOf(seeds, found);
+    }
+
+    /**
+     * Scores every document the filter accepts, if there are no more than {@code budget} of them. A selective filter
+     * leaves the graph few paths between accepted documents, and scoring them all is then both exact and cheaper than
+     * exploring.
+     *
+     * @param budget the number of documents a graph exploration would score at most
+     * @return {@code true} if every accepted document was scored, {@code false} if there is no filter or it accepts more
+     *     documents than {@code budget}, in which case nothing was scored
+     */
+    boolean visitAllAcceptedWithin(int budget) throws IOException {
+        if (accepted == null || accepted.cardinality() > budget) {
+            return false;
+        }
+        DocIdSetIterator docs = new BitSetIterator(accepted, accepted.cardinality());
+        for (int doc = docs.nextDoc(); doc != DocIdSetIterator.NO_MORE_DOCS; doc = docs.nextDoc()) {
+            int ordinal = snapshot.ordinal(doc);
+            if (ordinal != Snapshot.ABSENT) {
+                visit(ordinal);
+            }
+        }
+        return true;
     }
 
     /** Visits the neighbors of a document. */
