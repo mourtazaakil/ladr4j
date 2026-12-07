@@ -35,6 +35,7 @@ final class GraphExploration {
     private final SparseFixedBitSet visited;
     private final TopScores best;
     private int scored;
+    private int comparedByHnsw;
 
     GraphExploration(Snapshot snapshot, float[] queryVector, @Nullable Query filter, int capacity) throws IOException {
         this.snapshot = snapshot;
@@ -56,6 +57,7 @@ final class GraphExploration {
         TopDocs top = Retrievals.bm25(snapshot, lexicalQuery, filter, count);
         if (top.scoreDocs.length == 0) {
             top = Retrievals.hnsw(snapshot, queryVector, filter, count);
+            comparedByHnsw = Math.toIntExact(top.totalHits.value());
         }
         int[] seeds = new int[top.scoreDocs.length];
         int found = 0;
@@ -127,8 +129,11 @@ final class GraphExploration {
         return best;
     }
 
-    /** Returns the number of documents scored. */
+    /**
+     * Returns the number of documents whose vector was compared to the query vector: those scored by the exploration,
+     * plus those the HNSW search compared when it had to find the seeds. A seed found by HNSW is counted by both.
+     */
     int scored() {
-        return scored;
+        return scored + comparedByHnsw;
     }
 }

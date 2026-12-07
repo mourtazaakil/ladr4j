@@ -66,6 +66,7 @@ public final class RrfHybridRetriever implements Retriever {
             TopDocs lexical = Retrievals.bm25(snapshot, lexicalQuery, filter, count);
             TopDocs dense = Retrievals.hnsw(snapshot, queryVector, filter, count);
             TopDocs fused = TopDocs.rrf(request.limit(), config.rankConstant(), new TopDocs[] {lexical, dense});
+            // BM25 compares no vector: the vectors compared are those of the HNSW search.
             int scored = Math.toIntExact(dense.totalHits.value());
             return new Response(
                     Retrievals.hits(snapshot, fused.scoreDocs, request.limit()),

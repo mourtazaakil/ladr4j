@@ -23,6 +23,7 @@ import org.apache.lucene.search.ScoreDoc;
 import org.apache.lucene.search.ScoreMode;
 import org.apache.lucene.search.Scorer;
 import org.apache.lucene.search.TopDocs;
+import org.apache.lucene.search.TotalHits;
 import org.apache.lucene.search.Weight;
 import org.apache.lucene.util.Bits;
 import org.apache.lucene.util.FixedBitSet;
@@ -32,9 +33,7 @@ import org.jspecify.annotations.Nullable;
 /** Operations shared by the retrievers. */
 final class Retrievals {
 
-    private static final TopDocs NO_DOCS = new TopDocs(
-            new org.apache.lucene.search.TotalHits(0, org.apache.lucene.search.TotalHits.Relation.EQUAL_TO),
-            new ScoreDoc[0]);
+    private static final TopDocs NO_DOCS = new TopDocs(new TotalHits(0, TotalHits.Relation.EQUAL_TO), new ScoreDoc[0]);
 
     private Retrievals() {}
 
@@ -72,9 +71,45 @@ final class Retrievals {
         return snapshot.searcher().search(filtered, count);
     }
 
-    /** Returns the best documents according to Lucene's HNSW index, among those a filter accepts. */
+    /**
+     * Returns the best documents according to Lucene's HNSW index, among those a filter accepts. The total hits of the
+     * result are the number of vectors compared to the query vector, summed over the segments, not the number of
+     * results: {@code count} for an index with enough documents.
+     */
     static TopDocs hnsw(Snapshot snapshot, float[] vector, @Nullable Query filter, int count) throws IOException {
-        return snapshot.searcher().search(new KnnFloatVectorQuery(Fields.VECTOR, vector, count, filter), count);
+        var query = new VisitedCountingKnnQuery(vector, count, filter);
+        TopDocs top = snapshot.searcher().search(query, count);
+        return new TopDocs(new TotalHits(query.visited, TotalHits.Relation.EQUAL_TO), top.scoreDocs);
+    }
+
+    /**
+     * A kNN query that records how many vectors the search compared to the query vector. Lucene rewrites the query to
+     * its final hits, so the per-segment counts, which it keeps in the total hits of each segment's result, are only
+     * visible while it merges them. A segment's count is the number of vectors its graph search visited, or the number
+     * of documents the filter accepted when the segment was searched exhaustively. The instance is single-use: create
+     * one per search.
+     */
+    private static final class VisitedCountingKnnQuery extends KnnFloatVectorQuery {
+
+        private long visited;
+
+        VisitedCountingKnnQuery(float[] vector, int count, @Nullable Query filter) {
+            super(Fields.VECTOR, vector, count, filter);
+        }
+
+        /**
+         * Sums the vectors compared per segment. Lucene may merge twice, the second time after exploring again the
+         * segments that may still hold better hits; the last merge holds the latest count of every segment.
+         */
+        @Override
+        protected TopDocs mergeLeafResults(TopDocs[] perLeafResults) {
+            long sum = 0;
+            for (TopDocs perLeaf : perLeafResults) {
+                sum += perLeaf.totalHits.value();
+            }
+            visited = sum;
+            return super.mergeLeafResults(perLeafResults);
+        }
     }
 
     /**

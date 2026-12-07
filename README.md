@@ -103,10 +103,13 @@ measurement, so latencies compare retrieval, not the embedding model.
 | --- | --- | --- | --- | --- | --- |
 | BM25 | 0.719 | 0.945 | 3.35 | 6.28 | 0 |
 | Dense, exact | 0.868 | 0.994 | 87.99 | 101.13 | 522,931 |
-| Dense, HNSW | 0.866 | 0.991 | 3.97 | 5.14 | 100 |
-| Hybrid, RRF | 0.812 | 0.993 | 5.92 | 8.86 | 100 |
+| Dense, HNSW | 0.866 | 0.991 | 3.97 | 5.14 | 19,199 |
+| Hybrid, RRF | 0.812 | 0.993 | 5.92 | 8.86 | ≥ 19,199 |
 | LADR, proactive | 0.867 | 0.992 | 4.68 | 8.07 | 1,739 |
 | LADR, adaptive | 0.868 | 0.993 | 3.98 | 6.60 | 712 |
+
+HNSW figures count the vectors the graph search compared, over the 11 segments of the index. The hybrid runs the same
+search in addition to BM25, hence the lower bound.
 
 Adaptive LADR reaches the quality of exhaustive dense search while scoring 0.14% of the corpus, 22 times faster.
 It is as fast as HNSW here, and needs no approximate index tuning: its seeds come from BM25, which the corpus has
