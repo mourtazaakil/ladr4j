@@ -9,6 +9,7 @@ import io.github.mourtazaakil.ladr4j.core.Corpus;
 import io.github.mourtazaakil.ladr4j.core.ProactiveLadrRetriever;
 import io.github.mourtazaakil.ladr4j.core.RrfHybridRetriever;
 import io.github.mourtazaakil.ladr4j.spring.ai.Ladr4jDocumentRetriever;
+import io.github.mourtazaakil.ladr4j.spring.ai.SpringAiEncoder;
 import java.nio.file.Path;
 import java.util.Objects;
 import org.apache.lucene.index.VectorSimilarityFunction;
@@ -72,7 +73,7 @@ public record Ladr4jProperties(
 
         /** Applies the defaults to the properties that are not set. */
         public CorpusProperties {
-            similarity = Objects.requireNonNullElse(similarity, VectorSimilarityFunction.COSINE);
+            similarity = Objects.requireNonNullElse(similarity, SpringAiEncoder.DEFAULT_SIMILARITY);
             graphDegree = Objects.requireNonNullElse(graphDegree, Corpus.Config.DEFAULT_GRAPH_DEGREE);
             encodingBatchSize =
                     Objects.requireNonNullElse(encodingBatchSize, Corpus.Config.DEFAULT_ENCODING_BATCH_SIZE);
