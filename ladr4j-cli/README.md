@@ -128,12 +128,13 @@ It also takes `--model` and `--cache`, described above.
 | `--graph-degree` | 32 | Neighbors per document in the graph. |
 | `--queries` | all | Evaluate only this many queries, the first ones by id, to keep a run short on a large dataset. |
 | `--reindex` | off | Delete the corpus of this run, and only it (a directory under `<cache>/corpora`; anything else is refused), and build it again, so that the build is measured. Encoded vectors are kept, so rebuilding does not encode again. |
+| `--merge` / `--no-merge` | `--merge` | Merge the index into one segment after building it, and report the merge (wall time, CPU time, bytes written) in the build report. Comparing methods on several segments penalizes HNSW, which searches each segment's graph; the merge itself is costly because Lucene rebuilds the HNSW graph, so it is charged to the build. A reused corpus is not merged again: add `--reindex` to build, merge and measure. |
 | `--documents` | all | Index only this many documents: every document judged for the kept queries, then a fixed sample of the others (the same count always picks the same documents; a larger count is a superset). Applied after `--queries`. The corpus is stored apart (`...-n<count>`). |
 
 The output starts with an environment line (Java version and vendor, processors, maximum heap, whether
 `jdk.incubator.vector` is present, operating system and architecture). When the corpus is built, a build report follows,
 before the retrieval table: indexing wall and CPU time, encoding time and vectors computed, peak heap, bytes written
-(`n/a` where the platform does not report them) and the size of the index on disk. When an existing corpus is reused, the
+(`n/a` where the platform does not report them), the same measures for the merge (unless `--no-merge`) and the size of the index on disk. When an existing corpus is reused, the
 command says so and prints its size on disk only; add `--reindex` to measure the build. Peak heap includes garbage not
 yet collected, and bytes written counts what the process asked the kernel to write, Lucene merges included.
 

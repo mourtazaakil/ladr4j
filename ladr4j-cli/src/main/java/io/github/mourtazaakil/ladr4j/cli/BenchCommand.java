@@ -61,6 +61,7 @@ final class BenchCommand implements Callable<Integer> {
     private static final String DOCUMENT_COUNT_PREFIX = "n";
     private static final double MILLIS_PER_SECOND = 1000.0;
     private static final double BYTES_PER_MEBIBYTE = 1024.0 * 1024.0;
+    private static final String MERGE_PHASE = "Merge";
     private static final String VECTORS_DIRECTORY = "vectors";
     private static final String VECTORS_EXTENSION = ".vectors";
 
@@ -101,6 +102,16 @@ final class BenchCommand implements Callable<Integer> {
                     + " measure the cost of the build.")
     private boolean reindex;
 
+    @Option(
+            names = "--merge",
+            negatable = true,
+            defaultValue = "true",
+            fallbackValue = "true",
+            description = "Merge the index into one segment after building it, and report the cost as part of the"
+                    + " build, so that methods are compared on a single segment (default: ${DEFAULT-VALUE})."
+                    + " A reused corpus is left as it is.")
+    private boolean merge = true;
+
     @Override
     public Integer call() {
         PrintWriter out = spec.commandLine().getOut();
@@ -138,13 +149,14 @@ final class BenchCommand implements Callable<Integer> {
                 Batches.addAll(corpus, data.corpus(), out);
                 corpus.commit();
                 ResourceUsage usage = meter.stop();
+                List<IndexingReport.Phase> phases = merge ? List.of(mergePhase(corpus, out)) : List.of();
                 requested += data.corpus().size();
                 IndexingReport build = new IndexingReport(
                         data.corpus().size(),
                         usage,
                         encoder.computingTime().minus(encodingBefore),
                         encoder.computedVectors() - computedBefore,
-                        List.of(),
+                        phases,
                         IndexingReport.sizeOnDisk(corpusPath));
                 out.printf(Locale.ROOT, "%n%s%n", build.toMarkdown());
             } else {
@@ -170,6 +182,15 @@ final class BenchCommand implements Callable<Integer> {
             out.flush();
         }
         return 0;
+    }
+
+    /** Merges the index into one segment, measuring what it costs. */
+    private static IndexingReport.Phase mergePhase(Corpus corpus, PrintWriter out) {
+        out.printf(Locale.ROOT, "Merging the index into one segment...%n");
+        out.flush();
+        ResourceMeter meter = ResourceMeter.start();
+        corpus.forceMerge();
+        return new IndexingReport.Phase(MERGE_PHASE, meter.stop());
     }
 
     /** The corpus directory name; a limited corpus gets the requested document count, as its content differs. */
