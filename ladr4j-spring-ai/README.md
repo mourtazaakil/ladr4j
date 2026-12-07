@@ -96,19 +96,20 @@ model starters' auto-configurations), and silently running without retrieval wou
 | Property | Default | Meaning |
 |---|---|---|
 | `ladr4j.corpus.path` | none | Directory of the corpus, created if missing. Enables the auto-configuration |
-| `ladr4j.corpus.similarity` | `COSINE` | Lucene similarity: `COSINE`, `DOT_PRODUCT`, `EUCLIDEAN` or `MAXIMUM_INNER_PRODUCT`. Use `DOT_PRODUCT` only if the model normalizes its vectors. Fixed when the corpus is created |
+| `ladr4j.corpus.similarity` | `COSINE` | Lucene similarity: `COSINE`, `DOT_PRODUCT`, `EUCLIDEAN` or `MAXIMUM_INNER_PRODUCT`. Use `DOT_PRODUCT` only if the model normalizes its vectors. Fixed when the corpus is created. Ignored if the application defines its own `Encoder` bean, which then decides the similarity |
 | `ladr4j.corpus.graph-degree` | `32` | Maximum neighbors per document in the graph; higher improves LADR's recall at the cost of memory and indexing time. Fixed when the corpus is created |
 | `ladr4j.corpus.encoding-batch-size` | `32` | Documents encoded per call to the embedding model |
 | `ladr4j.retriever.strategy` | `ADAPTIVE_LADR` | `BM25`, `EXACT_DENSE`, `HNSW_DENSE`, `RRF_HYBRID`, `PROACTIVE_LADR` or `ADAPTIVE_LADR` |
 | `ladr4j.retriever.limit` | `4` | Documents returned per query by the `Ladr4jDocumentRetriever` |
-| `ladr4j.retriever.seed-count` | `100` | BM25 results used as seeds (`PROACTIVE_LADR`, `ADAPTIVE_LADR`) |
-| `ladr4j.retriever.expansion-width` | `32` | Best documents whose neighbors are explored (`ADAPTIVE_LADR`) |
-| `ladr4j.retriever.max-iterations` | `16` | Maximum exploration rounds (`ADAPTIVE_LADR`) |
-| `ladr4j.retriever.candidate-count` | `100` | Candidates per search (`HNSW_DENSE`, `RRF_HYBRID`) |
-| `ladr4j.retriever.rank-constant` | `60` | Constant of the reciprocal rank fusion (`RRF_HYBRID`) |
+| `ladr4j.retriever.seed-count` | unset | BM25 results used as seeds (`PROACTIVE_LADR`, `ADAPTIVE_LADR`). Unset: the default of the chosen strategy (`100` for both) |
+| `ladr4j.retriever.expansion-width` | unset | Best documents whose neighbors are explored (`ADAPTIVE_LADR`). Unset: `32` |
+| `ladr4j.retriever.max-iterations` | unset | Maximum exploration rounds (`ADAPTIVE_LADR`). Unset: `16` |
+| `ladr4j.retriever.candidate-count` | unset | Candidates per search (`HNSW_DENSE`, `RRF_HYBRID`). Unset: the default of the chosen strategy (`100` for both) |
+| `ladr4j.retriever.rank-constant` | unset | Constant of the reciprocal rank fusion (`RRF_HYBRID`). Unset: `60` |
 
-Invalid values fail the startup. The defaults are those of the `ladr4j-core` classes; parameters of a strategy other
-than the chosen one are ignored. The properties do not ship configuration metadata for IDE completion: the Spring Boot
+Invalid values fail the startup. A retriever parameter that is unset keeps the default of the chosen strategy, as
+defined by the `Config.defaults()` of its `ladr4j-core` class; parameters of a strategy other than the chosen one are
+ignored. The properties do not ship configuration metadata for IDE completion: the Spring Boot
 configuration processor does not build under the project's `-Werror`.
 
 ## Mapping

@@ -15,10 +15,13 @@ import io.github.mourtazaakil.ladr4j.core.Retriever;
 import io.github.mourtazaakil.ladr4j.core.RrfHybridRetriever;
 import io.github.mourtazaakil.ladr4j.spring.ai.Ladr4jDocumentRetriever;
 import io.github.mourtazaakil.ladr4j.spring.ai.SpringAiEncoder;
+import io.github.mourtazaakil.ladr4j.spring.ai.autoconfigure.Ladr4jProperties.RetrieverProperties;
 import io.opentelemetry.api.GlobalOpenTelemetry;
 import io.opentelemetry.api.OpenTelemetry;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.function.BiFunction;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -102,18 +105,47 @@ public class Ladr4jAutoConfiguration {
         return switch (retriever.strategy()) {
             case BM25 -> Bm25Retriever.of(corpus);
             case EXACT_DENSE -> ExactDenseRetriever.of(corpus);
-            case HNSW_DENSE -> HnswDenseRetriever.of(corpus, new HnswDenseRetriever.Config(retriever.candidateCount()));
-            case RRF_HYBRID ->
-                RrfHybridRetriever.of(
-                        corpus, new RrfHybridRetriever.Config(retriever.candidateCount(), retriever.rankConstant()));
-            case PROACTIVE_LADR ->
-                ProactiveLadrRetriever.of(corpus, new ProactiveLadrRetriever.Config(retriever.seedCount()));
-            case ADAPTIVE_LADR ->
-                AdaptiveLadrRetriever.of(
-                        corpus,
-                        new AdaptiveLadrRetriever.Config(
-                                retriever.seedCount(), retriever.expansionWidth(), retriever.maxIterations()));
+            case HNSW_DENSE -> HnswDenseRetriever.of(corpus, hnswConfig(retriever));
+            case RRF_HYBRID -> RrfHybridRetriever.of(corpus, rrfHybridConfig(retriever));
+            case PROACTIVE_LADR -> ProactiveLadrRetriever.of(corpus, proactiveLadrConfig(retriever));
+            case ADAPTIVE_LADR -> AdaptiveLadrRetriever.of(corpus, adaptiveLadrConfig(retriever));
         };
+    }
+
+    private static HnswDenseRetriever.Config hnswConfig(RetrieverProperties properties) {
+        return apply(
+                HnswDenseRetriever.Config.defaults(),
+                properties.candidateCount(),
+                HnswDenseRetriever.Config::withCandidateCount);
+    }
+
+    private static RrfHybridRetriever.Config rrfHybridConfig(RetrieverProperties properties) {
+        var config = apply(
+                RrfHybridRetriever.Config.defaults(),
+                properties.candidateCount(),
+                RrfHybridRetriever.Config::withCandidateCount);
+        return apply(config, properties.rankConstant(), RrfHybridRetriever.Config::withRankConstant);
+    }
+
+    private static ProactiveLadrRetriever.Config proactiveLadrConfig(RetrieverProperties properties) {
+        return apply(
+                ProactiveLadrRetriever.Config.defaults(),
+                properties.seedCount(),
+                ProactiveLadrRetriever.Config::withSeedCount);
+    }
+
+    private static AdaptiveLadrRetriever.Config adaptiveLadrConfig(RetrieverProperties properties) {
+        var config = apply(
+                AdaptiveLadrRetriever.Config.defaults(),
+                properties.seedCount(),
+                AdaptiveLadrRetriever.Config::withSeedCount);
+        config = apply(config, properties.expansionWidth(), AdaptiveLadrRetriever.Config::withExpansionWidth);
+        return apply(config, properties.maxIterations(), AdaptiveLadrRetriever.Config::withMaxIterations);
+    }
+
+    /** Applies {@code value} to {@code config} with {@code with}, or returns {@code config} if the value is unset. */
+    private static <C> C apply(C config, @Nullable Integer value, BiFunction<C, Integer, C> with) {
+        return value == null ? config : with.apply(config, value);
     }
 
     /**

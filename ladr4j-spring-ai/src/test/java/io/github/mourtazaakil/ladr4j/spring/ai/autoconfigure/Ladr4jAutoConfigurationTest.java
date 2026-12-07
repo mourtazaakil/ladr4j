@@ -23,6 +23,8 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.rag.Query;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -67,6 +69,22 @@ class Ladr4jAutoConfigurationTest {
     void choosesTheRetrieverWithTheStrategyProperty() {
         runner.withPropertyValues(PATH_PROPERTY + directory, STRATEGY_PROPERTY + "bm25")
                 .run(context -> assertThat(context.getBean(Retriever.class)).isInstanceOf(Bm25Retriever.class));
+    }
+
+    @ParameterizedTest
+    @EnumSource(Ladr4jProperties.Strategy.class)
+    void startsEveryStrategyWithItsOwnDefaults(Ladr4jProperties.Strategy strategy) {
+        runner.withPropertyValues(PATH_PROPERTY + directory, STRATEGY_PROPERTY + strategy)
+                .run(context -> assertThat(context).hasNotFailed().hasSingleBean(Retriever.class));
+    }
+
+    @Test
+    void failsToStartWhenATuningPropertyOfTheChosenStrategyIsInvalid() {
+        runner.withPropertyValues(
+                        PATH_PROPERTY + directory,
+                        STRATEGY_PROPERTY + "proactive-ladr",
+                        "ladr4j.retriever.seed-count=0")
+                .run(context -> assertThat(context).hasFailed());
     }
 
     @Test
