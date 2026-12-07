@@ -58,7 +58,7 @@ Everything else lives in `internal` packages, which `module-info.java` does not 
 
 | Type | Responsibility |
 |---|---|
-| `Corpus`, `Corpus.Config` | Open a directory; add, update and delete documents; commit; rebuild the graph. |
+| `Corpus`, `Corpus.Config` | Open a directory; add, update and delete documents; commit; merge into one segment; rebuild the graph. |
 | `Document` | A passage to index: id, text, metadata. |
 | `Encoder` | Turns text into vectors: `encodeQuery(String)`, `encodePassages(List<String>)`, `dimension()`, `similarity()`. |
 | `Retriever` | Answers a `Request` (query, limit, filter) with a `Response` (hits and statistics). |
@@ -121,6 +121,12 @@ The graph stays close to an exact k-nearest-neighbor graph without ever recomput
 closer document displaces it (lists are re-ranked on every insertion, and a deleted neighbor ranks last) or the graph
 is rebuilt. Exploration does not pass through it.
 
+**Merge.** Lucene merges segments in the background as documents are added, and rebuilds the HNSW graph of each merged
+segment, which is the most expensive part of a build. Searching one segment is faster than searching several, so
+`Corpus.forceMerge()` merges the index into a single segment and commits. Ordinals are stored with each document and
+survive merges, so the neighbor graph needs no update; the merge also drops deleted documents from the index.
+It suits read-mostly corpora and benchmarks, which charge its cost to the build.
+
 **Rebuild.** `Corpus.rebuildGraph()` recomputes every neighbor list from the HNSW index, in parallel,
 and drops deleted documents from the graph. Useful after a bulk import or many deletions.
 
@@ -170,6 +176,7 @@ All names live in `internal.telemetry.TelemetryNames`; the instrumentation scope
 | Counter | `ladr4j.corpus.documents.added` | `{document}` | |
 | Counter | `ladr4j.corpus.documents.deleted` | `{document}` | |
 | Histogram | `ladr4j.corpus.commit.duration` | `s` | |
+| Histogram | `ladr4j.corpus.merge.duration` | `s` | |
 
 A failed retrieval records the exception on its span, sets the span status to `ERROR` and still records its duration.
 Retriever names are `bm25`, `dense-exact`, `dense-hnsw`, `hybrid-rrf`, `ladr-proactive` and `ladr-adaptive`.

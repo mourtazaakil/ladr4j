@@ -67,6 +67,7 @@ public final class Corpus implements AutoCloseable {
 
     private static final String LUCENE_DIRECTORY = "lucene";
     private static final String GRAPH_DIRECTORY = "graph";
+    private static final int SINGLE_SEGMENT = 1;
 
     private final Config config;
     private final Directory luceneDirectory;
@@ -256,6 +257,31 @@ public final class Corpus implements AutoCloseable {
      */
     public void commit() {
         write(this::commitChanges);
+    }
+
+    /**
+     * Merges the index into a single segment and commits, which includes every change since the last commit.
+     *
+     * <p>Searching one segment is faster than searching several, notably with the HNSW retrievers, which search each
+     * segment's graph in turn. The merge is <b>expensive</b>: it rewrites the whole index, rebuilds the HNSW graph of
+     * the merged segment, and temporarily needs disk space for a second copy of the index. It also drops deleted
+     * documents. Use it on a corpus that is mostly read, for example after a bulk import, not after every update.
+     *
+     * <p>Document ordinals and the neighbor graph are not affected: ordinals are stored with each document, not derived
+     * from its position in the index. Retrievals running meanwhile keep using the segments they started with, and see
+     * the merged index once it is ready. Merging an index that already has one segment and no deleted document only
+     * commits. Writes wait for the merge to finish, like for any other write.
+     *
+     * @throws UncheckedIOException if the index cannot be rewritten or the corpus cannot be written
+     */
+    public void forceMerge() {
+        write(() -> {
+            long start = System.nanoTime();
+            writer.forceMerge(SINGLE_SEGMENT);
+            telemetry.mergeDuration(Duration.ofNanos(System.nanoTime() - start));
+            commitChanges();
+            snapshots.maybeRefreshBlocking();
+        });
     }
 
     /**

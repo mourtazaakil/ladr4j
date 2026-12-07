@@ -104,6 +104,40 @@ class CorpusTest {
     }
 
     @Test
+    void mergingKeepsTheResultsAndTheCorpusWritable() {
+        int batches = 4;
+        int batchSize = 50;
+        int limit = 10;
+        List<Document> documents = Corpora.randomDocuments(batches * batchSize, SEED);
+        Request request = Request.of(documents.get(7).text(), limit);
+
+        try (Corpus corpus = Corpus.open(path, Corpus.Config.of(ENCODER))) {
+            for (int batch = 0; batch < batches; batch++) {
+                corpus.add(documents.subList(batch * batchSize, (batch + 1) * batchSize));
+                corpus.commit();
+            }
+            List<String> before = ids(ExactDenseRetriever.of(corpus).retrieve(request));
+
+            corpus.forceMerge();
+
+            assertThat(corpus.size()).isEqualTo(documents.size());
+            // Scores may differ in the last bit between layouts, which can swap neighbors in the ranking.
+            assertThat(ids(ExactDenseRetriever.of(corpus).retrieve(request)))
+                    .containsExactlyInAnyOrderElementsOf(before);
+            int segments = corpus.read(snapshot -> snapshot.reader().leaves().size());
+            assertThat(segments).isEqualTo(1);
+
+            corpus.delete(List.of(documents.get(0).id()));
+            corpus.add(List.of(Document.of("extra", documents.get(1).text())));
+            assertThat(corpus.size()).isEqualTo(documents.size());
+        }
+
+        try (Corpus corpus = Corpus.open(path, Corpus.Config.of(ENCODER))) {
+            assertThat(corpus.size()).isEqualTo(documents.size());
+        }
+    }
+
+    @Test
     void rebuildingTheGraphRemovesDeletedDocumentsFromIt() {
         int count = 200;
         int deletedCount = 20;
@@ -159,5 +193,9 @@ class CorpusTest {
             sum += left[index] * right[index];
         }
         return sum;
+    }
+
+    private static List<String> ids(Response response) {
+        return response.hits().stream().map(hit -> hit.document().id()).toList();
     }
 }
