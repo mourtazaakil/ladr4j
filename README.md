@@ -19,6 +19,10 @@ reference strategies behind one interface, and plugs into LangChain4j, Spring AI
 * **One Lucene index.** Text, metadata, vectors and the HNSW index live in Lucene; vectors are memory-mapped and
   compared with SIMD. The neighbor graph is maintained incrementally as documents are added and committed atomically
   with the index.
+* **Metadata filters.** `Filter.equal`, `anyOf` and `allOf` restrict any retriever to the documents whose metadata
+  match, for multi-tenant or per-language search.
+* **Ready for agents.** A `ContentRetriever` for LangChain4j, a `DocumentRetriever` and Spring Boot auto-configuration
+  for Spring AI, and an MCP server that any MCP-capable agent can call.
 * **Local embeddings.** `ladr4j-encoder-onnx` runs Hugging Face models with ONNX Runtime, pinned and checksummed.
   Or bring the embedding model your application already uses.
 * **Observable.** Spans and metrics through the OpenTelemetry API; no-op unless an SDK or the Java agent is present.
@@ -53,6 +57,19 @@ try (OnnxEncoder encoder = OnnxEncoder.open(Model.MULTILINGUAL_E5_SMALL);
 
 Run the JVM with `--add-modules jdk.incubator.vector` to let Lucene compare vectors with SIMD instructions.
 
+## Command line
+
+```shell
+./gradlew :ladr4j-cli:installDist
+export PATH="$PWD/ladr4j-cli/build/install/ladr4j/bin:$PATH"
+
+ladr4j index --corpus data/corpus --input passages.jsonl     # {"id": "...", "text": "...", "metadata": {...}} per line
+ladr4j search --corpus data/corpus "What is the capital of France?"
+ladr4j serve --corpus data/corpus                            # MCP server over standard input and output
+```
+
+See [`ladr4j-cli`](ladr4j-cli) for every option, and [`ladr4j-mcp`](ladr4j-mcp) to declare the server in an agent.
+
 ## Modules
 
 | Module | Purpose |
@@ -69,12 +86,12 @@ Run the JVM with `--add-modules jdk.incubator.vector` to let Lucene compare vect
 ## Benchmark
 
 ```shell
-./gradlew :ladr4j-cli:installDist
-ladr4j-cli/build/install/ladr4j/bin/ladr4j bench --dataset scifact
+ladr4j bench --dataset scifact
 ```
 
 The command downloads the dataset and the model, indexes the corpus once, then evaluates every retriever on the
-test queries and prints a Markdown table of quality and latency.
+test queries and prints a Markdown table of quality, latency and documents scored. Queries are encoded before the
+measurement, so latencies compare retrieval, not the embedding model.
 
 ## Documentation
 
