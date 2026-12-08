@@ -5,7 +5,10 @@
 package io.github.mourtazaakil.ladr4j.cli;
 
 import io.github.mourtazaakil.ladr4j.core.Corpus.VectorIndex;
+import java.util.Collection;
+import java.util.EnumSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The corpora {@code bench} builds from the same vectors, so that each method runs on the corpus that holds what it
@@ -79,5 +82,15 @@ enum BenchCorpus {
             case HNSW_DENSE, RRF_HYBRID -> HNSW;
             case BM25, EXACT_DENSE, PROACTIVE_LADR, ADAPTIVE_LADR -> DEFAULT;
         };
+    }
+
+    /**
+     * Returns the corpora that some strategies need, so that a run of a few methods opens nothing else: a corpus is
+     * held on the heap and in the page cache, and the other methods must not compete with the one measured for them.
+     */
+    static Set<BenchCorpus> needed(Collection<RetrieverStrategy> strategies) {
+        Set<BenchCorpus> needed = EnumSet.noneOf(BenchCorpus.class);
+        strategies.forEach(strategy -> needed.add(of(strategy)));
+        return needed;
     }
 }
