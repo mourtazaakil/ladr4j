@@ -9,6 +9,7 @@ import io.github.mourtazaakil.ladr4j.core.internal.index.Snapshot;
 import io.github.mourtazaakil.ladr4j.core.internal.util.TopScores;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.Objects;
 import org.apache.lucene.search.DocIdSetIterator;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.search.ScoreDoc;
@@ -52,7 +53,8 @@ final class GraphExploration {
     }
 
     /**
-     * Visits the seed documents: the best BM25 matches or, when the query shares no term with the corpus, a fallback
+     * Visits the seed documents: the best BM25 matches of the rarest terms of the query (see {@link SeedQueries}), or
+     * of the whole query when that finds none, or, when the query shares no term with the corpus, a fallback
      * that gives a query a starting point nevertheless: the best HNSW matches if the corpus has an HNSW index, otherwise
      * a deterministic spread of {@code count} documents over the ordinals, as indexing does to link a document that has
      * no lexical seed. The spread does not depend on the query: it is the starting point that a choice of entry points,
@@ -61,7 +63,11 @@ final class GraphExploration {
      * @return the ordinals of the seeds
      */
     int[] visitSeeds(@Nullable Query lexicalQuery, int count) throws IOException {
-        TopDocs top = Retrievals.bm25(snapshot, lexicalQuery, filter, count);
+        Query seedQuery = SeedQueries.rareTerms(snapshot.reader(), lexicalQuery);
+        TopDocs top = Retrievals.bm25(snapshot, seedQuery, filter, count);
+        if (top.scoreDocs.length == 0 && !Objects.equals(seedQuery, lexicalQuery)) {
+            top = Retrievals.bm25(snapshot, lexicalQuery, filter, count);
+        }
         if (top.scoreDocs.length == 0) {
             if (!hnsw) {
                 return search.visitSpread(count, snapshot.ordinalCount());
