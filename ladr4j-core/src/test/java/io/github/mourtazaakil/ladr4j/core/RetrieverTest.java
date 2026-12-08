@@ -86,6 +86,14 @@ class RetrieverTest {
                 .isSortedAccordingTo((left, right) -> Float.compare(right, left));
     }
 
+    @Test
+    void bm25ToleratesALimitLargerThanTheCorpus() {
+        Response response =
+                Bm25Retriever.of(corpus).retrieve(Request.of(documents.get(5).text(), Integer.MAX_VALUE));
+
+        assertThat(response.hits()).hasSizeLessThanOrEqualTo(DOCUMENT_COUNT).isNotEmpty();
+    }
+
     @ParameterizedTest
     @MethodSource("retrievers")
     void returnsOnlyTheDocumentsTheFilterAccepts(Function<Corpus, Retriever> factory) {

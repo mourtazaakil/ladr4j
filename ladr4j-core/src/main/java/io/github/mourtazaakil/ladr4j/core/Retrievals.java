@@ -23,6 +23,7 @@ import org.apache.lucene.search.ScoreDoc;
 import org.apache.lucene.search.ScoreMode;
 import org.apache.lucene.search.Scorer;
 import org.apache.lucene.search.TopDocs;
+import org.apache.lucene.search.TopScoreDocCollectorManager;
 import org.apache.lucene.search.TotalHits;
 import org.apache.lucene.search.Weight;
 import org.apache.lucene.util.Bits;
@@ -55,6 +56,9 @@ final class Retrievals {
 
     /**
      * Returns the best documents for a BM25 query among those a filter accepts; none if the query is {@code null}.
+     * Collection stops counting hits once {@code count} documents matched, so that Lucene's dynamic pruning can skip
+     * documents that cannot enter the top {@code count}. The total hits of the result are therefore only a lower bound
+     * of the number of matching documents; the ranking is unaffected.
      */
     static TopDocs bm25(Snapshot snapshot, @Nullable Query query, @Nullable Query filter, int count)
             throws IOException {
@@ -62,13 +66,24 @@ final class Retrievals {
             return NO_DOCS;
         }
         if (filter == null) {
-            return snapshot.searcher().search(query, count);
+            return topDocs(snapshot, query, count);
         }
         Query filtered = new BooleanQuery.Builder()
                 .add(query, BooleanClause.Occur.MUST)
                 .add(filter, BooleanClause.Occur.FILTER)
                 .build();
-        return snapshot.searcher().search(filtered, count);
+        return topDocs(snapshot, filtered, count);
+    }
+
+    /**
+     * Collects the {@code count} best documents of a query, counting hits exactly only up to {@code count}. Like
+     * {@link IndexSearcher#search(Query, int)}, it never reserves room for more documents than the index holds, so a
+     * huge {@code count} does not exhaust memory.
+     */
+    private static TopDocs topDocs(Snapshot snapshot, Query query, int count) throws IOException {
+        IndexSearcher searcher = snapshot.searcher();
+        int hitCount = Math.max(1, Math.min(count, searcher.getIndexReader().maxDoc()));
+        return searcher.search(query, new TopScoreDocCollectorManager(hitCount, hitCount));
     }
 
     /**
