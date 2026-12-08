@@ -4,8 +4,15 @@
  */
 package io.github.mourtazaakil.ladr4j.core.internal.lucene;
 
+import io.github.mourtazaakil.ladr4j.core.Corpus.VectorIndex;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.apache.lucene.index.VectorSimilarityFunction;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The corpus state recorded in each Lucene commit, next to the documents it describes.
@@ -18,7 +25,9 @@ import org.apache.lucene.index.VectorSimilarityFunction;
  * @param nextOrdinal the ordinal the next added document receives
  * @param dimension the number of components of every vector
  * @param similarity the function that compares vectors
- * @param degree the maximum number of neighbors per node of the graph
+ * @param degree the maximum number of neighbors per node of the graph; meaningful only if the corpus keeps a neighbor
+ *     graph
+ * @param vectorIndexes the vector indexes the corpus maintains, never empty
  */
 public record CommitData(
         int formatVersion,
@@ -26,7 +35,8 @@ public record CommitData(
         int nextOrdinal,
         int dimension,
         VectorSimilarityFunction similarity,
-        int degree) {
+        int degree,
+        Set<VectorIndex> vectorIndexes) {
 
     /** Version of the corpus format written by this release. */
     public static final int FORMAT_VERSION_CURRENT = 1;
@@ -34,12 +44,34 @@ public record CommitData(
     /** Graph generation of a corpus that has never been committed with a graph. */
     public static final long NO_GRAPH = -1;
 
+    /**
+     * The indexes of a corpus committed before the vector indexes became optional, which has no record of them: such a
+     * corpus always maintained both. The format version is not bumped for this, since the absence of the key says it all.
+     */
+    private static final Set<VectorIndex> LEGACY_VECTOR_INDEXES =
+            Collections.unmodifiableSet(EnumSet.of(VectorIndex.NEIGHBOR_GRAPH, VectorIndex.HNSW));
+
+    private static final String INDEX_SEPARATOR = ",";
+
     private static final String FORMAT_VERSION = "ladr4j.format.version";
     private static final String GRAPH_GENERATION = "ladr4j.graph.generation";
     private static final String NEXT_ORDINAL = "ladr4j.ordinal.next";
     private static final String DIMENSION = "ladr4j.vector.dimension";
     private static final String SIMILARITY = "ladr4j.vector.similarity";
     private static final String DEGREE = "ladr4j.graph.degree";
+    private static final String VECTOR_INDEXES = "ladr4j.vector.indexes";
+
+    /**
+     * Creates the state of a corpus, keeping its own copy of the vector indexes.
+     *
+     * @throws IllegalArgumentException if {@code vectorIndexes} is empty
+     */
+    public CommitData {
+        if (vectorIndexes.isEmpty()) {
+            throw new IllegalArgumentException("a corpus keeps at least one vector index");
+        }
+        vectorIndexes = Collections.unmodifiableSet(EnumSet.copyOf(vectorIndexes));
+    }
 
     /**
      * Returns the state of a new, empty corpus.
@@ -47,10 +79,12 @@ public record CommitData(
      * @param dimension the number of components of every vector
      * @param similarity the function that compares vectors
      * @param degree the maximum number of neighbors per node
+     * @param vectorIndexes the vector indexes the corpus maintains
      * @return the initial state
      */
-    public static CommitData initial(int dimension, VectorSimilarityFunction similarity, int degree) {
-        return new CommitData(FORMAT_VERSION_CURRENT, NO_GRAPH, 0, dimension, similarity, degree);
+    public static CommitData initial(
+            int dimension, VectorSimilarityFunction similarity, int degree, Set<VectorIndex> vectorIndexes) {
+        return new CommitData(FORMAT_VERSION_CURRENT, NO_GRAPH, 0, dimension, similarity, degree, vectorIndexes);
     }
 
     /**
@@ -58,7 +92,8 @@ public record CommitData(
      *
      * @param userData the commit user data
      * @return the state
-     * @throws IllegalStateException if the commit was not written by ladr4j, or by an unsupported version
+     * @throws IllegalStateException if the commit was not written by ladr4j, or by an unsupported version, or names a
+     *     vector index this release does not know
      */
     public static CommitData fromUserData(Map<String, String> userData) {
         int formatVersion = Integer.parseInt(required(userData, FORMAT_VERSION));
@@ -72,7 +107,8 @@ public record CommitData(
                 Integer.parseInt(required(userData, NEXT_ORDINAL)),
                 Integer.parseInt(required(userData, DIMENSION)),
                 VectorSimilarityFunction.valueOf(required(userData, SIMILARITY)),
-                Integer.parseInt(required(userData, DEGREE)));
+                Integer.parseInt(required(userData, DEGREE)),
+                parseVectorIndexes(userData.get(VECTOR_INDEXES)));
     }
 
     /**
@@ -87,7 +123,9 @@ public record CommitData(
                 NEXT_ORDINAL, Integer.toString(nextOrdinal),
                 DIMENSION, Integer.toString(dimension),
                 SIMILARITY, similarity.name(),
-                DEGREE, Integer.toString(degree));
+                DEGREE, Integer.toString(degree),
+                VECTOR_INDEXES,
+                        vectorIndexes.stream().map(VectorIndex::name).collect(Collectors.joining(INDEX_SEPARATOR)));
     }
 
     /**
@@ -98,7 +136,22 @@ public record CommitData(
      * @return the new state
      */
     public CommitData withProgress(long newGraphGeneration, int newNextOrdinal) {
-        return new CommitData(formatVersion, newGraphGeneration, newNextOrdinal, dimension, similarity, degree);
+        return new CommitData(
+                formatVersion, newGraphGeneration, newNextOrdinal, dimension, similarity, degree, vectorIndexes);
+    }
+
+    private static Set<VectorIndex> parseVectorIndexes(@Nullable String value) {
+        if (value == null) {
+            return LEGACY_VECTOR_INDEXES;
+        }
+        try {
+            return Arrays.stream(value.split(INDEX_SEPARATOR))
+                    .map(VectorIndex::valueOf)
+                    .collect(Collectors.toCollection(() -> EnumSet.noneOf(VectorIndex.class)));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException(
+                    "the corpus records the vector indexes '" + value + "', which this release does not all know", e);
+        }
     }
 
     private static String required(Map<String, String> userData, String key) {
