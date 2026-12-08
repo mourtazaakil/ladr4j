@@ -17,6 +17,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalDouble;
+import java.util.OptionalLong;
 
 /**
  * Runs retrievers over every query of a dataset, one query at a time, and measures their quality, latency and cost.
@@ -110,6 +112,7 @@ public final class Benchmark {
         long[] nanos = new long[queries.size()];
         long[] searchNanos = new long[queries.size()];
         long scored = 0;
+        OptionalLong readBefore = ProcessIo.readBytes();
         for (int index = 0; index < queries.size(); index++) {
             Map.Entry<String, String> query = queries.get(index);
             Response response = retriever.retrieve(Request.of(query.getValue(), config.limit()));
@@ -121,12 +124,17 @@ public final class Benchmark {
                     response.hits().stream().map(hit -> hit.document().id()).toList());
         }
 
+        OptionalLong readAfter = ProcessIo.readBytes();
+        OptionalDouble diskReads = readBefore.isPresent() && readAfter.isPresent()
+                ? OptionalDouble.of((double) (readAfter.getAsLong() - readBefore.getAsLong()) / queries.size())
+                : OptionalDouble.empty();
+
         Map<String, Double> quality = new LinkedHashMap<>();
         for (Metric metric : metrics) {
             quality.put(metric.name(), dataset.qrels().mean(metric, rankings));
         }
         return new BenchmarkReport.Row(
-                name, quality, latency(searchNanos), latency(nanos), (double) scored / queries.size());
+                name, quality, latency(searchNanos), latency(nanos), (double) scored / queries.size(), diskReads);
     }
 
     private static BenchmarkReport.Latency latency(long[] nanos) {
