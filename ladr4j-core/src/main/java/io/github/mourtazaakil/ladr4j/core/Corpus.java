@@ -185,6 +185,7 @@ public final class Corpus implements AutoCloseable {
         }
         List<float[]> vectors = encode(documents);
         write(() -> {
+            int liveBefore = size();
             int firstOrdinal = nextOrdinal;
             for (int index = 0; index < documents.size(); index++) {
                 Document document = documents.get(index);
@@ -201,7 +202,12 @@ public final class Corpus implements AutoCloseable {
             snapshots.maybeRefreshBlocking();
             Snapshot snapshot = snapshots.acquire();
             try {
-                NeighborGraphUpdater.insert(snapshot, firstOrdinal, documents.size());
+                if (liveBefore + documents.size() != snapshot.reader().numDocs()) {
+                    graph.forgetWorstScores(); // Documents were replaced: their neighbors may be listed still.
+                }
+                long start = System.nanoTime();
+                NeighborGraphUpdater.insert(snapshot, config.analyzer(), firstOrdinal, documents.size());
+                telemetry.graphDuration(Duration.ofNanos(System.nanoTime() - start));
             } finally {
                 snapshots.release(snapshot);
             }
@@ -223,14 +229,15 @@ public final class Corpus implements AutoCloseable {
         Term[] terms = ids.stream().map(id -> new Term(Fields.ID, id)).toArray(Term[]::new);
         write(() -> {
             writer.deleteDocuments(terms);
+            graph.forgetWorstScores();
             snapshots.maybeRefreshBlocking();
         });
         telemetry.documentsDeleted(terms.length);
     }
 
     /**
-     * Recomputes the neighbor list of every document from the vector index, in parallel, and removes deleted documents
-     * from the graph.
+     * Recomputes the neighbor list of every document, in parallel, as if the documents were inserted again in ordinal
+     * order, and removes deleted documents from the graph.
      *
      * <p>The graph is maintained incrementally as documents are added; rebuilding it is useful after a bulk import or
      * many deletions, when lists may hold neighbors that later documents would have displaced. Retrievals running
@@ -243,7 +250,9 @@ public final class Corpus implements AutoCloseable {
             snapshots.maybeRefreshBlocking();
             Snapshot snapshot = snapshots.acquire();
             try {
-                NeighborGraphUpdater.rebuild(snapshot);
+                long start = System.nanoTime();
+                NeighborGraphUpdater.rebuild(snapshot, config.analyzer());
+                telemetry.graphDuration(Duration.ofNanos(System.nanoTime() - start));
             } finally {
                 snapshots.release(snapshot);
             }
@@ -444,7 +453,7 @@ public final class Corpus implements AutoCloseable {
      *
      * @param encoder the encoder that turns documents and queries into vectors; owned by the caller
      * @param graphDegree the maximum number of neighbors per document in the graph; higher improves LADR's recall at the
-     *     cost of memory ({@code 4 * graphDegree} bytes per document) and indexing time
+     *     cost of memory ({@code 4 * (graphDegree + 1)} bytes per document) and indexing time
      * @param encodingBatchSize the number of documents encoded per call to the encoder
      * @param analyzer the analyzer of the BM25 index
      * @param openTelemetry where spans and metrics are sent; without an OpenTelemetry SDK, nothing is recorded

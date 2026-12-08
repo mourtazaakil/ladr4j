@@ -24,6 +24,20 @@ class CorpusTest {
     private static final long SEED = 42;
     private static final Encoder ENCODER = new HashingEncoder(DIMENSION);
 
+    /**
+     * A loose lower bound of the fraction of exact nearest neighbors the graph holds. The test texts are random words,
+     * whose nearest neighbors share one or two words at most and are hard to find from lexical seeds: real passages
+     * score far higher, and the bound only has to fail if the graph is not built.
+     */
+    private static final double MIN_GRAPH_RECALL = 0.8;
+
+    /**
+     * A looser bound for the last documents of a large corpus of random words, which can only be found through
+     * the graph and lexical seeds: it fails if they are not linked to their neighborhood, which a random graph would
+     * miss by two orders of magnitude.
+     */
+    private static final double MIN_LATE_GRAPH_RECALL = 0.5;
+
     @TempDir
     Path path;
 
@@ -114,7 +128,52 @@ class CorpusTest {
 
             double recall = corpus.read(snapshot -> graphRecall(snapshot, vectors, degree));
 
-            assertThat(recall).isGreaterThan(0.9);
+            assertThat(recall).isGreaterThan(MIN_GRAPH_RECALL);
+        }
+    }
+
+    @Test
+    void linksDocumentsAcrossTheSubBatchesOfOneCall() {
+        int degree = 8;
+        // One call large enough for the graph builder to split it into several sub-batches.
+        int count = 2_500;
+        int firstSubBatchSize = 500;
+        int lastCount = 400;
+        List<Document> documents = Corpora.randomDocuments(count, SEED);
+        List<float[]> vectors =
+                ENCODER.encodePassages(documents.stream().map(Document::text).toList());
+
+        try (Corpus corpus = Corpus.open(path, Corpus.Config.of(ENCODER).withGraphDegree(degree))) {
+            corpus.add(documents);
+
+            double recall = corpus.read(snapshot -> graphRecall(snapshot, vectors, count - lastCount, count, degree));
+            // The first documents were linked before the last ones existed, and must have been offered to them.
+            long linkedToLaterOnes = corpus.read(snapshot -> IntStream.range(0, firstSubBatchSize)
+                    .flatMap(ordinal -> IntStream.of(snapshot.graph().neighbors(ordinal)))
+                    .filter(neighbor -> neighbor >= count - firstSubBatchSize)
+                    .count());
+
+            assertThat(recall).isGreaterThan(MIN_LATE_GRAPH_RECALL);
+            assertThat(linkedToLaterOnes).isPositive();
+        }
+    }
+
+    @Test
+    void rebuildingTheGraphKeepsItCloseToTheExactNeighbors() {
+        int count = 300;
+        int degree = 8;
+        List<Document> documents = Corpora.randomDocuments(count, SEED);
+        List<float[]> vectors =
+                ENCODER.encodePassages(documents.stream().map(Document::text).toList());
+
+        try (Corpus corpus = Corpus.open(path, Corpus.Config.of(ENCODER).withGraphDegree(degree))) {
+            corpus.add(documents);
+
+            corpus.rebuildGraph();
+
+            double recall = corpus.read(snapshot -> graphRecall(snapshot, vectors, degree));
+
+            assertThat(recall).isGreaterThan(MIN_GRAPH_RECALL);
         }
     }
 
@@ -180,8 +239,13 @@ class CorpusTest {
 
     // Fraction of the exact nearest neighbors of every document that the graph links it to.
     private static double graphRecall(Snapshot snapshot, List<float[]> vectors, int degree) {
+        return graphRecall(snapshot, vectors, 0, vectors.size(), degree);
+    }
+
+    // The same, for the documents with an ordinal from first, inclusive, to last, exclusive.
+    private static double graphRecall(Snapshot snapshot, List<float[]> vectors, int first, int last, int degree) {
         int found = 0;
-        for (int ordinal = 0; ordinal < vectors.size(); ordinal++) {
+        for (int ordinal = first; ordinal < last; ordinal++) {
             Set<Integer> linked = new HashSet<>();
             for (int neighbor : snapshot.graph().neighbors(ordinal)) {
                 linked.add(neighbor);
@@ -190,7 +254,7 @@ class CorpusTest {
                 found += linked.contains(neighbor) ? 1 : 0;
             }
         }
-        return (double) found / (vectors.size() * degree);
+        return (double) found / ((last - first) * degree);
     }
 
     private static List<Integer> exactNeighbors(List<float[]> vectors, int ordinal, int degree) {

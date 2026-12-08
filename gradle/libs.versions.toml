@@ -32,6 +32,7 @@ jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
 langchain4j-bom = { module = "dev.langchain4j:langchain4j-bom", version.ref = "langchain4j" }
 langchain4j-core = { module = "dev.langchain4j:langchain4j-core" }
 lucene-core = { module = "org.apache.lucene:lucene-core", version.ref = "lucene" }
+lucene-queries = { module = "org.apache.lucene:lucene-queries", version.ref = "lucene" }
 mcp = { module = "io.modelcontextprotocol.sdk:mcp" }
 mcp-bom = { module = "io.modelcontextprotocol.sdk:mcp-bom", version.ref = "mcp" }
 onnxruntime = { module = "com.microsoft.onnxruntime:onnxruntime", version.ref = "onnxruntime" }

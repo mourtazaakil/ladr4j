@@ -34,6 +34,7 @@ public final class Telemetry {
     private final LongCounter documentsAdded;
     private final LongCounter documentsDeleted;
     private final DoubleHistogram commitDuration;
+    private final DoubleHistogram graphDuration;
     private final DoubleHistogram mergeDuration;
 
     private Telemetry(OpenTelemetry openTelemetry) {
@@ -58,6 +59,11 @@ public final class Telemetry {
                 .build();
         this.commitDuration = meter.histogramBuilder(TelemetryNames.COMMIT_DURATION)
                 .setDescription("Duration of commits.")
+                .setUnit(TelemetryNames.SECONDS)
+                .build();
+        this.graphDuration = meter.histogramBuilder(TelemetryNames.GRAPH_DURATION)
+                .setDescription(
+                        "Duration of neighbor graph insertions and rebuilds, which follow the indexing of documents.")
                 .setUnit(TelemetryNames.SECONDS)
                 .build();
         this.mergeDuration = meter.histogramBuilder(TelemetryNames.MERGE_DURATION)
@@ -142,6 +148,15 @@ public final class Telemetry {
      */
     public void commitDuration(Duration duration) {
         commitDuration.record(duration.toNanos() / NANOS_PER_SECOND);
+    }
+
+    /**
+     * Records the duration of an insertion of documents into the neighbor graph, or of a rebuild of the graph.
+     *
+     * @param duration the duration
+     */
+    public void graphDuration(Duration duration) {
+        graphDuration.record(duration.toNanos() / NANOS_PER_SECOND);
     }
 
     /**

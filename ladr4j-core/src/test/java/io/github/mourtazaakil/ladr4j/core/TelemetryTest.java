@@ -21,6 +21,7 @@ class TelemetryTest {
     private static final int LIMIT = 5;
     private static final long SEED = 11;
     private static final String RETRIEVE_SPAN = "ladr4j.retrieve";
+    private static final String GRAPH_DURATION = "ladr4j.corpus.graph.duration";
     private static final AttributeKey<String> RETRIEVER = AttributeKey.stringKey("ladr4j.retriever");
 
     @RegisterExtension
@@ -45,5 +46,20 @@ class TelemetryTest {
                 .filteredOn(span -> span.getName().equals(RETRIEVE_SPAN))
                 .singleElement()
                 .satisfies(span -> assertThat(span).hasAttribute(RETRIEVER, "ladr-adaptive"));
+    }
+
+    @Test
+    void recordsTheDurationOfTheGraphInsertionOfAddedDocuments() {
+        Corpus.Config config =
+                Corpus.Config.of(new HashingEncoder(DIMENSION)).withOpenTelemetry(otel.getOpenTelemetry());
+        try (Corpus corpus = Corpus.open(path, config)) {
+            corpus.add(Corpora.randomDocuments(DOCUMENT_COUNT, SEED));
+        }
+
+        assertThat(otel.getMetrics())
+                .anySatisfy(metric -> assertThat(metric)
+                        .hasName(GRAPH_DURATION)
+                        .hasHistogramSatisfying(
+                                histogram -> histogram.hasPointsSatisfying(point -> point.hasCount(1))));
     }
 }
