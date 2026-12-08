@@ -83,6 +83,54 @@ graph. When you use the runner from code, do the same: open one corpus per appro
 `Corpus.Config.withVectorIndexes(...)`, meter each build with its own `ResourceMeter`, and pass the retrievers of both
 to one `Benchmark` run.
 
+## Measuring under a memory limit
+
+**Why.** On a machine with enough memory, the whole index ends up in the operating system's page cache after the first
+queries, and every method is measured on memory-resident data. On a small machine the index may be larger than the
+memory left for the page cache. Lucene memory-maps its files, so queries then fault pages in from the disk and evict
+others, and a method that touches fewer pages, or touches them more locally, is faster for that reason alone. That is
+a property of the method and the hardware that a run with everything cached cannot show.
+
+**How.** Run `ladr4j bench` once per method, each in its own JVM under the limit, so that the page cache holds only
+what that method reads:
+
+```shell
+for method in bm25 exact_dense hnsw_dense rrf_hybrid proactive_ladr adaptive_ladr; do
+  JAVA_OPTS="-Xms256m -Xmx256m" \
+  systemd-run --user --scope -p MemoryMax=1G \
+    ladr4j bench --dataset scifact --methods "$method" --queries 100 --warmup 200 --csv "$method.csv"
+done
+```
+
+* `--methods` runs only the given methods and opens only the corpora they need (the neighbor graph for BM25, exact
+  dense and LADR, the HNSW graph for HNSW and RRF), so no other index takes heap or page cache. All methods in one JVM
+  would share one page cache: what one method reads is evicted or kept for the next, and the order biases the result.
+* Fix the heap with `-Xms` and `-Xmx` (the launcher reads `JAVA_OPTS`, and `LADR4J_OPTS`), to the same value for every
+  method. The limit covers the heap, the native memory of the JVM and the page cache, so the heap decides how much is
+  left for the cache. The embedding model, a few hundred MiB of native memory, is opened only if a vector is missing
+  from the vector cache, so seed the cache with a run without limit first.
+* `MemoryMax` is a cgroup v2 limit, set here with `systemd-run` in a systemd user session. Without systemd, create a
+  cgroup under `/sys/fs/cgroup`, write the limit to its `memory.max` and the process id to its `cgroup.procs`. Choose a
+  limit that is larger than the heap and the native memory, and smaller than the index (see the sizes of the corpora in
+  the output), or the process is killed or nothing is evicted.
+* Warm up long enough to reach a steady state, with `--warmup`. With `--queries`, the warm-up queries are queries that
+  are not measured, so the pages they bring in are not those of the measured queries. Without `--queries` there are no
+  spare queries and the warm-up repeats the first measured ones, which leaves their pages in the cache.
+* Run every method under the same limit, heap and warm-up, and give them in the results. Between runs, drop the page
+  cache (`echo 3 > /proc/sys/vm/drop_caches`, as root) so that each method starts from the same state.
+
+**What the disk reads column means.** `Disk reads (KiB/query)` (`disk reads KiB/query` in the CSV) is the mean number
+of bytes the process read from storage per measured query: the growth of the `read_bytes` counter of `/proc/self/io`
+around that method's measured queries, divided by their number. It counts the page-cache misses, including those of
+memory-mapped files, which reads through the file API would not tell apart from hits. Near zero means the queries ran
+from memory. A large value means the latency includes waiting for the disk, and a method with a lower value is less
+sensitive to the memory limit. The counter is process-wide, so other threads of the JVM are included, and it is
+available on Linux only: elsewhere the column shows `n/a` (Markdown) or is empty (CSV). With several methods in one
+JVM, the value of each also depends on what the previous ones left in the cache.
+
+When you use the runner from code, `Benchmark.run(dataset, spareQueries, retrievers, metrics)` warms up on queries
+that are not measured; `BeirDataset.spareQueries` returns those that `withQueryLimit` left out.
+
 ## Lifecycle cost
 
 A method that is fast to query but expensive to build must not look better than it is, so a build is metered too:
