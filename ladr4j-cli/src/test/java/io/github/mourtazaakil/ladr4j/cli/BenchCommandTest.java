@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.mourtazaakil.ladr4j.core.Corpus;
 import io.github.mourtazaakil.ladr4j.core.Document;
 import io.github.mourtazaakil.ladr4j.core.Encoder;
+import io.github.mourtazaakil.ladr4j.core.Request;
 import io.github.mourtazaakil.ladr4j.core.Retriever;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -121,6 +122,12 @@ class BenchCommandTest {
                             .toArray(String[]::new));
             assertThat(sweep).containsKeys(RetrieverStrategy.BM25.label(), RetrieverStrategy.EXACT_DENSE.label());
             assertThat(sweep.keySet()).anyMatch(label -> label.startsWith(RetrieverStrategy.HNSW_DENSE.label()));
+            // Each retriever must actually run on the corpus it was given (a wrong corpus fails or finds nothing).
+            Request request = Request.of("paris", 1);
+            compared.forEach((label, retriever) ->
+                    assertThat(retriever.retrieve(request).hits()).as(label).isNotEmpty());
+            sweep.forEach((label, retriever) ->
+                    assertThat(retriever.retrieve(request).hits()).as(label).isNotEmpty());
         } finally {
             corpora.values().forEach(Corpus::close);
         }
