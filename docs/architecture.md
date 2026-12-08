@@ -58,7 +58,7 @@ Everything else lives in `internal` packages, which `module-info.java` does not 
 
 | Type | Responsibility |
 |---|---|
-| `Corpus`, `Corpus.Config` | Open a directory; add, update and delete documents; commit; merge into one segment; rebuild the graph. |
+| `Corpus`, `Corpus.Config`, `Corpus.VectorIndex` | Open a directory; add, update and delete documents; commit; merge into one segment; rebuild the graph. `Config.vectorIndexes` chooses which vector structures the corpus maintains. |
 | `Document` | A passage to index: id, text, metadata. |
 | `Encoder` | Turns text into vectors: `encodeQuery(String)`, `encodePassages(List<String>)`, `dimension()`, `similarity()`. |
 | `Retriever` | Answers a `Request` (query, limit, filter) with a `Response` (hits and statistics). |
@@ -77,17 +77,32 @@ Each implementation has a static factory, `of(Corpus)`, and, when it has paramet
 | `ProactiveLadrRetriever` | seeds and their neighbors | LADR, one pass |
 | `AdaptiveLadrRetriever` | seeds, then iterative expansion | LADR, until convergence |
 
-All six implement the same interface, so the benchmark compares them on equal terms and an application swaps them by configuration.
+Each retriever needs a vector index of the corpus (see 3.2): `HnswDenseRetriever` and `RrfHybridRetriever` need
+`HNSW`, the two LADR retrievers need `NEIGHBOR_GRAPH`, and its `of` factory throws `IllegalArgumentException` for a
+corpus that lacks it. All six implement the same interface, so the benchmark compares them on equal terms and an application swaps them by configuration.
 `Response` carries statistics (seeds, candidates scored, iterations, duration):
 the benchmark and the telemetry read them from the same source.
 
 ### 3.2 What Lucene stores, what ladr4j adds
 
 Lucene stores each document: its id, its text (indexed for BM25), its metadata (indexed for filters),
-its vector (with an HNSW graph) and its **ordinal**. Vectors are memory-mapped, off-heap, and compared with SIMD
-instructions. `ladr4j` does not duplicate them.
+its vector and its **ordinal**. Vectors are memory-mapped, off-heap, and compared with SIMD instructions.
+`ladr4j` does not duplicate them.
 
-`ladr4j` adds one structure: the **neighbor graph**, a fixed-degree list of nearest neighbors per document.
+A corpus maintains the structures listed in `Corpus.Config.vectorIndexes`, which are recorded when it is created and
+checked each time it is opened:
+
+* `HNSW`: Lucene's HNSW graph over the vectors, which only `HnswDenseRetriever` and `RrfHybridRetriever` search. It is
+  the most expensive part of indexing and merging.
+* `NEIGHBOR_GRAPH`: the structure `ladr4j` adds, the **neighbor graph**, a fixed-degree list of nearest neighbors per
+  document, which the LADR retrievers explore.
+
+Without `HNSW`, the vector field is stored with a *flat* format: the raw floats, with no graph. It is Lucene's
+`Lucene99FlatVectorsFormat` under the name `Ladr4jFlat10`, registered as a service (in `module-info.java` and in
+`META-INF/services`) so that Lucene finds it again when it reads a segment. Its reader does not search: nothing
+searches this field through Lucene, exact search and graph exploration read the vectors directly. With `HNSW`, the
+codec is Lucene's default one, unchanged. The default is `NEIGHBOR_GRAPH` alone, which is all that exact search, BM25
+and LADR need.
 
 Lucene document ids change when segments merge, so they cannot address the graph. Every document receives a
 stable **ordinal** when it is added (`0, 1, 2, ...`, never reused). The graph is indexed by ordinal.
@@ -100,19 +115,22 @@ When a reader is opened, `ladr4j` builds the two-way mapping between ordinals an
 <corpus>/
 ├── lucene/                    Lucene index
 └── graph/
-    └── graph-<gen>.ladr4j     Neighbor graph at generation <gen>
+    └── graph-<gen>.ladr4j     Neighbor graph at generation <gen> (the directory stays empty without NEIGHBOR_GRAPH)
 ```
 
 The graph file has a Lucene codec header (format name and version) and a checksum footer, verified on load.
 A commit is atomic: the graph of generation `<gen>` is written and synced first, then the Lucene commit records
-`<gen>`, the next ordinal and the corpus parameters (dimension, similarity, degree) in its commit user data.
+`<gen>`, the next ordinal and the corpus parameters (dimension, similarity, degree, vector indexes) in its commit user data.
+A corpus without `NEIGHBOR_GRAPH` writes no graph file. A commit that records no vector indexes was written before they
+became optional, and its corpus holds both.
 On open, `Corpus` loads the generation recorded by the last Lucene commit and deletes any other graph file,
 so a crash between the two steps leaves the previous, consistent state. Opening a corpus with parameters that differ
-from the stored ones fails immediately with a message naming the mismatch.
+from the stored ones fails immediately with a message naming the mismatch; the degree is ignored without a neighbor graph.
 
 ### 3.4 Graph maintenance
 
-**Insertion.** The graph links its own new documents (*self-insertion*); Lucene's HNSW index is not used.
+**Insertion.** The graph links its own new documents (*self-insertion*); Lucene's HNSW index is not used. A corpus
+without `NEIGHBOR_GRAPH` skips this step altogether, and keeps no graph in memory.
 A call to `Corpus.add` is processed in sub-batches of 1024 documents, so that a sub-batch sees the previous ones fully
 linked and memory stays bounded whatever the size of the call. For each new document of a sub-batch, in parallel on the
 common fork-join pool:
@@ -120,7 +138,10 @@ common fork-join pool:
 1. *Lexical seeds.* BM25 over the documents already linked, with a query of the document's ten most characteristic terms
    (Lucene's `MoreLikeThis`, over the stored text analyzed again by the corpus analyzer), gives ten seeds.
    A document with no seed, because no term matches, starts from sixteen already-linked documents evenly spread
-   over the ordinals, so that every document gets neighbors.
+   over the ordinals, so that every document gets neighbors. A query with no lexical seed meets the same case: the LADR
+   retrievers then start from HNSW matches if the corpus has an HNSW index, and otherwise from the same kind of spread
+   (as many documents as seeds are requested), which does not depend on the query. It is a baseline, to be replaced by
+   entry points chosen from the vectors.
 2. *Graph exploration* from the seeds with the document's own vector: the algorithm of `AdaptiveLadrRetriever`, with an
    expansion width equal to the graph degree and at most sixteen rounds. The code is shared with the retrievers
    (`GraphSearch`).
@@ -138,9 +159,8 @@ closer document displaces it or the graph is rebuilt. A list is re-ranked on eve
 neighbor ranks last; deleting documents makes the cached worst scores unknown, so that the next offer to a list that
 holds a deleted neighbor is accepted. Exploration does not pass through it.
 
-**Merge.** Lucene merges segments in the background as documents are added, and rebuilds the HNSW graph of each merged
-segment, which is the most expensive part of a build. (The index still holds an HNSW graph for the HNSW and hybrid
-retrievers; the neighbor graph does not need it.) Searching one segment is faster than searching several, so
+**Merge.** Lucene merges segments in the background as documents are added. With `HNSW` enabled it rebuilds the HNSW
+graph of each merged segment, which is the most expensive part of a build; flat vectors are only copied. Searching one segment is faster than searching several, so
 `Corpus.forceMerge()` merges the index into a single segment and commits. Ordinals are stored with each document and
 survive merges, so the neighbor graph needs no update; the merge also drops deleted documents from the index.
 It suits read-mostly corpora and benchmarks, which charge its cost to the build.
@@ -153,7 +173,7 @@ running meanwhile are not left with empty lists. Useful after a bulk import or m
 
 | Structure | Size | Where |
 |---|---|---|
-| Vectors | `n × dimension × 4` bytes | Lucene, memory-mapped, off-heap |
+| Vectors | `n × dimension × 4` bytes, plus Lucene's HNSW graph if enabled | Lucene, memory-mapped, off-heap |
 | Neighbor graph | `n × degree × 4` bytes, plus `n × 4` for the worst scores the writer caches | on-heap |
 | Ordinal mapping | about `n × 12` bytes | on-heap, per open snapshot |
 

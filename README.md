@@ -16,9 +16,9 @@ reference strategies behind one interface, and plugs into LangChain4j, Spring AI
   `AdaptiveLadrRetriever` keeps expanding the neighborhood of the best documents until they stop changing.
 * **Five reference retrievers** behind the same `Retriever` interface: BM25, exact dense, HNSW dense, and hybrid
   BM25 + HNSW with Reciprocal Rank Fusion. Swap strategies by configuration, compare them on equal terms.
-* **One Lucene index.** Text, metadata, vectors and the HNSW index live in Lucene; vectors are memory-mapped and
-  compared with SIMD. The neighbor graph is maintained incrementally as documents are added and committed atomically
-  with the index.
+* **One Lucene index.** Text, metadata and vectors live in Lucene; vectors are memory-mapped and compared with
+  SIMD, and stored flat unless you ask for Lucene's HNSW index, which only the HNSW and hybrid retrievers need. The
+  neighbor graph is maintained incrementally as documents are added and committed atomically with the index.
 * **Metadata filters.** `Filter.equal`, `anyOf` and `allOf` restrict any retriever to the documents whose metadata
   match, for multi-tenant or per-language search.
 * **Ready for agents.** A `ContentRetriever` for LangChain4j, a `DocumentRetriever` and Spring Boot auto-configuration
