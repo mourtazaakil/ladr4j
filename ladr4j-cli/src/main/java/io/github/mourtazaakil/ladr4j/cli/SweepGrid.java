@@ -41,31 +41,34 @@ final class SweepGrid {
      * the request limit behaves exactly like the limit. Such values are merged into one point at the limit instead of
      * being measured several times under different labels.
      *
-     * @param corpus the corpus to search
+     * @param corpora the corpus each method runs on, see {@link BenchCorpus#of(RetrieverStrategy)}
      * @param limit the number of hits requested per query
      * @return the retrievers, by label
      */
-    static Map<String, Retriever> retrievers(Corpus corpus, int limit) {
+    static Map<String, Retriever> retrievers(Map<BenchCorpus, Corpus> corpora, int limit) {
+        Corpus graphCorpus = BenchCorpus.of(RetrieverStrategy.ADAPTIVE_LADR).in(corpora);
+        Corpus hnswCorpus = BenchCorpus.of(RetrieverStrategy.HNSW_DENSE).in(corpora);
         Map<String, Retriever> retrievers = new LinkedHashMap<>();
-        retrievers.put(RetrieverStrategy.BM25.label(), RetrieverStrategy.BM25.create(corpus));
-        retrievers.put(RetrieverStrategy.EXACT_DENSE.label(), RetrieverStrategy.EXACT_DENSE.create(corpus));
+        retrievers.put(RetrieverStrategy.BM25.label(), RetrieverStrategy.BM25.create(graphCorpus));
+        retrievers.put(RetrieverStrategy.EXACT_DENSE.label(), RetrieverStrategy.EXACT_DENSE.create(graphCorpus));
         for (int count : effective(HNSW_CANDIDATE_COUNTS, limit)) {
             retrievers.put(
                     label(CANDIDATES_LABEL, RetrieverStrategy.HNSW_DENSE, count),
                     HnswDenseRetriever.of(
-                            corpus, HnswDenseRetriever.Config.defaults().withCandidateCount(count)));
+                            hnswCorpus, HnswDenseRetriever.Config.defaults().withCandidateCount(count)));
         }
         for (int count : effective(RRF_CANDIDATE_COUNTS, limit)) {
             retrievers.put(
                     label(CANDIDATES_LABEL, RetrieverStrategy.RRF_HYBRID, count),
                     RrfHybridRetriever.of(
-                            corpus, RrfHybridRetriever.Config.defaults().withCandidateCount(count)));
+                            hnswCorpus, RrfHybridRetriever.Config.defaults().withCandidateCount(count)));
         }
         for (int seeds : PROACTIVE_SEED_COUNTS) {
             retrievers.put(
                     label(SEEDS_LABEL, RetrieverStrategy.PROACTIVE_LADR, seeds),
                     ProactiveLadrRetriever.of(
-                            corpus, ProactiveLadrRetriever.Config.defaults().withSeedCount(seeds)));
+                            graphCorpus,
+                            ProactiveLadrRetriever.Config.defaults().withSeedCount(seeds)));
         }
         for (int seeds : ADAPTIVE_SEED_COUNTS) {
             for (int width : ADAPTIVE_EXPANSION_WIDTHS) {
@@ -77,7 +80,7 @@ final class SweepGrid {
                                 seeds,
                                 width),
                         AdaptiveLadrRetriever.of(
-                                corpus,
+                                graphCorpus,
                                 AdaptiveLadrRetriever.Config.defaults()
                                         .withSeedCount(seeds)
                                         .withExpansionWidth(width)));

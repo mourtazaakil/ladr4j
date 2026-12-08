@@ -19,7 +19,7 @@ so that Lucene compares vectors with SIMD instructions.
 | `--cache` | `~/.cache/ladr4j` | Directory of downloaded models (and, for `bench`, of datasets, indexed corpora and encoded vectors). |
 | `--corpus` | required | Directory of the corpus (`index`, `search`, `serve`). |
 | `--graph-degree` | 32 | Neighbors per document in the graph (`index`, `search`, `serve`). A corpus can only be reopened with the degree it was created with. |
-| `--vector-indexes` | `NEIGHBOR_GRAPH,HNSW` | Vector indexes the corpus maintains (`index`, `search`, `serve`), in any case: `NEIGHBOR_GRAPH` serves the LADR strategies, `HNSW` serves `HNSW_DENSE` and `RRF_HYBRID`. A corpus can only be reopened with the indexes it was created with; a corpus without `HNSW` is much cheaper to build. `bench` always uses both. |
+| `--vector-indexes` | `NEIGHBOR_GRAPH,HNSW` | Vector indexes the corpus maintains (`index`, `search`, `serve`), in any case: `NEIGHBOR_GRAPH` serves the LADR strategies, `HNSW` serves `HNSW_DENSE` and `RRF_HYBRID`. A corpus can only be reopened with the indexes it was created with; a corpus without `HNSW` is much cheaper to build. `bench` ignores it and builds one corpus for each approach (see `ladr4j bench`). |
 | `--retriever` | `ADAPTIVE_LADR` | Retrieval strategy (`search`, `serve`): `BM25`, `EXACT_DENSE`, `HNSW_DENSE`, `RRF_HYBRID`, `PROACTIVE_LADR` or `ADAPTIVE_LADR`, in any case. |
 
 `ladr4j --version` (and `--version` on any command) prints the tool name and version. Logs go to standard error. A failure is reported in one line on standard error, with a non-zero exit code.
@@ -111,6 +111,19 @@ Only one process may have a corpus open at a time: stop `serve` before running `
 
 Evaluates the six retrievers of `ladr4j-core` on a BEIR dataset and prints a Markdown table of quality
 (nDCG@10, R@10, R@100), latency (p50, p95) and documents scored per query.
+
+The vector indexes are optional, so the command builds two corpora from the same vectors and runs each method on the
+one that holds what it needs, with the same queries, limit and machine:
+
+| Corpus | Indexes | Directory under `<cache>/corpora` | Methods |
+|---|---|---|---|
+| Default | flat vectors and the neighbor graph | `<dataset>-<model>-<degree>-graph` | BM25, exact dense, both LADR strategies |
+| HNSW | Lucene's HNSW graph, no neighbor graph | `<dataset>-<model>-hnsw` | Dense HNSW, Hybrid RRF |
+
+This is a fair comparison of the lifecycle: LADR does not pay for HNSW, and HNSW does not pay for the neighbor graph.
+The build report has one labeled block per corpus (indexing, merge, size on disk), so the cost of each approach is
+visible side by side. The directory names include the index, so the corpora never collide with each other or with
+corpora built before the indexes became optional (named `<dataset>-<model>-<degree>`), which are left alone.
 Every text is encoded once: the vectors are kept in `<cache>/vectors/<dataset>-<model>.vectors`, so indexing the dataset
 again, or a subset of it with `--queries`, never encodes a text again. The command reports how many vectors it encoded,
 in how much time, and how many came from that file. Queries are encoded before the measurement: latencies are those of
@@ -128,25 +141,25 @@ It also takes `--model` and `--cache`, described above.
 | `--split` | `test` | Split of the relevance judgments. |
 | `--graph-degree` | 32 | Neighbors per document in the graph. |
 | `--queries` | all | Evaluate only this many queries, the first ones by id, to keep a run short on a large dataset. |
-| `--reindex` | off | Delete the corpus of this run, and only it (a directory under `<cache>/corpora`; anything else is refused), and build it again, so that the build is measured. Encoded vectors are kept, so rebuilding does not encode again. |
-| `--merge` / `--no-merge` | `--merge` | Merge the index into one segment after building it, and report the merge (wall time, CPU time, bytes written) in the build report. Comparing methods on several segments penalizes HNSW, which searches each segment's graph; the merge itself is costly because Lucene rebuilds the HNSW graph, so it is charged to the build. A reused corpus is not merged again: add `--reindex` to build, merge and measure. |
-| `--documents` | all | Index only this many documents: every document judged for the kept queries, then a fixed sample of the others (the same count always picks the same documents; a larger count is a superset). Applied after `--queries`. The corpus is stored apart (`...-n<count>`). |
+| `--reindex` | off | Delete the two corpora of this run, and only them (directories under `<cache>/corpora`; anything else is refused), and build them again, so that each build is measured. Encoded vectors are kept, so rebuilding does not encode again. |
+| `--merge` / `--no-merge` | `--merge` | Merge the index of each corpus into one segment after building it, and report the merge (wall time, CPU time, bytes written) in that corpus's build block. Comparing methods on several segments penalizes HNSW, which searches each segment's graph; the merge itself is costly because Lucene rebuilds the HNSW graph, so it is charged to the build. A reused corpus is not merged again: add `--reindex` to build, merge and measure. |
+| `--documents` | all | Index only this many documents: every document judged for the kept queries, then a fixed sample of the others (the same count always picks the same documents; a larger count is a superset). Applied after `--queries`. Both corpora are stored apart (`...-n<count>-...`). |
 | `--limit` | 100 | Hits requested per query. Keep it at least 100 so that Recall@100 is meaningful. |
 | `--sweep` | off | Run each method over a grid of its own parameters instead of its defaults, so that methods are compared as quality/latency curves (see below). |
 | `--csv <file>` | none | Also write the results to this CSV file: `retriever`, one column per metric, `p50 ms`, `p95 ms`, `documents scored`. |
 
 The output starts with an environment line (Java version and vendor, processors, maximum heap, whether
-`jdk.incubator.vector` is present, operating system and architecture). When the corpus is built, a build report follows,
-before the retrieval table: indexing wall and CPU time, encoding time and vectors computed, peak heap, bytes written
+`jdk.incubator.vector` is present, operating system and architecture). When a corpus is built, a build report follows for each corpus,
+labeled with it, before the retrieval table. The documents are encoded once before the first build (the encoding line says how long it took), so each build reads the vectors from the cache and the two wall times compare the indexes alone. Each report gives indexing wall and CPU time, encoding time and vectors computed, peak heap, bytes written
 (`n/a` where the platform does not report them), the same measures for the merge (unless `--no-merge`) and the size of the index on disk. When an existing corpus is reused, the
-command says so and prints its size on disk only; add `--reindex` to measure the build. Peak heap includes garbage not
+command says so and prints its size on disk only; add `--reindex` to measure the builds. Peak heap includes garbage not
 yet collected, and bytes written counts what the process asked the kernel to write, Lucene merges included.
 
 With `--documents`, the distractors are sampled, so absolute scores are higher than on the full corpus: compare methods
 only on the same subset. A subset needs no new encoding once the full dataset has been encoded.
 
 The first run downloads the dataset and the model and indexes the corpus (in batches of 1000, with progress); later runs with the same dataset, model and
-degree reuse the index.
+degree reuse the indexes.
 
 ### Running on constrained hardware
 

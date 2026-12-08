@@ -7,9 +7,18 @@ package io.github.mourtazaakil.ladr4j.cli;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.mourtazaakil.ladr4j.core.Corpus;
+import io.github.mourtazaakil.ladr4j.core.Document;
+import io.github.mourtazaakil.ladr4j.core.Encoder;
+import io.github.mourtazaakil.ladr4j.core.Retriever;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import org.apache.lucene.index.VectorSimilarityFunction;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -44,5 +53,76 @@ class BenchCommandTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(other).exists();
         assertThat(nested).exists();
+    }
+
+    @Test
+    void theTwoCorporaOfARunNeverShareADirectoryNorCollideWithOlderCorpora() {
+        String stem = "scifact-model";
+
+        String graph = BenchCorpus.DEFAULT.directoryName(stem, 32);
+        String hnsw = BenchCorpus.HNSW.directoryName(stem, 32);
+
+        assertThat(graph).isEqualTo("scifact-model-32-graph");
+        assertThat(hnsw).isEqualTo("scifact-model-hnsw");
+        assertThat(graph).isNotEqualTo(hnsw).isNotEqualTo(stem + "-32");
+        assertThat(BenchCorpus.DEFAULT.directoryName(stem, 16)).isNotEqualTo(graph);
+        assertThat(BenchCorpus.HNSW.directoryName(stem, 16)).isEqualTo(hnsw);
+    }
+
+    @Test
+    void everyStrategyRunsOnTheCorpusThatHoldsItsIndex() {
+        assertThat(BenchCorpus.of(RetrieverStrategy.HNSW_DENSE)).isEqualTo(BenchCorpus.HNSW);
+        assertThat(BenchCorpus.of(RetrieverStrategy.RRF_HYBRID)).isEqualTo(BenchCorpus.HNSW);
+        assertThat(BenchCorpus.of(RetrieverStrategy.BM25)).isEqualTo(BenchCorpus.DEFAULT);
+        assertThat(BenchCorpus.of(RetrieverStrategy.EXACT_DENSE)).isEqualTo(BenchCorpus.DEFAULT);
+        assertThat(BenchCorpus.of(RetrieverStrategy.PROACTIVE_LADR)).isEqualTo(BenchCorpus.DEFAULT);
+        assertThat(BenchCorpus.of(RetrieverStrategy.ADAPTIVE_LADR)).isEqualTo(BenchCorpus.DEFAULT);
+    }
+
+    @Test
+    void everyMethodIsComparedOnItsOwnCorpusAndAnswersTheSameQuery() {
+        Encoder encoder = new Encoder() {
+            @Override
+            public int dimension() {
+                return 1;
+            }
+
+            @Override
+            public VectorSimilarityFunction similarity() {
+                return VectorSimilarityFunction.DOT_PRODUCT;
+            }
+
+            @Override
+            public float[] encodeQuery(String query) {
+                return new float[] {1};
+            }
+
+            @Override
+            public List<float[]> encodePassages(List<String> passages) {
+                return passages.stream().map(passage -> new float[] {1}).toList();
+            }
+        };
+        Map<BenchCorpus, Corpus> corpora = new EnumMap<>(BenchCorpus.class);
+        try {
+            for (BenchCorpus kind : BenchCorpus.values()) {
+                Corpus corpus = Corpus.open(
+                        cache.resolve(kind.name()), Corpus.Config.of(encoder).withVectorIndexes(kind.index()));
+                corpus.add(List.of(Document.of("a", "paris capital france"), Document.of("b", "everest mountain")));
+                corpus.commit();
+                corpora.put(kind, corpus);
+            }
+
+            Map<String, Retriever> compared = BenchCommand.retrievers(corpora);
+            Map<String, Retriever> sweep = SweepGrid.retrievers(corpora, 10);
+
+            assertThat(compared)
+                    .containsOnlyKeys(Arrays.stream(RetrieverStrategy.values())
+                            .map(RetrieverStrategy::label)
+                            .toArray(String[]::new));
+            assertThat(sweep).containsKeys(RetrieverStrategy.BM25.label(), RetrieverStrategy.EXACT_DENSE.label());
+            assertThat(sweep.keySet()).anyMatch(label -> label.startsWith(RetrieverStrategy.HNSW_DENSE.label()));
+        } finally {
+            corpora.values().forEach(Corpus::close);
+        }
     }
 }

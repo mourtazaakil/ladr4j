@@ -79,7 +79,7 @@ Each implementation has a static factory, `of(Corpus)`, and, when it has paramet
 
 Each retriever needs a vector index of the corpus (see 3.2): `HnswDenseRetriever` and `RrfHybridRetriever` need
 `HNSW`, the two LADR retrievers need `NEIGHBOR_GRAPH`, and its `of` factory throws `IllegalArgumentException` for a
-corpus that lacks it. All six implement the same interface, so the benchmark compares them on equal terms and an application swaps them by configuration.
+corpus that lacks it. All six implement the same interface, so the benchmark compares them on equal terms (each on a corpus that maintains only the indexes it needs, see 6) and an application swaps them by configuration.
 `Response` carries statistics (seeds, candidates scored, iterations, duration):
 the benchmark and the telemetry read them from the same source.
 
@@ -242,5 +242,6 @@ retriever level (`ContentRetriever`, `DocumentRetriever`), not at the vector sto
 * Java 21 bytecode (the Lucene 10 baseline), tested on Java 21 and 25.
 * Spotless (palantir-java-format), Error Prone, NullAway, `-Xlint:all -Werror`, `-Xdoclint:all`.
 * JUnit Jupiter, AssertJ, JaCoCo; BEIR datasets for end-to-end quality and latency (`ladr4j bench`).
+* `ladr4j bench` builds two corpora from the same vectors, a default one (flat vectors and neighbor graph: BM25, exact dense, LADR) and an HNSW one (no neighbor graph: dense HNSW, hybrid RRF), and runs each method on the corpus that has what it needs, so that no approach pays the build, merge and storage cost of an index it does not use. Its report gives one build block per corpus.
 * GitHub Actions: build, test and Javadoc on JDK 21 and 25 for every pull request; Dependabot for updates.
 * Releases to Maven Central (signed), published by a workflow when a GitHub release is created.

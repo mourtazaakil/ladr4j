@@ -16,7 +16,7 @@ import io.github.mourtazaakil.ladr4j.bench.run.IndexingReport;
 import io.github.mourtazaakil.ladr4j.bench.run.ResourceMeter;
 import io.github.mourtazaakil.ladr4j.bench.run.ResourceUsage;
 import io.github.mourtazaakil.ladr4j.core.Corpus;
-import io.github.mourtazaakil.ladr4j.core.Corpus.VectorIndex;
+import io.github.mourtazaakil.ladr4j.core.Document;
 import io.github.mourtazaakil.ladr4j.core.Retriever;
 import io.github.mourtazaakil.ladr4j.encoder.onnx.OnnxEncoder;
 import java.io.IOException;
@@ -27,6 +27,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -41,8 +42,9 @@ import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
 
 /**
- * Compares the retrievers on a BEIR dataset: indexes the dataset once, then reports quality, latency and the number of
- * documents scored by each retriever.
+ * Compares the retrievers on a BEIR dataset: indexes the dataset into two corpora built from the same vectors (see
+ * {@link BenchCorpus}), then reports the cost of building each, and the quality, latency and number of documents scored
+ * by each retriever, run on the corpus it needs.
  */
 @Command(
         name = "bench",
@@ -99,8 +101,9 @@ final class BenchCommand implements Callable<Integer> {
 
     @Option(
             names = "--reindex",
-            description = "Delete the indexed corpus (only the one of this run, under the cache) and build it again, to"
-                    + " measure the cost of the build.")
+            description =
+                    "Delete the indexed corpora (only the two of this run, under the cache) and build them again, to"
+                            + " measure the cost of each build.")
     private boolean reindex;
 
     @Option(
@@ -108,7 +111,7 @@ final class BenchCommand implements Callable<Integer> {
             negatable = true,
             defaultValue = "true",
             fallbackValue = "true",
-            description = "Merge the index into one segment after building it, and report the cost as part of the"
+            description = "Merge each index into one segment after building it, and report the cost as part of that"
                     + " build, so that methods are compared on a single segment (default: ${DEFAULT-VALUE})."
                     + " A reused corpus is left as it is.")
     private boolean merge = true;
@@ -138,7 +141,11 @@ final class BenchCommand implements Callable<Integer> {
         BeirDataset data = documentLimit == null ? queried : queried.withCorpusLimit(documentLimit);
         String modelName = modelOptions.model().name().toLowerCase(Locale.ROOT);
         Path corporaPath = modelOptions.cache().resolve(CORPORA_DIRECTORY);
-        Path corpusPath = corporaPath.resolve(corpusDirectoryName(modelName));
+        String stem = corpusStem(modelName);
+        Map<BenchCorpus, Path> corpusPaths = new EnumMap<>(BenchCorpus.class);
+        for (BenchCorpus kind : BenchCorpus.values()) {
+            corpusPaths.put(kind, corporaPath.resolve(kind.directoryName(stem, graphOptions.graphDegree())));
+        }
         Path vectorsPath = modelOptions
                 .cache()
                 .resolve(VECTORS_DIRECTORY)
@@ -146,48 +153,46 @@ final class BenchCommand implements Callable<Integer> {
         out.println(Environment.current().toLine());
         out.println();
         if (reindex) {
-            deleteCorpus(corporaPath, corpusPath);
+            corpusPaths.values().forEach(path -> deleteCorpus(corporaPath, path));
         }
-        // One corpus serves every method, so it maintains both indexes (which is also what corpora built before the
-        // indexes became optional hold, and they stay reusable).
+        // Each method runs on the corpus that holds what it needs and nothing else, so that the lifecycle cost of an
+        // approach (build, merge, size) is not charged with an index it does not use.
         try (OnnxEncoder onnxEncoder = modelOptions.openEncoder();
                 CachedEncoder encoder = CachedEncoder.open(onnxEncoder, vectorsPath, modelName);
-                Corpus corpus = Corpus.open(
-                        corpusPath,
-                        Corpus.Config.of(encoder)
-                                .withGraphDegree(graphOptions.graphDegree())
-                                .withVectorIndexes(VectorIndex.NEIGHBOR_GRAPH, VectorIndex.HNSW))) {
+                Corpus graphCorpus = open(BenchCorpus.DEFAULT, corpusPaths, encoder);
+                Corpus hnswCorpus = open(BenchCorpus.HNSW, corpusPaths, encoder)) {
+            Map<BenchCorpus, Corpus> corpora = new EnumMap<>(BenchCorpus.class);
+            corpora.put(BenchCorpus.DEFAULT, graphCorpus);
+            corpora.put(BenchCorpus.HNSW, hnswCorpus);
             int requested = data.queries().size();
-            if (corpus.size() != data.corpus().size()) {
-                out.printf(
-                        Locale.ROOT,
-                        "Indexing %d documents into %s...%n",
-                        data.corpus().size(),
-                        corpusPath);
-                out.flush();
-                long computedBefore = encoder.computedVectors();
-                Duration encodingBefore = encoder.computingTime();
-                ResourceMeter meter = ResourceMeter.start();
-                Batches.addAll(corpus, data.corpus(), out);
-                corpus.commit();
-                ResourceUsage usage = meter.stop();
-                List<IndexingReport.Phase> phases = merge ? List.of(mergePhase(corpus, out)) : List.of();
+            boolean built = corpora.values().stream()
+                    .anyMatch(corpus -> corpus.size() != data.corpus().size());
+            if (built) {
+                encodeOnce(data, encoder, out);
                 requested += data.corpus().size();
-                IndexingReport build = new IndexingReport(
-                        data.corpus().size(),
-                        usage,
-                        encoder.computingTime().minus(encodingBefore),
-                        encoder.computedVectors() - computedBefore,
-                        phases,
-                        IndexingReport.sizeOnDisk(corpusPath));
-                out.printf(Locale.ROOT, "%n%s%n", build.toMarkdown());
-            } else {
-                out.printf(
-                        Locale.ROOT,
-                        "Reusing the corpus %s (%d documents, %.1f MiB on disk); use --reindex to measure the build.%n%n",
-                        corpusPath,
-                        corpus.size(),
-                        IndexingReport.sizeOnDisk(corpusPath) / BYTES_PER_MEBIBYTE);
+            }
+            for (BenchCorpus kind : BenchCorpus.values()) {
+                Corpus corpus = kind.in(corpora);
+                Path corpusPath = kind.in(corpusPaths);
+                out.printf(Locale.ROOT, "== %s ==%n%n", kind.label());
+                if (corpus.size() != data.corpus().size()) {
+                    out.printf(
+                            Locale.ROOT,
+                            "Indexing %d documents into %s...%n",
+                            data.corpus().size(),
+                            corpusPath);
+                    out.flush();
+                    IndexingReport build = build(corpus, corpusPath, data, encoder, out);
+                    out.printf(Locale.ROOT, "%n%s%n", build.toMarkdown());
+                } else {
+                    out.printf(
+                            Locale.ROOT,
+                            "Reusing the corpus %s (%d documents, %.1f MiB on disk); use --reindex to measure the"
+                                    + " build.%n%n",
+                            corpusPath,
+                            corpus.size(),
+                            IndexingReport.sizeOnDisk(corpusPath) / BYTES_PER_MEBIBYTE);
+                }
             }
             // Encoding every query now keeps the encoder out of the latencies measured below.
             data.queries().values().forEach(encoder::encodeQuery);
@@ -199,7 +204,7 @@ final class BenchCommand implements Callable<Integer> {
                     encoder.computingTime().toMillis() / MILLIS_PER_SECOND,
                     requested - encoder.computedVectors(),
                     vectorsPath);
-            Map<String, Retriever> compared = sweep ? SweepGrid.retrievers(corpus, limit) : retrievers(corpus);
+            Map<String, Retriever> compared = sweep ? SweepGrid.retrievers(corpora, limit) : retrievers(corpora);
             Benchmark.Config config = new Benchmark.Config(limit, Benchmark.Config.DEFAULT_WARMUP_QUERIES);
             BenchmarkReport report = Benchmark.of(config).run(data, compared, metrics());
             out.print(report.toMarkdown());
@@ -210,6 +215,51 @@ final class BenchCommand implements Callable<Integer> {
             out.flush();
         }
         return 0;
+    }
+
+    private Corpus open(BenchCorpus kind, Map<BenchCorpus, Path> paths, CachedEncoder encoder) {
+        return Corpus.open(
+                kind.in(paths),
+                Corpus.Config.of(encoder)
+                        .withGraphDegree(graphOptions.graphDegree())
+                        .withVectorIndexes(kind.index()));
+    }
+
+    /**
+     * Encodes the documents before any corpus is built, so that every build reads the vectors from the cache and its
+     * wall time does not depend on which corpus is built first. Encoding is a cost of the data, not of an index.
+     */
+    private static void encodeOnce(BeirDataset data, CachedEncoder encoder, PrintWriter out) {
+        out.printf(
+                Locale.ROOT,
+                "Encoding the %d documents once, for every corpus below (already encoded vectors are reused)...%n%n",
+                data.corpus().size());
+        out.flush();
+        List<Document> documents = data.corpus();
+        for (int start = 0; start < documents.size(); start += Batches.SIZE) {
+            int end = Math.min(start + Batches.SIZE, documents.size());
+            encoder.encodePassages(
+                    documents.subList(start, end).stream().map(Document::text).toList());
+        }
+    }
+
+    /** Adds the dataset to an empty corpus, commits and merges it as asked, measuring what each step costs. */
+    private IndexingReport build(
+            Corpus corpus, Path corpusPath, BeirDataset data, CachedEncoder encoder, PrintWriter out) {
+        long computedBefore = encoder.computedVectors();
+        Duration encodingBefore = encoder.computingTime();
+        ResourceMeter meter = ResourceMeter.start();
+        Batches.addAll(corpus, data.corpus(), out);
+        corpus.commit();
+        ResourceUsage usage = meter.stop();
+        List<IndexingReport.Phase> phases = merge ? List.of(mergePhase(corpus, out)) : List.of();
+        return new IndexingReport(
+                data.corpus().size(),
+                usage,
+                encoder.computingTime().minus(encodingBefore),
+                encoder.computedVectors() - computedBefore,
+                phases,
+                IndexingReport.sizeOnDisk(corpusPath));
     }
 
     private static void writeCsv(Path file, BenchmarkReport report) {
@@ -229,9 +279,12 @@ final class BenchCommand implements Callable<Integer> {
         return new IndexingReport.Phase(MERGE_PHASE, meter.stop());
     }
 
-    /** The corpus directory name; a limited corpus gets the requested document count, as its content differs. */
-    private String corpusDirectoryName(String modelName) {
-        var parts = new ArrayList<>(List.of(dataset, modelName, Integer.toString(graphOptions.graphDegree())));
+    /**
+     * What the content of a corpus depends on, apart from its indexes: a limited corpus gets the requested document
+     * count, as its content differs.
+     */
+    private String corpusStem(String modelName) {
+        var parts = new ArrayList<>(List.of(dataset, modelName));
         if (documentLimit != null) {
             parts.add(DOCUMENT_COUNT_PREFIX + documentLimit);
         }
@@ -260,10 +313,12 @@ final class BenchCommand implements Callable<Integer> {
         }
     }
 
-    private static Map<String, Retriever> retrievers(Corpus corpus) {
+    /** Creates the retrievers with their default parameters, each over the corpus it needs. */
+    static Map<String, Retriever> retrievers(Map<BenchCorpus, Corpus> corpora) {
         Map<String, Retriever> retrievers = new LinkedHashMap<>();
         for (RetrieverStrategy strategy : RetrieverStrategy.values()) {
-            retrievers.put(strategy.label(), strategy.create(corpus));
+            retrievers.put(
+                    strategy.label(), strategy.create(BenchCorpus.of(strategy).in(corpora)));
         }
         return retrievers;
     }
