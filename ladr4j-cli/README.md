@@ -147,6 +147,41 @@ only on the same subset. A subset needs no new encoding once the full dataset ha
 The first run downloads the dataset and the model and indexes the corpus (in batches of 1000, with progress); later runs with the same dataset, model and
 degree reuse the index.
 
+### Running on constrained hardware
+
+To benchmark on a slow machine, constrain the process instead of buying one. The launcher reads `JAVA_OPTS` and
+`LADR4J_OPTS` (both are passed to the JVM), and the `Environment` line of the output shows the effect (processors,
+maximum heap). Set the variables before `taskset`, which takes a command, not an assignment.
+
+| Constraint | Command | Simulates | Needs |
+|---|---|---|---|
+| One CPU | `taskset -c 0 ladr4j bench ...` | A single-core server or a small container | `taskset` |
+| Heap limit | `LADR4J_OPTS="-Xmx512m" ladr4j bench ...` | A small JVM heap | nothing |
+| Memory limit | cgroup, see below | A container with a memory limit (the process is killed when it exceeds it) | root |
+| Cold cache | `echo 3 > /proc/sys/vm/drop_caches` before the run | The first query after a restart: the index is read from disk | root |
+
+Combined, with one CPU, a 512 MiB heap and a 2 GiB memory limit on a cgroup v1 host (the memory limit counts the
+heap, native memory of the encoder and the page cache):
+
+```shell
+echo 3 > /proc/sys/vm/drop_caches
+mkdir /sys/fs/cgroup/memory/ladr4j
+echo 2G > /sys/fs/cgroup/memory/ladr4j/memory.limit_in_bytes
+bash -c 'echo $$ > /sys/fs/cgroup/memory/ladr4j/cgroup.procs
+  exec env LADR4J_OPTS=-Xmx512m taskset -c 0 ladr4j bench --dataset scifact --queries 50 --reindex'
+```
+
+On a cgroup v2 host, create a directory under `/sys/fs/cgroup`, write the limit to its `memory.max` and the process
+id to its `cgroup.procs`; with a systemd user session, `systemd-run --user --scope -p MemoryMax=2G ladr4j bench ...`
+does the same. Only the cgroup v1 commands above were verified (as root, in a container where `systemd-run --user`
+fails with "Failed to connect to bus"). On that setup, `scifact` with 50 queries ran with a 2 GiB limit and was
+killed with 1 GiB, which is below the footprint of the encoder, so choose the limit above that of a first run.
+
+A constraint changes the numbers, so compare methods only under the same constraints, for every method, and say
+which ones in the report. Encode the texts once without constraint (the vectors are cached), then constrain the runs
+that measure the build and the queries: with the cache seeded, one CPU measures the index and not the encoder. Encoding
+a dataset on one CPU is slow (`scifact`: several minutes).
+
 ### Parameter sweep
 
 `--sweep` replaces the one row per method by a grid, one row per configuration, labeled with its parameters:
