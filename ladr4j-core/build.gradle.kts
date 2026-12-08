@@ -8,7 +8,6 @@ dependencies {
     api(platform(libs.opentelemetry.bom))
     api(libs.lucene.core)
     api(libs.opentelemetry.api)
-    implementation(libs.lucene.queries)
     implementation(libs.slf4j.api)
 
     testImplementation(libs.opentelemetry.sdk.testing)

@@ -135,9 +135,18 @@ A call to `Corpus.add` is processed in sub-batches of 1024 documents, so that a 
 linked and memory stays bounded whatever the size of the call. For each new document of a sub-batch, in parallel on the
 common fork-join pool:
 
-1. *Lexical seeds.* BM25 over the documents already linked, with a query of the document's ten most characteristic terms
-   (Lucene's `MoreLikeThis`, over the stored text analyzed again by the corpus analyzer), gives ten seeds.
-   A document with no seed, because no term matches, starts from sixteen already-linked documents evenly spread
+1. *Lexical seeds.* The stored text is analyzed again by the corpus analyzer; its distinct terms are looked up in the
+   index (the document frequencies of a snapshot are cached, which is exact because a snapshot never changes), and the
+   ten rarest terms that occur in at least two documents are kept. The postings of those terms, rarest first, are walked
+   (at most 512 postings per term) and the first ten live documents that are already linked become the seeds. No
+   score is computed and no query is run. The order of the postings is good enough: the seeds only have to land in the
+   right region of the vector space, since the exploration below ranks every candidate with the document's own vector,
+   and a rare term is shared by documents about the same thing. The known bias is that postings are in index order, so
+   a term that is read only partly yields the oldest documents first. Replacing BM25 scoring (Lucene's
+   `MoreLikeThis`) by this walk cut the indexing of the Quora neighbor graph (50,000 documents) from 20.5 s to 13.1 s of
+   wall time, with the same LADR quality.
+   A document with no seed, because no term leads to a linked document, starts from sixteen already-linked documents evenly
+   spread
    over the ordinals, so that every document gets neighbors. A query with no lexical seed meets the same case: the LADR
    retrievers then start from HNSW matches if the corpus has an HNSW index, and otherwise from the same kind of spread
    (as many documents as seeds are requested), which does not depend on the query. It is a baseline, to be replaced by

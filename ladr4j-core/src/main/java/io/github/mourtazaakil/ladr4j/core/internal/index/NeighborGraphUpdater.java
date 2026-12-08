@@ -20,7 +20,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Documents are inserted in sub-batches of {@value #SUB_BATCH_SIZE}, so that a sub-batch sees the previous ones fully
  * linked and the memory needed does not depend on how many documents one call inserts. For each document of a
- * sub-batch, a {@link CandidateSearch} finds its neighbors in parallel: lexical seeds, an exploration of the graph from
+ * sub-batch, a {@link CandidateSearch} finds its neighbors in parallel: lexical seeds from the postings of its rarest terms, an exploration of the graph from
  * them, and an exact comparison with the rest of the sub-batch. The lists are then set, and each new document is
  * offered, by the writer thread, to each of its neighbors: it joins their list if it is closer than their farthest
  * neighbor, or if their list is not full. A similarity function is symmetric, so the score of an offer is already known;
@@ -58,9 +58,10 @@ public final class NeighborGraphUpdater {
      */
     public static void insert(Snapshot snapshot, Analyzer analyzer, int firstOrdinal, int count) throws IOException {
         VectorReader vectors = snapshot.vectorReader();
+        var frequencies = new DocFreqCache(snapshot.reader());
         int end = firstOrdinal + count;
         for (int start = firstOrdinal; start < end; start += SUB_BATCH_SIZE) {
-            insertSubBatch(snapshot, analyzer, vectors, start, Math.min(end, start + SUB_BATCH_SIZE));
+            insertSubBatch(snapshot, analyzer, frequencies, vectors, start, Math.min(end, start + SUB_BATCH_SIZE));
         }
     }
 
@@ -80,9 +81,10 @@ public final class NeighborGraphUpdater {
         insert(snapshot, analyzer, 0, snapshot.ordinalCount());
     }
 
-    private static void insertSubBatch(Snapshot snapshot, Analyzer analyzer, VectorReader vectors, int start, int end)
+    private static void insertSubBatch(
+            Snapshot snapshot, Analyzer analyzer, DocFreqCache frequencies, VectorReader vectors, int start, int end)
             throws IOException {
-        TopScores.@Nullable Ranking[] candidates = candidatesInParallel(snapshot, analyzer, start, end);
+        TopScores.@Nullable Ranking[] candidates = candidatesInParallel(snapshot, analyzer, frequencies, start, end);
         NeighborGraph graph = snapshot.graph();
         for (int index = 0; index < candidates.length; index++) {
             TopScores.Ranking ranking = candidates[index];
@@ -111,14 +113,14 @@ public final class NeighborGraphUpdater {
     // its own readers, as Lucene's vector values and stored fields are not thread-safe; the searcher is. Every task is
     // joined before returning, even when one fails, so that none outlives the snapshot the caller then releases.
     private static TopScores.@Nullable Ranking[] candidatesInParallel(
-            Snapshot snapshot, Analyzer analyzer, int start, int end) throws IOException {
+            Snapshot snapshot, Analyzer analyzer, DocFreqCache frequencies, int start, int end) throws IOException {
         TopScores.@Nullable Ranking[] candidates = new TopScores.Ranking[end - start];
         List<ForkJoinTask<?>> tasks = new ArrayList<>();
         for (int chunkStart = start; chunkStart < end; chunkStart += CHUNK_SIZE) {
             int first = chunkStart;
             int last = Math.min(end, chunkStart + CHUNK_SIZE);
             tasks.add(ForkJoinTask.adapt(() -> {
-                var search = new CandidateSearch(snapshot, analyzer, start, end);
+                var search = new CandidateSearch(snapshot, analyzer, frequencies, start, end);
                 for (int ordinal = first; ordinal < last; ordinal++) {
                     candidates[ordinal - start] = search.neighbors(ordinal);
                 }

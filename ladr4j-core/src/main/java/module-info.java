@@ -8,7 +8,6 @@ module io.github.mourtazaakil.ladr4j.core {
     requires transitive io.opentelemetry.api;
     requires transitive org.apache.lucene.core;
     requires transitive org.jspecify;
-    requires org.apache.lucene.queries;
     requires org.slf4j;
 
     exports io.github.mourtazaakil.ladr4j.core;
