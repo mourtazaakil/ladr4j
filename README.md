@@ -98,29 +98,30 @@ measurement, so latencies compare retrieval, not the embedding model.
 522,931 documents, all 10,000 test queries, `multilingual-e5-small` embeddings, 100 hits per query, one query at a
 time on a 4-vCPU cloud machine with JDK 21. Each method runs on a corpus holding only the index it needs, built from
 the same vectors and merged into one segment: LADR's neighbor graph (degree 32) over flat vectors for BM25, exact
-and LADR retrieval, Lucene's HNSW index for HNSW and hybrid retrieval. Latencies exclude query encoding and include
-loading the 100 hits from the index, a cost every method pays; `ladr4j bench` also reports the search latency, which
-leaves that loading out.
+and LADR retrieval, Lucene's HNSW index for HNSW and hybrid retrieval. Latencies exclude query encoding. The search
+latency stops once the hits are ranked; the end-to-end latency also loads the 100 hits from the index, a cost of
+about 1.2 ms that every method pays.
 
-| Retriever | nDCG@10 | Recall@100 | p50 (ms) | p95 (ms) | Vectors compared |
-| --- | --- | --- | --- | --- | --- |
-| BM25 | 0.742 | 0.948 | 2.64 | 5.95 | 0 |
-| Dense, exact | 0.882 | 0.995 | 110.57 | 189.16 | 522,931 |
-| Dense, HNSW (candidates=100) | 0.876 | 0.987 | 1.79 | 3.95 | 1,341 |
-| Dense, HNSW (candidates=200) | 0.880 | 0.991 | 2.20 | 4.17 | 2,372 |
-| Dense, HNSW (candidates=500) | 0.881 | 0.993 | 3.61 | 7.44 | 5,257 |
-| Hybrid, RRF (candidates=100) | 0.824 | 0.994 | 3.28 | 6.69 | 1,341 |
-| LADR, proactive (seeds=10) | 0.868 | 0.970 | 2.18 | 5.01 | 207 |
-| LADR, adaptive (seeds=10, width=8) | 0.876 | 0.983 | 2.19 | 5.12 | 221 |
-| LADR, adaptive (seeds=50, width=8) | 0.880 | 0.990 | 2.51 | 5.91 | 210 |
-| LADR, adaptive (seeds=50, width=16) | 0.881 | 0.992 | 2.49 | 4.84 | 385 |
-| LADR, adaptive (seeds=100, width=32) | 0.882 | 0.993 | 2.95 | 5.98 | 740 |
+| Retriever | nDCG@10 | Recall@100 | Search p50 (ms) | Search p95 (ms) | End-to-end p50 (ms) | End-to-end p95 (ms) | Vectors compared |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| BM25 | 0.742 | 0.948 | 1.09 | 2.89 | 2.27 | 4.25 | 0 |
+| Dense, exact | 0.882 | 0.995 | 97.20 | 119.52 | 98.47 | 120.88 | 522,931 |
+| Dense, HNSW (candidates=100) | 0.876 | 0.987 | 0.40 | 0.54 | 1.52 | 1.76 | 1,341 |
+| Dense, HNSW (candidates=200) | 0.880 | 0.991 | 0.74 | 1.03 | 1.88 | 2.33 | 2,372 |
+| Dense, HNSW (candidates=500) | 0.881 | 0.993 | 1.79 | 2.51 | 3.01 | 4.13 | 5,257 |
+| Hybrid, RRF (candidates=100) | 0.824 | 0.994 | 1.56 | 3.38 | 2.73 | 4.69 | 1,341 |
+| LADR, proactive (seeds=10) | 0.867 | 0.968 | 0.32 | 0.68 | 1.44 | 1.92 | 204 |
+| LADR, adaptive (seeds=10, width=8) | 0.876 | 0.984 | 0.37 | 0.74 | 1.51 | 1.98 | 220 |
+| LADR, adaptive (seeds=50, width=8) | 0.880 | 0.990 | 0.42 | 0.83 | 1.56 | 2.09 | 208 |
+| LADR, adaptive (seeds=100, width=8) | 0.881 | 0.992 | 0.44 | 0.86 | 1.57 | 2.09 | 240 |
+| LADR, adaptive (seeds=100, width=32) | 0.882 | 0.993 | 0.61 | 1.09 | 1.75 | 2.31 | 719 |
 
 Adaptive LADR reaches the quality of exhaustive dense search, which HNSW does not reach even with 500 candidates.
-At nDCG@10 0.881 it answers in 2.49 ms against 3.61 ms for HNSW, comparing 14 times fewer vectors. At lower
-quality targets HNSW is faster, by 0.3 to 0.4 ms, because LADR first runs a BM25 search, which costs more than a
-short HNSW search. The machine was noisier during this run than during earlier ones: every method, BM25 included,
-is about 10% slower than before, so compare rows within the table rather than across runs.
+At equal quality it searches as fast as HNSW at nDCG@10 0.876, 1.8 times faster at 0.880 and 4 times faster at
+0.881, comparing 6 to 22 times fewer vectors. Its seeds come from a BM25 search over the rarest terms of the query
+only, so frequent terms no longer make it walk long postings lists. That BM25 search still varies with the query:
+at the lowest quality target the 95th percentile of LADR is above that of HNSW (0.74 ms against 0.54 ms), while
+from nDCG@10 0.880 upwards LADR is ahead at both percentiles.
 
 Building, with vectors already encoded:
 
