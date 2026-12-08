@@ -16,9 +16,9 @@ reference strategies behind one interface, and plugs into LangChain4j, Spring AI
   `AdaptiveLadrRetriever` keeps expanding the neighborhood of the best documents until they stop changing.
 * **Five reference retrievers** behind the same `Retriever` interface: BM25, exact dense, HNSW dense, and hybrid
   BM25 + HNSW with Reciprocal Rank Fusion. Swap strategies by configuration, compare them on equal terms.
-* **One Lucene index.** Text, metadata, vectors and the HNSW index live in Lucene; vectors are memory-mapped and
-  compared with SIMD. The neighbor graph is maintained incrementally as documents are added and committed atomically
-  with the index.
+* **One Lucene index.** Text, metadata and vectors live in Lucene; vectors are memory-mapped and compared with
+  SIMD, and stored flat unless you ask for Lucene's HNSW index, which only the HNSW and hybrid retrievers need. The
+  neighbor graph is maintained incrementally as documents are added and committed atomically with the index.
 * **Metadata filters.** `Filter.equal`, `anyOf` and `allOf` restrict any retriever to the documents whose metadata
   match, for multi-tenant or per-language search.
 * **Ready for agents.** A `ContentRetriever` for LangChain4j, a `DocumentRetriever` and Spring Boot auto-configuration
@@ -95,28 +95,42 @@ measurement, so latencies compare retrieval, not the embedding model.
 
 ### Results on Quora
 
-522,931 documents, all 10,000 test queries, `multilingual-e5-small` embeddings, graph degree 32, index merged into one
-segment, 100 hits per query, one query at a time on a 4-vCPU cloud machine with JDK 21. Latencies exclude query
-encoding and include loading the 100 hits from the index, a cost every method pays.
+522,931 documents, all 10,000 test queries, `multilingual-e5-small` embeddings, 100 hits per query, one query at a
+time on a 4-vCPU cloud machine with JDK 21. Each method runs on a corpus holding only the index it needs, built from
+the same vectors and merged into one segment: LADR's neighbor graph (degree 32) over flat vectors for BM25, exact
+and LADR retrieval, Lucene's HNSW index for HNSW and hybrid retrieval. Latencies exclude query encoding and include
+loading the 100 hits from the index, a cost every method pays.
 
 | Retriever | nDCG@10 | Recall@100 | p50 (ms) | p95 (ms) | Vectors compared |
 | --- | --- | --- | --- | --- | --- |
-| BM25 | 0.742 | 0.948 | 2.17 | 3.87 | 0 |
-| Dense, exact | 0.883 | 0.995 | 97.38 | 120.86 | 522,931 |
-| Dense, HNSW (candidates=100) | 0.876 | 0.987 | 1.55 | 1.88 | 1,344 |
-| Dense, HNSW (candidates=200) | 0.880 | 0.991 | 1.84 | 2.17 | 2,369 |
-| Dense, HNSW (candidates=500) | 0.882 | 0.993 | 2.99 | 3.70 | 5,234 |
-| Hybrid, RRF (candidates=100) | 0.823 | 0.994 | 2.66 | 4.50 | 1,344 |
-| LADR, proactive (seeds=10) | 0.868 | 0.971 | 1.76 | 2.99 | 209 |
-| LADR, adaptive (seeds=10, width=8) | 0.877 | 0.984 | 1.87 | 3.28 | 226 |
-| LADR, adaptive (seeds=20, width=16) | 0.880 | 0.991 | 2.20 | 3.96 | 429 |
-| LADR, adaptive (seeds=50, width=16) | 0.882 | 0.993 | 2.31 | 4.12 | 395 |
+| BM25 | 0.742 | 0.948 | 2.64 | 5.95 | 0 |
+| Dense, exact | 0.882 | 0.995 | 110.57 | 189.16 | 522,931 |
+| Dense, HNSW (candidates=100) | 0.876 | 0.987 | 1.79 | 3.95 | 1,341 |
+| Dense, HNSW (candidates=200) | 0.880 | 0.991 | 2.20 | 4.17 | 2,372 |
+| Dense, HNSW (candidates=500) | 0.881 | 0.993 | 3.61 | 7.44 | 5,257 |
+| Hybrid, RRF (candidates=100) | 0.824 | 0.994 | 3.28 | 6.69 | 1,341 |
+| LADR, proactive (seeds=10) | 0.868 | 0.970 | 2.18 | 5.01 | 207 |
+| LADR, adaptive (seeds=10, width=8) | 0.876 | 0.983 | 2.19 | 5.12 | 221 |
+| LADR, adaptive (seeds=50, width=8) | 0.880 | 0.990 | 2.51 | 5.91 | 210 |
+| LADR, adaptive (seeds=50, width=16) | 0.881 | 0.992 | 2.49 | 4.84 | 385 |
+| LADR, adaptive (seeds=100, width=32) | 0.882 | 0.993 | 2.95 | 5.98 | 740 |
 
-Near the quality of exhaustive dense search, adaptive LADR is the fastest method: at nDCG@10 0.882 it answers in
-2.31 ms against 2.99 ms for HNSW, comparing 13 times fewer vectors. At lower quality targets HNSW is faster, by
-about 0.3 ms, because LADR first runs a BM25 search, which costs more than a short HNSW search; reducing that cost
-is the next work item. Building the index took 381 s plus 138 s to merge it, with vectors already encoded; most of
-it is Lucene's HNSW graph, which LADR only uses to build its own graph.
+Adaptive LADR reaches the quality of exhaustive dense search, which HNSW does not reach even with 500 candidates.
+At nDCG@10 0.881 it answers in 2.49 ms against 3.61 ms for HNSW, comparing 14 times fewer vectors. At lower
+quality targets HNSW is faster, by 0.3 to 0.4 ms, because LADR first runs a BM25 search, which costs more than a
+short HNSW search. The machine was noisier during this run than during earlier ones: every method, BM25 included,
+is about 10% slower than before, so compare rows within the table rather than across runs.
+
+Building, with vectors already encoded:
+
+| Corpus | Indexing | Merge | Total | Size on disk |
+| --- | --- | --- | --- | --- |
+| Neighbor graph, flat vectors | 222 s | 4 s | 226 s | 855 MiB |
+| HNSW | 121 s | 227 s | 348 s | 832 MiB |
+
+Linking a document into the neighbor graph starts from documents sharing its rarest terms, read from the postings
+without scoring them, then explores the graph with its vector. The HNSW corpus took 230 s in an earlier, quieter
+run; either way, the neighbor graph is now the cheaper index to build.
 
 Run `ladr4j bench --dataset quora --sweep` to reproduce it, with every configuration of each method, on your
 machine.

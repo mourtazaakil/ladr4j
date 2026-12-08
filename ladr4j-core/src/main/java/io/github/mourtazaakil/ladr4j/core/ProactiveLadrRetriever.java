@@ -37,6 +37,7 @@ public final class ProactiveLadrRetriever implements Retriever {
      *
      * @param corpus the corpus to search
      * @return the retriever
+     * @throws IllegalArgumentException if the corpus does not maintain {@link Corpus.VectorIndex#NEIGHBOR_GRAPH}
      */
     public static ProactiveLadrRetriever of(Corpus corpus) {
         return of(corpus, Config.defaults());
@@ -48,10 +49,13 @@ public final class ProactiveLadrRetriever implements Retriever {
      * @param corpus the corpus to search
      * @param config the configuration
      * @return the retriever
+     * @throws IllegalArgumentException if the corpus does not maintain {@link Corpus.VectorIndex#NEIGHBOR_GRAPH}
      */
     public static ProactiveLadrRetriever of(Corpus corpus, Config config) {
-        return new ProactiveLadrRetriever(
-                Objects.requireNonNull(corpus, "corpus"), Objects.requireNonNull(config, "config"));
+        Objects.requireNonNull(corpus, "corpus");
+        Objects.requireNonNull(config, "config");
+        corpus.requireVectorIndex(Corpus.VectorIndex.NEIGHBOR_GRAPH, ProactiveLadrRetriever.class.getSimpleName());
+        return new ProactiveLadrRetriever(corpus, config);
     }
 
     @Override
@@ -65,8 +69,9 @@ public final class ProactiveLadrRetriever implements Retriever {
         Query lexicalQuery = Retrievals.lexicalQuery(corpus, request.query());
         float[] queryVector = corpus.config().encoder().encodeQuery(request.query());
         Query filter = Retrievals.filterQuery(request);
+        boolean hnsw = corpus.hasVectorIndex(Corpus.VectorIndex.HNSW);
         return corpus.read(snapshot -> {
-            var exploration = new GraphExploration(snapshot, queryVector, filter, request.limit());
+            var exploration = new GraphExploration(snapshot, queryVector, filter, request.limit(), hnsw);
             int budget = config.seedCount() * snapshot.graph().degree();
             int[] seeds = NO_SEEDS;
             if (!exploration.visitAllAcceptedWithin(budget)) {

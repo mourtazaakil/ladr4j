@@ -33,6 +33,7 @@ class Ladr4jAutoConfigurationTest {
 
     private static final String PATH_PROPERTY = "ladr4j.corpus.path=";
     private static final String STRATEGY_PROPERTY = "ladr4j.retriever.strategy=";
+    private static final String VECTOR_INDEXES_PROPERTY = "ladr4j.corpus.vector-indexes=";
     // The documented span name, part of the telemetry contract (docs/architecture.md).
     private static final String RETRIEVE_SPAN = "ladr4j.retrieve";
 
@@ -75,8 +76,30 @@ class Ladr4jAutoConfigurationTest {
     @ParameterizedTest
     @EnumSource(Ladr4jProperties.Strategy.class)
     void startsEveryStrategyWithItsOwnDefaults(Ladr4jProperties.Strategy strategy) {
-        runner.withPropertyValues(PATH_PROPERTY + directory, STRATEGY_PROPERTY + strategy)
+        runner.withPropertyValues(
+                        PATH_PROPERTY + directory,
+                        STRATEGY_PROPERTY + strategy,
+                        VECTOR_INDEXES_PROPERTY + "neighbor-graph,hnsw")
                 .run(context -> assertThat(context).hasNotFailed().hasSingleBean(Retriever.class));
+    }
+
+    @Test
+    void maintainsTheNeighborGraphOnlyUnlessToldOtherwise() {
+        runner.withPropertyValues(PATH_PROPERTY + directory)
+                .run(context -> assertThat(
+                                context.getBean(Corpus.class).config().vectorIndexes())
+                        .containsExactly(Corpus.VectorIndex.NEIGHBOR_GRAPH));
+    }
+
+    @Test
+    void failsToStartAnHnswStrategyOverACorpusWithoutHnsw() {
+        runner.withPropertyValues(PATH_PROPERTY + directory, STRATEGY_PROPERTY + "hnsw-dense")
+                .run(context -> assertThat(context)
+                        .hasFailed()
+                        .getFailure()
+                        .hasRootCauseInstanceOf(IllegalArgumentException.class)
+                        .rootCause()
+                        .hasMessageContaining("HNSW"));
     }
 
     @Test

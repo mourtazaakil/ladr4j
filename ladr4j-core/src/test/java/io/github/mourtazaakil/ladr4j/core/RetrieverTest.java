@@ -37,9 +37,14 @@ class RetrieverTest {
     @BeforeAll
     static void createCorpus() {
         documents = Corpora.randomDocuments(DOCUMENT_COUNT, SEED);
-        corpus = Corpus.open(
-                path, Corpus.Config.of(new HashingEncoder(DIMENSION)).withGraphDegree(16));
+        corpus = Corpus.open(path, everyIndex().withGraphDegree(16));
         corpus.add(documents);
+    }
+
+    // Every retriever is compared, so the corpus holds every index.
+    private static Corpus.Config everyIndex() {
+        return Corpus.Config.of(new HashingEncoder(DIMENSION))
+                .withVectorIndexes(Corpus.VectorIndex.NEIGHBOR_GRAPH, Corpus.VectorIndex.HNSW);
     }
 
     @AfterAll
@@ -114,7 +119,7 @@ class RetrieverTest {
     @MethodSource("retrievers")
     void neverReturnsDeletedDocuments(Function<Corpus, Retriever> factory, @TempDir Path otherPath) {
         List<Document> small = Corpora.randomDocuments(50, SEED);
-        try (Corpus other = Corpus.open(otherPath, Corpus.Config.of(new HashingEncoder(DIMENSION)))) {
+        try (Corpus other = Corpus.open(otherPath, everyIndex())) {
             other.add(small);
             Document deleted = small.get(10);
             other.delete(List.of(deleted.id()));

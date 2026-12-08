@@ -58,7 +58,7 @@ Everything else lives in `internal` packages, which `module-info.java` does not 
 
 | Type | Responsibility |
 |---|---|
-| `Corpus`, `Corpus.Config` | Open a directory; add, update and delete documents; commit; merge into one segment; rebuild the graph. |
+| `Corpus`, `Corpus.Config`, `Corpus.VectorIndex` | Open a directory; add, update and delete documents; commit; merge into one segment; rebuild the graph. `Config.vectorIndexes` chooses which vector structures the corpus maintains. |
 | `Document` | A passage to index: id, text, metadata. |
 | `Encoder` | Turns text into vectors: `encodeQuery(String)`, `encodePassages(List<String>)`, `dimension()`, `similarity()`. |
 | `Retriever` | Answers a `Request` (query, limit, filter) with a `Response` (hits and statistics). |
@@ -77,17 +77,32 @@ Each implementation has a static factory, `of(Corpus)`, and, when it has paramet
 | `ProactiveLadrRetriever` | seeds and their neighbors | LADR, one pass |
 | `AdaptiveLadrRetriever` | seeds, then iterative expansion | LADR, until convergence |
 
-All six implement the same interface, so the benchmark compares them on equal terms and an application swaps them by configuration.
+Each retriever needs a vector index of the corpus (see 3.2): `HnswDenseRetriever` and `RrfHybridRetriever` need
+`HNSW`, the two LADR retrievers need `NEIGHBOR_GRAPH`, and its `of` factory throws `IllegalArgumentException` for a
+corpus that lacks it. All six implement the same interface, so the benchmark compares them on equal terms (each on a corpus that maintains only the indexes it needs, see 6) and an application swaps them by configuration.
 `Response` carries statistics (seeds, candidates scored, iterations, duration):
 the benchmark and the telemetry read them from the same source.
 
 ### 3.2 What Lucene stores, what ladr4j adds
 
 Lucene stores each document: its id, its text (indexed for BM25), its metadata (indexed for filters),
-its vector (with an HNSW graph) and its **ordinal**. Vectors are memory-mapped, off-heap, and compared with SIMD
-instructions. `ladr4j` does not duplicate them.
+its vector and its **ordinal**. Vectors are memory-mapped, off-heap, and compared with SIMD instructions.
+`ladr4j` does not duplicate them.
 
-`ladr4j` adds one structure: the **neighbor graph**, a fixed-degree list of nearest neighbors per document.
+A corpus maintains the structures listed in `Corpus.Config.vectorIndexes`, which are recorded when it is created and
+checked each time it is opened:
+
+* `HNSW`: Lucene's HNSW graph over the vectors, which only `HnswDenseRetriever` and `RrfHybridRetriever` search. It is
+  the most expensive part of indexing and merging.
+* `NEIGHBOR_GRAPH`: the structure `ladr4j` adds, the **neighbor graph**, a fixed-degree list of nearest neighbors per
+  document, which the LADR retrievers explore.
+
+Without `HNSW`, the vector field is stored with a *flat* format: the raw floats, with no graph. It is Lucene's
+`Lucene99FlatVectorsFormat` under the name `Ladr4jFlat10`, registered as a service (in `module-info.java` and in
+`META-INF/services`) so that Lucene finds it again when it reads a segment. Its reader does not search: nothing
+searches this field through Lucene, exact search and graph exploration read the vectors directly. With `HNSW`, the
+codec is Lucene's default one, unchanged. The default is `NEIGHBOR_GRAPH` alone, which is all that exact search, BM25
+and LADR need.
 
 Lucene document ids change when segments merge, so they cannot address the graph. Every document receives a
 stable **ordinal** when it is added (`0, 1, 2, ...`, never reused). The graph is indexed by ordinal.
@@ -100,42 +115,74 @@ When a reader is opened, `ladr4j` builds the two-way mapping between ordinals an
 <corpus>/
 ├── lucene/                    Lucene index
 └── graph/
-    └── graph-<gen>.ladr4j     Neighbor graph at generation <gen>
+    └── graph-<gen>.ladr4j     Neighbor graph at generation <gen> (the directory stays empty without NEIGHBOR_GRAPH)
 ```
 
 The graph file has a Lucene codec header (format name and version) and a checksum footer, verified on load.
 A commit is atomic: the graph of generation `<gen>` is written and synced first, then the Lucene commit records
-`<gen>`, the next ordinal and the corpus parameters (dimension, similarity, degree) in its commit user data.
+`<gen>`, the next ordinal and the corpus parameters (dimension, similarity, degree, vector indexes) in its commit user data.
+A corpus without `NEIGHBOR_GRAPH` writes no graph file. A commit that records no vector indexes was written before they
+became optional, and its corpus holds both.
 On open, `Corpus` loads the generation recorded by the last Lucene commit and deletes any other graph file,
 so a crash between the two steps leaves the previous, consistent state. Opening a corpus with parameters that differ
-from the stored ones fails immediately with a message naming the mismatch.
+from the stored ones fails immediately with a message naming the mismatch; the degree is ignored without a neighbor graph.
 
 ### 3.4 Graph maintenance
 
-**Insertion.** When documents are added, each new document's nearest neighbors are found with Lucene's HNSW index,
-in parallel on the common fork-join pool; they become its neighbor list. The new document is then offered to each of those neighbors:
-it fills a free slot, or replaces the farthest neighbor if it is closer.
-The graph stays close to an exact k-nearest-neighbor graph without ever recomputing it.
+**Insertion.** The graph links its own new documents (*self-insertion*); Lucene's HNSW index is not used. A corpus
+without `NEIGHBOR_GRAPH` skips this step altogether, and keeps no graph in memory.
+A call to `Corpus.add` is processed in sub-batches of 1024 documents, so that a sub-batch sees the previous ones fully
+linked and memory stays bounded whatever the size of the call. For each new document of a sub-batch, in parallel on the
+common fork-join pool:
+
+1. *Lexical seeds.* The stored text is analyzed again by the corpus analyzer; its distinct terms are looked up in the
+   index (the document frequencies of a snapshot are cached, which is exact because a snapshot never changes), and the
+   ten rarest terms that occur in at least two documents are kept. The postings of those terms, rarest first, are walked
+   (at most 512 postings per term) and the first ten live documents that are already linked become the seeds. No
+   score is computed and no query is run. The order of the postings is good enough: the seeds only have to land in the
+   right region of the vector space, since the exploration below ranks every candidate with the document's own vector,
+   and a rare term is shared by documents about the same thing. The known bias is that postings are in index order, so
+   a term that is read only partly yields the oldest documents first. Replacing BM25 scoring (Lucene's
+   `MoreLikeThis`) by this walk cut the indexing of the Quora neighbor graph (50,000 documents) from 20.5 s to 13.1 s of
+   wall time, with the same LADR quality.
+   A document with no seed, because no term leads to a linked document, starts from sixteen already-linked documents
+   evenly spread over the ordinals, so that every document gets neighbors. A query with no lexical seed meets the same
+   case: the LADR retrievers then start from HNSW matches if the corpus has an HNSW index, and otherwise from the same kind of spread
+   (as many documents as seeds are requested), which does not depend on the query. It is a baseline, to be replaced by
+   entry points chosen from the vectors.
+2. *Graph exploration* from the seeds with the document's own vector: the algorithm of `AdaptiveLadrRetriever`, with an
+   expansion width equal to the graph degree and at most sixteen rounds. The code is shared with the retrievers
+   (`GraphSearch`).
+3. *Exact join inside the sub-batch.* The documents of a sub-batch cannot reach each other through the graph yet, so
+   each one is compared to all the others; these candidates are merged with the exploration's.
+
+Each document keeps its `degree` best candidates, itself excluded. Then, on the writer thread, every new document is
+offered to each of its neighbors: it fills a free slot, or replaces the farthest neighbor if it is closer. A similarity
+function is symmetric, so the score of an offer is known already. The graph keeps in memory the worst score of each full
+list, and rejects an offer worse than that without reading a vector; only an accepted offer re-ranks the list, which
+reads its vectors. The graph stays close to an exact k-nearest-neighbor graph without ever recomputing it.
 
 **Deletion.** A deleted document is never returned and never scored. It stays in the lists of its neighbors until a
-closer document displaces it (lists are re-ranked on every insertion, and a deleted neighbor ranks last) or the graph
-is rebuilt. Exploration does not pass through it.
+closer document displaces it or the graph is rebuilt. A list is re-ranked on every accepted offer, and a deleted
+neighbor ranks last; deleting documents makes the cached worst scores unknown, so that the next offer to a list that
+holds a deleted neighbor is accepted. Exploration does not pass through it.
 
-**Merge.** Lucene merges segments in the background as documents are added, and rebuilds the HNSW graph of each merged
-segment, which is the most expensive part of a build. Searching one segment is faster than searching several, so
+**Merge.** Lucene merges segments in the background as documents are added. With `HNSW` enabled it rebuilds the HNSW
+graph of each merged segment, which is the most expensive part of a build; flat vectors are only copied. Searching one segment is faster than searching several, so
 `Corpus.forceMerge()` merges the index into a single segment and commits. Ordinals are stored with each document and
 survive merges, so the neighbor graph needs no update; the merge also drops deleted documents from the index.
 It suits read-mostly corpora and benchmarks, which charge its cost to the build.
 
-**Rebuild.** `Corpus.rebuildGraph()` recomputes every neighbor list from the HNSW index, in parallel,
-and drops deleted documents from the graph. Useful after a bulk import or many deletions.
+**Rebuild.** `Corpus.rebuildGraph()` inserts every live document again, in ordinal order, with the same algorithm,
+and drops deleted documents from the graph. A list that is not rebuilt yet keeps its previous content, so retrievals
+running meanwhile are not left with empty lists. Useful after a bulk import or many deletions.
 
 ### 3.5 Memory
 
 | Structure | Size | Where |
 |---|---|---|
-| Vectors | `n × dimension × 4` bytes | Lucene, memory-mapped, off-heap |
-| Neighbor graph | `n × degree × 4` bytes | on-heap |
+| Vectors | `n × dimension × 4` bytes, plus Lucene's HNSW graph if enabled | Lucene, memory-mapped, off-heap |
+| Neighbor graph | `n × degree × 4` bytes, plus `n × 4` for the worst scores the writer caches | on-heap |
 | Ordinal mapping | about `n × 12` bytes | on-heap, per open snapshot |
 
 Example: 1 M documents, 384 dimensions, degree 32 → 1.5 GB of vectors (off-heap, paged by the OS),
@@ -159,6 +206,7 @@ Per-query structures (visited set, heaps) are sized to the work, not to the corp
   would score anyway (seeds × degree), LADR scores them all: the result is exact, and cheaper than exploring a graph
   whose paths mostly cross rejected documents.
 * Graph construction searches the neighbors of new documents in parallel; only the final update of the lists is sequential.
+  An offer that cannot enter a full list is rejected from a cached score, without reading any vector.
 
 ## 4. Telemetry
 
@@ -176,6 +224,7 @@ All names live in `internal.telemetry.TelemetryNames`; the instrumentation scope
 | Counter | `ladr4j.corpus.documents.added` | `{document}` | |
 | Counter | `ladr4j.corpus.documents.deleted` | `{document}` | |
 | Histogram | `ladr4j.corpus.commit.duration` | `s` | |
+| Histogram | `ladr4j.corpus.graph.duration` | `s` | |
 | Histogram | `ladr4j.corpus.merge.duration` | `s` | |
 
 A failed retrieval records the exception on its span, sets the span status to `ERROR` and still records its duration.
@@ -201,5 +250,6 @@ retriever level (`ContentRetriever`, `DocumentRetriever`), not at the vector sto
 * Java 21 bytecode (the Lucene 10 baseline), tested on Java 21 and 25.
 * Spotless (palantir-java-format), Error Prone, NullAway, `-Xlint:all -Werror`, `-Xdoclint:all`.
 * JUnit Jupiter, AssertJ, JaCoCo; BEIR datasets for end-to-end quality and latency (`ladr4j bench`).
+* `ladr4j bench` builds two corpora from the same vectors, a default one (flat vectors and neighbor graph: BM25, exact dense, LADR) and an HNSW one (no neighbor graph: dense HNSW, hybrid RRF), and runs each method on the corpus that has what it needs, so that no approach pays the build, merge and storage cost of an index it does not use. Its report gives one build block per corpus.
 * GitHub Actions: build, test and Javadoc on JDK 21 and 25 for every pull request; Dependabot for updates.
 * Releases to Maven Central (signed), published by a workflow when a GitHub release is created.

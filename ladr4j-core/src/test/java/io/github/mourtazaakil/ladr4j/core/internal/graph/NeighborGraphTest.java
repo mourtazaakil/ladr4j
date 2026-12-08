@@ -71,4 +71,31 @@ class NeighborGraphTest {
 
         assertThatIllegalArgumentException().isThrownBy(() -> graph.setNeighbors(0, new int[] {1, 2, 3, 4}));
     }
+
+    @Test
+    void remembersTheWorstScoreOfAListUntilItIsReplaced() {
+        NeighborGraph graph = NeighborGraph.create(DEGREE);
+        graph.setNeighbors(1, new int[] {2, 3, 4});
+        assertThat(graph.worstScore(1)).isNaN();
+
+        graph.setWorstScore(1, 0.25f);
+        assertThat(graph.worstScore(1)).isEqualTo(0.25f);
+
+        graph.setNeighbors(1, new int[] {2, 3, 5});
+        assertThat(graph.worstScore(1)).isNaN();
+    }
+
+    @Test
+    void keepsTheWorstScoresWhenGrowingAndForgetsThemOnRequest() {
+        NeighborGraph graph = NeighborGraph.create(DEGREE);
+        graph.setNeighbors(1, new int[] {2, 3, 4});
+        graph.setWorstScore(1, 0.5f);
+
+        graph.grow(50_000);
+        assertThat(graph.worstScore(1)).isEqualTo(0.5f);
+        assertThat(graph.worstScore(49_999)).isNaN();
+
+        graph.forgetWorstScores();
+        assertThat(graph.worstScore(1)).isNaN();
+    }
 }

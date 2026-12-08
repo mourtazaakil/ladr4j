@@ -103,6 +103,7 @@ model starters' auto-configurations), and silently running without retrieval wou
 | `ladr4j.corpus.path` | none | Directory of the corpus, created if missing. Enables the auto-configuration |
 | `ladr4j.corpus.similarity` | `COSINE` | Lucene similarity: `COSINE`, `DOT_PRODUCT`, `EUCLIDEAN` or `MAXIMUM_INNER_PRODUCT`. Use `DOT_PRODUCT` only if the model normalizes its vectors. Fixed when the corpus is created. Ignored if the application defines its own `Encoder` bean, which then decides the similarity |
 | `ladr4j.corpus.graph-degree` | `32` | Maximum neighbors per document in the graph; higher improves LADR's recall at the cost of memory and indexing time. Fixed when the corpus is created |
+| `ladr4j.corpus.vector-indexes` | `NEIGHBOR_GRAPH` | Comma-separated vector indexes the corpus maintains: `NEIGHBOR_GRAPH` (the LADR strategies), `HNSW` (`HNSW_DENSE` and `RRF_HYBRID`). Fixed when the corpus is created. A strategy whose index is missing fails the startup |
 | `ladr4j.corpus.encoding-batch-size` | `32` | Documents encoded per call to the embedding model |
 | `ladr4j.retriever.strategy` | `ADAPTIVE_LADR` | `BM25`, `EXACT_DENSE`, `HNSW_DENSE`, `RRF_HYBRID`, `PROACTIVE_LADR` or `ADAPTIVE_LADR` |
 | `ladr4j.retriever.limit` | `4` | Documents returned per query by the `Ladr4jDocumentRetriever` |

@@ -11,6 +11,7 @@ import io.github.mourtazaakil.ladr4j.core.internal.index.Snapshot;
 import io.github.mourtazaakil.ladr4j.core.internal.index.SnapshotManager;
 import io.github.mourtazaakil.ladr4j.core.internal.lucene.CommitData;
 import io.github.mourtazaakil.ladr4j.core.internal.lucene.Fields;
+import io.github.mourtazaakil.ladr4j.core.internal.lucene.Ladr4jCodec;
 import io.github.mourtazaakil.ladr4j.core.internal.lucene.LuceneDocuments;
 import io.github.mourtazaakil.ladr4j.core.internal.telemetry.Telemetry;
 import io.github.mourtazaakil.ladr4j.core.internal.util.Arguments;
@@ -22,8 +23,11 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
 import org.apache.lucene.analysis.Analyzer;
 import org.apache.lucene.analysis.standard.StandardAnalyzer;
@@ -40,7 +44,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * A collection of {@link Document}s stored on disk, with everything LADR needs to search it: a BM25 index, the document
- * vectors, and a graph of nearest neighbors.
+ * vectors, and, as {@link Config#vectorIndexes() configured}, a graph of nearest neighbors and Lucene's HNSW index.
  *
  * <p>Typical use:
  *
@@ -70,6 +74,7 @@ public final class Corpus implements AutoCloseable {
     private static final int SINGLE_SEGMENT = 1;
 
     private final Config config;
+    private final boolean keepsGraph;
     private final Directory luceneDirectory;
     private final Directory graphDirectory;
     private final IndexWriter writer;
@@ -92,6 +97,7 @@ public final class Corpus implements AutoCloseable {
             CommitData committed)
             throws IOException {
         this.config = config;
+        this.keepsGraph = hasVectorIndex(VectorIndex.NEIGHBOR_GRAPH);
         this.luceneDirectory = luceneDirectory;
         this.graphDirectory = graphDirectory;
         this.writer = writer;
@@ -108,8 +114,9 @@ public final class Corpus implements AutoCloseable {
      * @param path the directory of the corpus
      * @param config the configuration
      * @return the open corpus
-     * @throws IllegalStateException if the directory holds a corpus created with another vector dimension, similarity
-     *     or graph degree, or holds something that is not a corpus
+     * @throws IllegalStateException if the directory holds a corpus created with another vector dimension, similarity,
+     *     graph degree (when it keeps a neighbor graph) or set of vector indexes, or holds something that is not a
+     *     corpus
      * @throws UncheckedIOException if the directory cannot be read or written, or the corpus is open elsewhere
      */
     public static Corpus open(Path path, Config config) {
@@ -126,13 +133,19 @@ public final class Corpus implements AutoCloseable {
                     ? CommitData.fromUserData(
                             SegmentInfos.readLatestCommit(luceneDirectory).getUserData())
                     : CommitData.initial(
-                            config.encoder().dimension(), config.encoder().similarity(), config.graphDegree());
+                            config.encoder().dimension(),
+                            config.encoder().similarity(),
+                            config.graphDegree(),
+                            config.vectorIndexes());
             checkCompatible(committed, config, path);
             NeighborGraph graph = loadGraph(graphDirectory, committed);
-            deleteStaleGraphFiles(graphDirectory, committed.graphGeneration());
+            if (committed.vectorIndexes().contains(VectorIndex.NEIGHBOR_GRAPH)) {
+                deleteStaleGraphFiles(graphDirectory, committed.graphGeneration());
+            }
             writer = new IndexWriter(
                     luceneDirectory,
                     new IndexWriterConfig(config.analyzer())
+                            .setCodec(new Ladr4jCodec(config.vectorIndexes().contains(VectorIndex.HNSW)))
                             .setOpenMode(IndexWriterConfig.OpenMode.CREATE_OR_APPEND)
                             .setCommitOnClose(false));
             if (!exists) {
@@ -171,8 +184,8 @@ public final class Corpus implements AutoCloseable {
      * Adds documents, replacing those with the same id.
      *
      * <p>The documents are encoded in batches of {@link Config#encodingBatchSize()}, before any lock is taken, then
-     * indexed and inserted into the neighbor graph. Adding many documents per call is much faster than adding them one by
-     * one.
+     * indexed and, if the corpus keeps a neighbor graph, inserted into it. Adding many documents per call is much
+     * faster than adding them one by one.
      *
      * @param documents the documents to add
      * @throws IllegalStateException if the encoder returns vectors of the wrong number or dimension
@@ -185,6 +198,7 @@ public final class Corpus implements AutoCloseable {
         }
         List<float[]> vectors = encode(documents);
         write(() -> {
+            int liveBefore = size();
             int firstOrdinal = nextOrdinal;
             for (int index = 0; index < documents.size(); index++) {
                 Document document = documents.get(index);
@@ -197,13 +211,22 @@ public final class Corpus implements AutoCloseable {
                                 config.encoder().similarity()));
             }
             nextOrdinal = firstOrdinal + documents.size();
-            graph.grow(nextOrdinal);
+            if (keepsGraph) {
+                graph.grow(nextOrdinal);
+            }
             snapshots.maybeRefreshBlocking();
-            Snapshot snapshot = snapshots.acquire();
-            try {
-                NeighborGraphUpdater.insert(snapshot, firstOrdinal, documents.size());
-            } finally {
-                snapshots.release(snapshot);
+            if (keepsGraph) {
+                Snapshot snapshot = snapshots.acquire();
+                try {
+                    if (liveBefore + documents.size() != snapshot.reader().numDocs()) {
+                        graph.forgetWorstScores(); // Documents were replaced: their neighbors may be listed still.
+                    }
+                    long start = System.nanoTime();
+                    NeighborGraphUpdater.insert(snapshot, config.analyzer(), firstOrdinal, documents.size());
+                    telemetry.graphDuration(Duration.ofNanos(System.nanoTime() - start));
+                } finally {
+                    snapshots.release(snapshot);
+                }
             }
         });
         telemetry.documentsAdded(documents.size());
@@ -223,27 +246,35 @@ public final class Corpus implements AutoCloseable {
         Term[] terms = ids.stream().map(id -> new Term(Fields.ID, id)).toArray(Term[]::new);
         write(() -> {
             writer.deleteDocuments(terms);
+            graph.forgetWorstScores();
             snapshots.maybeRefreshBlocking();
         });
         telemetry.documentsDeleted(terms.length);
     }
 
     /**
-     * Recomputes the neighbor list of every document from the vector index, in parallel, and removes deleted documents
-     * from the graph.
+     * Recomputes the neighbor list of every document, in parallel, as if the documents were inserted again in ordinal
+     * order, and removes deleted documents from the graph.
      *
      * <p>The graph is maintained incrementally as documents are added; rebuilding it is useful after a bulk import or
      * many deletions, when lists may hold neighbors that later documents would have displaced. Retrievals running
      * meanwhile see each list either before or after its update. The new graph is durable after the next commit.
      *
+     * @throws IllegalStateException if the corpus keeps no {@linkplain VectorIndex#NEIGHBOR_GRAPH neighbor graph}
      * @throws UncheckedIOException if the index cannot be read
      */
     public void rebuildGraph() {
+        if (!keepsGraph) {
+            throw new IllegalStateException(
+                    "the corpus keeps no neighbor graph to rebuild: its vector indexes are " + config.vectorIndexes());
+        }
         write(() -> {
             snapshots.maybeRefreshBlocking();
             Snapshot snapshot = snapshots.acquire();
             try {
-                NeighborGraphUpdater.rebuild(snapshot);
+                long start = System.nanoTime();
+                NeighborGraphUpdater.rebuild(snapshot, config.analyzer());
+                telemetry.graphDuration(Duration.ofNanos(System.nanoTime() - start));
             } finally {
                 snapshots.release(snapshot);
             }
@@ -263,9 +294,10 @@ public final class Corpus implements AutoCloseable {
      * Merges the index into a single segment and commits, which includes every change since the last commit.
      *
      * <p>Searching one segment is faster than searching several, notably with the HNSW retrievers, which search each
-     * segment's graph in turn. The merge is <b>expensive</b>: it rewrites the whole index, rebuilds the HNSW graph of
-     * the merged segment, and temporarily needs disk space for a second copy of the index. It also drops deleted
-     * documents. Use it on a corpus that is mostly read, for example after a bulk import, not after every update.
+     * segment's graph in turn. The merge is <b>expensive</b>: it rewrites the whole index, and temporarily needs disk
+     * space for a second copy of the index. It rebuilds the HNSW graph of the merged segment, which is most of its cost,
+     * only if {@link VectorIndex#HNSW} is enabled; vectors stored flat are copied. It also drops deleted documents. Use
+     * it on a corpus that is mostly read, for example after a bulk import, not after every update.
      *
      * <p>Document ordinals and the neighbor graph are not affected: ordinals are stored with each document, not derived
      * from its position in the index. Retrievals running meanwhile keep using the segments they started with, and see
@@ -332,6 +364,26 @@ public final class Corpus implements AutoCloseable {
         }
     }
 
+    /**
+     * Checks that the corpus maintains a vector index, for a retriever that cannot work without it.
+     *
+     * @param index the index the retriever needs
+     * @param retriever the name of the retriever, for the message
+     * @throws IllegalArgumentException if the corpus does not maintain the index
+     */
+    void requireVectorIndex(VectorIndex index, String retriever) {
+        if (!hasVectorIndex(index)) {
+            throw new IllegalArgumentException(retriever + " needs the " + index + " vector index, but this corpus"
+                    + " maintains " + config.vectorIndexes() + "; create the corpus with"
+                    + " Corpus.Config.withVectorIndexes(...) including " + index);
+        }
+    }
+
+    /** Tells whether the corpus maintains a vector index. */
+    boolean hasVectorIndex(VectorIndex index) {
+        return config.vectorIndexes().contains(index);
+    }
+
     /** Returns the instrumentation of this corpus and of its retrievers. */
     Telemetry telemetry() {
         return telemetry;
@@ -380,30 +432,43 @@ public final class Corpus implements AutoCloseable {
     // the previous commit and its graph untouched.
     private void commitChanges() throws IOException {
         long start = System.nanoTime();
-        long generation = committed.graphGeneration() + 1;
-        NeighborGraphFormat.write(graph, graphDirectory, NeighborGraphFormat.fileName(generation));
+        long generation = committed.graphGeneration();
+        if (keepsGraph) {
+            generation++;
+            NeighborGraphFormat.write(graph, graphDirectory, NeighborGraphFormat.fileName(generation));
+        }
         CommitData next = committed.withProgress(generation, nextOrdinal);
         writer.setLiveCommitData(next.toUserData().entrySet());
         writer.commit();
         committed = next;
         changed = false;
-        deleteStaleGraphFiles(graphDirectory, generation);
+        if (keepsGraph) {
+            deleteStaleGraphFiles(graphDirectory, generation);
+        }
         telemetry.commitDuration(Duration.ofNanos(System.nanoTime() - start));
     }
 
     private static void checkCompatible(CommitData committed, Config config, Path path) {
         Encoder encoder = config.encoder();
+        boolean sameDegree = !committed.vectorIndexes().contains(VectorIndex.NEIGHBOR_GRAPH)
+                || committed.degree() == config.graphDegree();
         if (committed.dimension() != encoder.dimension()
                 || committed.similarity() != encoder.similarity()
-                || committed.degree() != config.graphDegree()) {
+                || !sameDegree
+                || !committed.vectorIndexes().equals(config.vectorIndexes())) {
             throw new IllegalStateException("the corpus at " + path + " was created with dimension "
-                    + committed.dimension() + ", similarity " + committed.similarity() + " and graph degree "
-                    + committed.degree() + ", but is opened with dimension " + encoder.dimension() + ", similarity "
-                    + encoder.similarity() + " and graph degree " + config.graphDegree());
+                    + committed.dimension() + ", similarity " + committed.similarity() + ", graph degree "
+                    + committed.degree() + " and vector indexes " + committed.vectorIndexes()
+                    + ", but is opened with dimension " + encoder.dimension() + ", similarity "
+                    + encoder.similarity() + ", graph degree " + config.graphDegree() + " and vector indexes "
+                    + config.vectorIndexes());
         }
     }
 
     private static NeighborGraph loadGraph(Directory graphDirectory, CommitData committed) throws IOException {
+        if (!committed.vectorIndexes().contains(VectorIndex.NEIGHBOR_GRAPH)) {
+            return NeighborGraph.create(committed.degree()); // Stays empty, and costs nothing per document.
+        }
         NeighborGraph graph = committed.graphGeneration() == CommitData.NO_GRAPH
                 ? NeighborGraph.create(committed.degree())
                 : NeighborGraphFormat.read(graphDirectory, NeighborGraphFormat.fileName(committed.graphGeneration()));
@@ -437,23 +502,57 @@ public final class Corpus implements AutoCloseable {
     }
 
     /**
+     * A structure over the document vectors that a corpus may maintain. The vectors themselves are always stored, and
+     * {@link ExactDenseRetriever} and {@link Bm25Retriever} need no index; each structure listed here costs indexing
+     * time, memory or disk space, and serves the retrievers named below.
+     */
+    public enum VectorIndex {
+
+        /**
+         * The LADR neighbor graph: the nearest neighbors of every document, kept up to date as documents are added. It
+         * is needed by {@link ProactiveLadrRetriever} and {@link AdaptiveLadrRetriever}.
+         */
+        NEIGHBOR_GRAPH,
+
+        /**
+         * Lucene's HNSW index, a navigable graph built by Lucene for approximate nearest-neighbor search. It is needed
+         * by {@link HnswDenseRetriever} and {@link RrfHybridRetriever}, and it is the most expensive part of building
+         * and merging an index.
+         */
+        HNSW
+    }
+
+    /**
      * The configuration of a corpus.
      *
-     * <p>The encoder's dimension and similarity, and the graph degree, are fixed when the corpus is created: reopening
-     * it with different values fails.
+     * <p>The encoder's dimension and similarity, the vector indexes and, if there is a neighbor graph, its degree are
+     * fixed when the corpus is created: reopening it with different values fails.
      *
      * @param encoder the encoder that turns documents and queries into vectors; owned by the caller
      * @param graphDegree the maximum number of neighbors per document in the graph; higher improves LADR's recall at the
-     *     cost of memory ({@code 4 * graphDegree} bytes per document) and indexing time
+     *     cost of memory ({@code 4 * (graphDegree + 1)} bytes per document) and indexing time; ignored without
+     *     {@link VectorIndex#NEIGHBOR_GRAPH}
+     * @param vectorIndexes the vector indexes the corpus maintains, never empty; without {@link VectorIndex#HNSW}
+     *     vectors are stored flat, as raw values with no graph, which makes indexing and merging much cheaper; without
+     *     {@link VectorIndex#NEIGHBOR_GRAPH} the corpus keeps no neighbor graph, spends no time linking documents and
+     *     writes no graph file; the set is copied and unmodifiable
      * @param encodingBatchSize the number of documents encoded per call to the encoder
      * @param analyzer the analyzer of the BM25 index
      * @param openTelemetry where spans and metrics are sent; without an OpenTelemetry SDK, nothing is recorded
      */
     public record Config(
-            Encoder encoder, int graphDegree, int encodingBatchSize, Analyzer analyzer, OpenTelemetry openTelemetry) {
+            Encoder encoder,
+            int graphDegree,
+            Set<VectorIndex> vectorIndexes,
+            int encodingBatchSize,
+            Analyzer analyzer,
+            OpenTelemetry openTelemetry) {
 
         /** Default {@link #graphDegree()}. */
         public static final int DEFAULT_GRAPH_DEGREE = 32;
+
+        /** Default {@link #vectorIndexes()}: the neighbor graph alone, which the LADR retrievers need. */
+        public static final Set<VectorIndex> DEFAULT_VECTOR_INDEXES = Set.of(VectorIndex.NEIGHBOR_GRAPH);
 
         /** Default {@link #encodingBatchSize()}. */
         public static final int DEFAULT_ENCODING_BATCH_SIZE = 32;
@@ -462,22 +561,27 @@ public final class Corpus implements AutoCloseable {
          * Creates a configuration.
          *
          * @throws NullPointerException if an argument is {@code null}
-         * @throws IllegalArgumentException if a size is not strictly positive
+         * @throws IllegalArgumentException if a size is not strictly positive or {@code vectorIndexes} is empty
          */
         public Config {
             Objects.requireNonNull(encoder, "encoder");
+            Objects.requireNonNull(vectorIndexes, "vectorIndexes");
             Objects.requireNonNull(analyzer, "analyzer");
             Objects.requireNonNull(openTelemetry, "openTelemetry");
             Arguments.requirePositive(graphDegree, "graphDegree");
             Arguments.requirePositive(encodingBatchSize, "encodingBatchSize");
+            if (vectorIndexes.isEmpty()) {
+                throw new IllegalArgumentException("vectorIndexes must not be empty");
+            }
+            vectorIndexes = Collections.unmodifiableSet(EnumSet.copyOf(vectorIndexes));
         }
 
         /**
-         * Creates a configuration with default values: a graph degree of {@value #DEFAULT_GRAPH_DEGREE}, batches of
-         * {@value #DEFAULT_ENCODING_BATCH_SIZE} documents, Lucene's {@link StandardAnalyzer}, and the global
-         * OpenTelemetry instance if one is registered, as the OpenTelemetry Java agent does, or a no-op instance
-         * otherwise. It never registers a global instance itself; pass an application's instance, such as the one
-         * Spring Boot creates, with {@link #withOpenTelemetry(OpenTelemetry)}.
+         * Creates a configuration with default values: a graph degree of {@value #DEFAULT_GRAPH_DEGREE}, the neighbor
+         * graph as only vector index, batches of {@value #DEFAULT_ENCODING_BATCH_SIZE} documents, Lucene's
+         * {@link StandardAnalyzer}, and the global OpenTelemetry instance if one is registered, as the OpenTelemetry
+         * Java agent does, or a no-op instance otherwise. It never registers a global instance itself; pass an
+         * application's instance, such as the one Spring Boot creates, with {@link #withOpenTelemetry(OpenTelemetry)}.
          *
          * @param encoder the encoder
          * @return the configuration
@@ -486,6 +590,7 @@ public final class Corpus implements AutoCloseable {
             return new Config(
                     encoder,
                     DEFAULT_GRAPH_DEGREE,
+                    DEFAULT_VECTOR_INDEXES,
                     DEFAULT_ENCODING_BATCH_SIZE,
                     new StandardAnalyzer(),
                     GlobalOpenTelemetry.getOrNoop());
@@ -498,7 +603,20 @@ public final class Corpus implements AutoCloseable {
          * @return the new configuration
          */
         public Config withGraphDegree(int newGraphDegree) {
-            return new Config(encoder, newGraphDegree, encodingBatchSize, analyzer, openTelemetry);
+            return new Config(encoder, newGraphDegree, vectorIndexes, encodingBatchSize, analyzer, openTelemetry);
+        }
+
+        /**
+         * Returns a copy with other vector indexes, for example {@code withVectorIndexes(NEIGHBOR_GRAPH, HNSW)} to serve
+         * every retriever.
+         *
+         * @param first a vector index to maintain
+         * @param others the other vector indexes to maintain, if any
+         * @return the new configuration
+         */
+        public Config withVectorIndexes(VectorIndex first, VectorIndex... others) {
+            return new Config(
+                    encoder, graphDegree, EnumSet.of(first, others), encodingBatchSize, analyzer, openTelemetry);
         }
 
         /**
@@ -508,7 +626,7 @@ public final class Corpus implements AutoCloseable {
          * @return the new configuration
          */
         public Config withEncodingBatchSize(int newEncodingBatchSize) {
-            return new Config(encoder, graphDegree, newEncodingBatchSize, analyzer, openTelemetry);
+            return new Config(encoder, graphDegree, vectorIndexes, newEncodingBatchSize, analyzer, openTelemetry);
         }
 
         /**
@@ -518,7 +636,7 @@ public final class Corpus implements AutoCloseable {
          * @return the new configuration
          */
         public Config withAnalyzer(Analyzer newAnalyzer) {
-            return new Config(encoder, graphDegree, encodingBatchSize, newAnalyzer, openTelemetry);
+            return new Config(encoder, graphDegree, vectorIndexes, encodingBatchSize, newAnalyzer, openTelemetry);
         }
 
         /**
@@ -528,7 +646,7 @@ public final class Corpus implements AutoCloseable {
          * @return the new configuration
          */
         public Config withOpenTelemetry(OpenTelemetry newOpenTelemetry) {
-            return new Config(encoder, graphDegree, encodingBatchSize, analyzer, newOpenTelemetry);
+            return new Config(encoder, graphDegree, vectorIndexes, encodingBatchSize, analyzer, newOpenTelemetry);
         }
     }
 }

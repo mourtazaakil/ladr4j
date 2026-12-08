@@ -7,6 +7,7 @@ package io.github.mourtazaakil.ladr4j.core;
 import io.github.mourtazaakil.ladr4j.core.internal.index.Snapshot;
 import io.github.mourtazaakil.ladr4j.core.internal.lucene.Fields;
 import io.github.mourtazaakil.ladr4j.core.internal.lucene.FilterQueries;
+import io.github.mourtazaakil.ladr4j.core.internal.lucene.PrunedSearch;
 import io.github.mourtazaakil.ladr4j.core.internal.util.TopScores;
 import java.io.IOException;
 import java.time.Duration;
@@ -24,7 +25,6 @@ import org.apache.lucene.search.ScoreDoc;
 import org.apache.lucene.search.ScoreMode;
 import org.apache.lucene.search.Scorer;
 import org.apache.lucene.search.TopDocs;
-import org.apache.lucene.search.TopScoreDocCollectorManager;
 import org.apache.lucene.search.TotalHits;
 import org.apache.lucene.search.Weight;
 import org.apache.lucene.util.Bits;
@@ -67,24 +67,13 @@ final class Retrievals {
             return NO_DOCS;
         }
         if (filter == null) {
-            return topDocs(snapshot, query, count);
+            return PrunedSearch.topDocs(snapshot.searcher(), query, count);
         }
         Query filtered = new BooleanQuery.Builder()
                 .add(query, BooleanClause.Occur.MUST)
                 .add(filter, BooleanClause.Occur.FILTER)
                 .build();
-        return topDocs(snapshot, filtered, count);
-    }
-
-    /**
-     * Collects the {@code count} best documents of a query, counting hits exactly only up to {@code count}. Like
-     * {@link IndexSearcher#search(Query, int)}, it never reserves room for more documents than the index holds, so a
-     * huge {@code count} does not exhaust memory.
-     */
-    private static TopDocs topDocs(Snapshot snapshot, Query query, int count) throws IOException {
-        IndexSearcher searcher = snapshot.searcher();
-        int hitCount = Math.max(1, Math.min(count, searcher.getIndexReader().maxDoc()));
-        return searcher.search(query, new TopScoreDocCollectorManager(hitCount, hitCount));
+        return PrunedSearch.topDocs(snapshot.searcher(), filtered, count);
     }
 
     /**

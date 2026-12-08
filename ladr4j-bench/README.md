@@ -69,6 +69,17 @@ try (CachedEncoder encoder = CachedEncoder.open(onnxEncoder, Path.of("cache/quor
 
 Latency is wall-clock time per query, measured sequentially on one thread.
 
+## Comparing methods that need different indexes
+
+A corpus maintains only the vector indexes it is created with, so one corpus does not have to carry what a method does
+not use. `ladr4j bench` builds two corpora from the same cached vectors: a default one (flat vectors and the neighbor
+graph) for BM25, exact dense search and LADR, and an HNSW one (no neighbor graph) for dense HNSW and hybrid RRF. Each
+method runs on its own corpus with the same queries, limit and machine, and each build is metered and reported
+separately. That is a fair comparison of the lifecycle: LADR does not pay for HNSW, HNSW does not pay for the neighbor
+graph. When you use the runner from code, do the same: open one corpus per approach with
+`Corpus.Config.withVectorIndexes(...)`, meter each build with its own `ResourceMeter`, and pass the retrievers of both
+to one `Benchmark` run.
+
 ## Lifecycle cost
 
 A method that is fast to query but expensive to build must not look better than it is, so a build is metered too:

@@ -12,6 +12,7 @@ import io.github.mourtazaakil.ladr4j.spring.ai.Ladr4jDocumentRetriever;
 import io.github.mourtazaakil.ladr4j.spring.ai.SpringAiEncoder;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Set;
 import org.apache.lucene.index.VectorSimilarityFunction;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -68,15 +69,25 @@ public record Ladr4jProperties(
      *     normalize its vectors; fixed when the corpus is created. Ignored if the application defines its own
      *     {@link io.github.mourtazaakil.ladr4j.core.Encoder} bean, which then decides the similarity
      * @param graphDegree the maximum number of neighbors per document in the graph, see {@link Corpus.Config}
+     * @param vectorIndexes the vector indexes the corpus maintains, fixed when the corpus is created; unset or empty: the neighbor
+     *     graph alone, as {@link Corpus.Config#DEFAULT_VECTOR_INDEXES}. The {@code HNSW_DENSE} and {@code RRF_HYBRID}
+     *     strategies need {@code HNSW} among them, and the LADR strategies need {@code NEIGHBOR_GRAPH}
      * @param encodingBatchSize the number of documents encoded per call to the embedding model
      */
     public record CorpusProperties(
-            @Nullable Path path, VectorSimilarityFunction similarity, Integer graphDegree, Integer encodingBatchSize) {
+            @Nullable Path path,
+            VectorSimilarityFunction similarity,
+            Integer graphDegree,
+            Set<Corpus.VectorIndex> vectorIndexes,
+            Integer encodingBatchSize) {
 
         /** Applies the defaults to the properties that are not set. */
         public CorpusProperties {
             similarity = Objects.requireNonNullElse(similarity, SpringAiEncoder.DEFAULT_SIMILARITY);
             graphDegree = Objects.requireNonNullElse(graphDegree, Corpus.Config.DEFAULT_GRAPH_DEGREE);
+            vectorIndexes = vectorIndexes == null || vectorIndexes.isEmpty()
+                    ? Corpus.Config.DEFAULT_VECTOR_INDEXES
+                    : vectorIndexes;
             encodingBatchSize =
                     Objects.requireNonNullElse(encodingBatchSize, Corpus.Config.DEFAULT_ENCODING_BATCH_SIZE);
         }

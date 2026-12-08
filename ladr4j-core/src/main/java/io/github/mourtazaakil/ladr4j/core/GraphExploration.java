@@ -4,8 +4,8 @@
  */
 package io.github.mourtazaakil.ladr4j.core;
 
+import io.github.mourtazaakil.ladr4j.core.internal.index.GraphSearch;
 import io.github.mourtazaakil.ladr4j.core.internal.index.Snapshot;
-import io.github.mourtazaakil.ladr4j.core.internal.index.VectorReader;
 import io.github.mourtazaakil.ladr4j.core.internal.util.TopScores;
 import java.io.IOException;
 import java.util.Arrays;
@@ -15,53 +15,57 @@ import org.apache.lucene.search.ScoreDoc;
 import org.apache.lucene.search.TopDocs;
 import org.apache.lucene.util.BitSetIterator;
 import org.apache.lucene.util.FixedBitSet;
-import org.apache.lucene.util.SparseFixedBitSet;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The state of one LADR search: the documents visited so far and the best ones among them.
+ * The state of one LADR search: the seeds of a query and the graph exploration that starts from them.
  *
- * <p>Each document is scored at most once. Memory is proportional to the number of documents visited, not to the size
- * of the corpus, except that a filter is first evaluated into a bit set with one bit per document. Not thread-safe: one
- * instance per search.
+ * <p>This class finds the seeds, which needs the lexical query, the filter and the HNSW index; the exploration itself
+ * is a {@link GraphSearch}. Each document is scored at most once. Memory is proportional to the number of documents
+ * visited, not to the size of the corpus, except that a filter is first evaluated into a bit set with one bit per
+ * document. Not thread-safe: one instance per search.
  */
 final class GraphExploration {
 
-    /** The number of documents scored in one bulk call; larger neighbor lists are scored in several calls. */
-    private static final int BATCH_SIZE = 256;
-
     private final Snapshot snapshot;
-    private final VectorReader.BulkScorer scorer;
     private final float[] queryVector;
     private final @Nullable Query filter;
     private final @Nullable FixedBitSet accepted;
-    private final SparseFixedBitSet visited;
-    private final TopScores best;
-    private final int[] pending = new int[BATCH_SIZE];
-    private final float[] pendingScores = new float[BATCH_SIZE];
-    private int pendingCount;
-    private int scored;
+    private final GraphSearch search;
+    private final boolean hnsw;
     private int comparedByHnsw;
 
-    GraphExploration(Snapshot snapshot, float[] queryVector, @Nullable Query filter, int capacity) throws IOException {
+    /**
+     * Starts the exploration of a query.
+     *
+     * @param hnsw whether the corpus has an HNSW index, which finds seeds when the lexical query finds none
+     */
+    GraphExploration(Snapshot snapshot, float[] queryVector, @Nullable Query filter, int capacity, boolean hnsw)
+            throws IOException {
         this.snapshot = snapshot;
-        this.scorer = snapshot.vectorReader().bulkScorer(queryVector);
+        this.hnsw = hnsw;
         this.queryVector = queryVector;
         this.filter = filter;
         this.accepted = Retrievals.accepted(snapshot, filter);
-        this.visited = new SparseFixedBitSet(Math.max(1, snapshot.ordinalCount()));
-        this.best = new TopScores(capacity);
+        this.search = GraphSearch.of(
+                snapshot, snapshot.vectorReader(), queryVector, accepted, snapshot.ordinalCount(), capacity);
     }
 
     /**
-     * Visits the seed documents: the best BM25 matches, or, when the query shares no term with the corpus, the best
-     * HNSW matches, so that a query is never left without a starting point.
+     * Visits the seed documents: the best BM25 matches or, when the query shares no term with the corpus, a fallback
+     * that gives a query a starting point nevertheless: the best HNSW matches if the corpus has an HNSW index, otherwise
+     * a deterministic spread of {@code count} documents over the ordinals, as indexing does to link a document that has
+     * no lexical seed. The spread does not depend on the query: it is the starting point that a choice of entry points,
+     * made from the vectors, is meant to improve.
      *
      * @return the ordinals of the seeds
      */
     int[] visitSeeds(@Nullable Query lexicalQuery, int count) throws IOException {
         TopDocs top = Retrievals.bm25(snapshot, lexicalQuery, filter, count);
         if (top.scoreDocs.length == 0) {
+            if (!hnsw) {
+                return search.visitSpread(count, snapshot.ordinalCount());
+            }
             top = Retrievals.hnsw(snapshot, queryVector, filter, count);
             comparedByHnsw = Math.toIntExact(top.totalHits.value());
         }
@@ -71,10 +75,10 @@ final class GraphExploration {
             int ordinal = snapshot.ordinal(hit.doc);
             if (ordinal != Snapshot.ABSENT) {
                 seeds[found++] = ordinal;
-                visit(ordinal);
+                search.visit(ordinal);
             }
         }
-        flush();
+        search.flush();
         return Arrays.copyOf(seeds, found);
     }
 
@@ -95,62 +99,29 @@ final class GraphExploration {
         for (int doc = docs.nextDoc(); doc != DocIdSetIterator.NO_MORE_DOCS; doc = docs.nextDoc()) {
             int ordinal = snapshot.ordinal(doc);
             if (ordinal != Snapshot.ABSENT) {
-                visit(ordinal);
+                search.visit(ordinal);
             }
         }
-        flush();
+        search.flush();
         return true;
     }
 
     /** Visits the neighbors of a document. */
     void visitNeighbors(int ordinal) throws IOException {
-        for (int neighbor : snapshot.graph().neighbors(ordinal)) {
-            visit(neighbor);
-        }
-        flush();
+        search.visitNeighbors(ordinal);
     }
 
     /**
-     * Queues a document for scoring, unless it was visited already, is unknown to the snapshot, or is rejected by the
-     * filter. A rejected document is neither scored nor expanded: the exploration stays among accepted documents.
+     * Expands the best documents found so far, round after round, until the {@code width} best have all been expanded
+     * or {@code maxIterations} rounds were performed; returns the number of rounds.
      */
-    private void visit(int ordinal) throws IOException {
-        if (ordinal >= snapshot.ordinalCount() || visited.getAndSet(ordinal) || !isAccepted(ordinal)) {
-            return;
-        }
-        pending[pendingCount++] = ordinal;
-        if (pendingCount == BATCH_SIZE) {
-            flush();
-        }
-    }
-
-    /** Scores the queued documents in bulk and offers them, in the order they were queued, to the best documents. */
-    private void flush() throws IOException {
-        if (pendingCount == 0) {
-            return;
-        }
-        scorer.score(pending, pendingCount, pendingScores);
-        for (int index = 0; index < pendingCount; index++) {
-            float score = pendingScores[index];
-            if (score != VectorReader.NO_SCORE) {
-                scored++;
-                best.offer(pending[index], score);
-            }
-        }
-        pendingCount = 0;
-    }
-
-    private boolean isAccepted(int ordinal) {
-        if (accepted == null) {
-            return true;
-        }
-        int doc = snapshot.doc(ordinal);
-        return doc != Snapshot.ABSENT && accepted.get(doc);
+    int expand(int width, int maxIterations) throws IOException {
+        return search.expand(width, maxIterations);
     }
 
     /** Returns the best documents found so far, as kept by a bounded heap that the caller may inspect. */
     TopScores best() {
-        return best;
+        return search.best();
     }
 
     /**
@@ -158,6 +129,6 @@ final class GraphExploration {
      * plus those the HNSW search compared when it had to find the seeds. A seed found by HNSW is counted by both.
      */
     int scored() {
-        return scored + comparedByHnsw;
+        return search.scored() + comparedByHnsw;
     }
 }

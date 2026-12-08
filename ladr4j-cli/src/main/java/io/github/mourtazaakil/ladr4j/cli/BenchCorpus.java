@@ -1,0 +1,83 @@
+/*
+ * Copyright 2026 mourtazaakil
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package io.github.mourtazaakil.ladr4j.cli;
+
+import io.github.mourtazaakil.ladr4j.core.Corpus.VectorIndex;
+import java.util.Map;
+
+/**
+ * The corpora {@code bench} builds from the same vectors, so that each method runs on the corpus that holds what it
+ * needs and pays for nothing else: LADR does not pay for HNSW, and HNSW does not pay for the neighbor graph. Comparing
+ * the cost of building and storing each corpus is part of the comparison.
+ */
+enum BenchCorpus {
+
+    /**
+     * Flat vectors and the neighbor graph: serves BM25, exact dense search and the LADR retrievers. Its directory name
+     * carries the graph degree, which determines the content of the graph.
+     */
+    DEFAULT("Default corpus (neighbor graph, flat vectors)", VectorIndex.NEIGHBOR_GRAPH, "graph", true),
+
+    /** Lucene's HNSW graph and no neighbor graph: serves the HNSW dense and the RRF hybrid retrievers. */
+    HNSW("HNSW corpus (HNSW graph, no neighbor graph)", VectorIndex.HNSW, "hnsw", false);
+
+    private static final String NAME_SEPARATOR = "-";
+
+    private final String label;
+    private final VectorIndex index;
+    private final String indexName;
+    private final boolean namedByDegree;
+
+    BenchCorpus(String label, VectorIndex index, String indexName, boolean namedByDegree) {
+        this.label = label;
+        this.index = index;
+        this.indexName = indexName;
+        this.namedByDegree = namedByDegree;
+    }
+
+    /** Returns the name under which reports present this corpus. */
+    String label() {
+        return label;
+    }
+
+    /** Returns the one vector index this corpus maintains. */
+    VectorIndex index() {
+        return index;
+    }
+
+    /**
+     * Returns the directory name of this corpus, built from the name of what it indexes so that the two corpora of a run
+     * and the corpora built before the indexes became optional never collide.
+     *
+     * @param stem what the content depends on, such as the dataset and the model
+     * @param graphDegree the neighbors per document, which only the corpus with a neighbor graph depends on
+     */
+    String directoryName(String stem, int graphDegree) {
+        return namedByDegree
+                ? String.join(NAME_SEPARATOR, stem, Integer.toString(graphDegree), indexName)
+                : String.join(NAME_SEPARATOR, stem, indexName);
+    }
+
+    /**
+     * Returns what a map holds for this corpus.
+     *
+     * @throws IllegalStateException if the map holds nothing for it
+     */
+    <T> T in(Map<BenchCorpus, T> byCorpus) {
+        T value = byCorpus.get(this);
+        if (value == null) {
+            throw new IllegalStateException("Nothing registered for the " + label);
+        }
+        return value;
+    }
+
+    /** Returns the corpus a strategy runs on: the one with the vector index it needs, the default one if it needs none. */
+    static BenchCorpus of(RetrieverStrategy strategy) {
+        return switch (strategy) {
+            case HNSW_DENSE, RRF_HYBRID -> HNSW;
+            case BM25, EXACT_DENSE, PROACTIVE_LADR, ADAPTIVE_LADR -> DEFAULT;
+        };
+    }
+}

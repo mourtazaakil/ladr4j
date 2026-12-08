@@ -33,6 +33,7 @@ public final class RrfHybridRetriever implements Retriever {
      *
      * @param corpus the corpus to search
      * @return the retriever
+     * @throws IllegalArgumentException if the corpus does not maintain {@link Corpus.VectorIndex#HNSW}
      */
     public static RrfHybridRetriever of(Corpus corpus) {
         return of(corpus, Config.defaults());
@@ -44,10 +45,13 @@ public final class RrfHybridRetriever implements Retriever {
      * @param corpus the corpus to search
      * @param config the configuration
      * @return the retriever
+     * @throws IllegalArgumentException if the corpus does not maintain {@link Corpus.VectorIndex#HNSW}
      */
     public static RrfHybridRetriever of(Corpus corpus, Config config) {
-        return new RrfHybridRetriever(
-                Objects.requireNonNull(corpus, "corpus"), Objects.requireNonNull(config, "config"));
+        Objects.requireNonNull(corpus, "corpus");
+        Objects.requireNonNull(config, "config");
+        corpus.requireVectorIndex(Corpus.VectorIndex.HNSW, RrfHybridRetriever.class.getSimpleName());
+        return new RrfHybridRetriever(corpus, config);
     }
 
     @Override
