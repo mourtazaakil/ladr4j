@@ -145,10 +145,9 @@ common fork-join pool:
    a term that is read only partly yields the oldest documents first. Replacing BM25 scoring (Lucene's
    `MoreLikeThis`) by this walk cut the indexing of the Quora neighbor graph (50,000 documents) from 20.5 s to 13.1 s of
    wall time, with the same LADR quality.
-   A document with no seed, because no term leads to a linked document, starts from sixteen already-linked documents evenly
-   spread
-   over the ordinals, so that every document gets neighbors. A query with no lexical seed meets the same case: the LADR
-   retrievers then start from HNSW matches if the corpus has an HNSW index, and otherwise from the same kind of spread
+   A document with no seed, because no term leads to a linked document, starts from sixteen already-linked documents
+   evenly spread over the ordinals, so that every document gets neighbors. A query with no lexical seed meets the same
+   case: the LADR retrievers then start from HNSW matches if the corpus has an HNSW index, and otherwise from the same kind of spread
    (as many documents as seeds are requested), which does not depend on the query. It is a baseline, to be replaced by
    entry points chosen from the vectors.
 2. *Graph exploration* from the seeds with the document's own vector: the algorithm of `AdaptiveLadrRetriever`, with an

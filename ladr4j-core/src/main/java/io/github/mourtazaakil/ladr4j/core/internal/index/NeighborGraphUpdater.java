@@ -20,10 +20,10 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Documents are inserted in sub-batches of {@value #SUB_BATCH_SIZE}, so that a sub-batch sees the previous ones fully
  * linked and the memory needed does not depend on how many documents one call inserts. For each document of a
- * sub-batch, a {@link CandidateSearch} finds its neighbors in parallel: lexical seeds from the postings of its rarest terms, an exploration of the graph from
- * them, and an exact comparison with the rest of the sub-batch. The lists are then set, and each new document is
- * offered, by the writer thread, to each of its neighbors: it joins their list if it is closer than their farthest
- * neighbor, or if their list is not full. A similarity function is symmetric, so the score of an offer is already known;
+ * sub-batch, a {@link CandidateSearch} finds its neighbors in parallel: lexical seeds from the postings of its rarest
+ * terms, an exploration of the graph from them, and an exact comparison with the rest of the sub-batch. The lists are
+ * then set, and each new document is offered, by the writer thread, to each of its neighbors: it joins their list if
+ * it is closer than their farthest neighbor, or if their list is not full. A similarity function is symmetric, so the score of an offer is already known;
  * only an accepted offer reads vectors, to re-rank the list. Lists are re-ranked on every accepted offer, so neighbors
  * whose document was deleted sink to the end and are evicted first.
  */
