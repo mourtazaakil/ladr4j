@@ -130,22 +130,27 @@ public final class GraphSearch {
 
     /**
      * Visits documents evenly spread over the first {@code bound} ordinals, the same ones whatever the target: a
-     * deterministic starting point when nothing better is known, such as lexical matches or an entry point. Documents
-     * that are deleted or rejected by the filter are skipped.
+     * deterministic starting point when nothing better is known, such as lexical matches or an entry point. The
+     * ordinals are cut into {@code count} consecutive ranges of nearly equal size, and each range contributes its first
+     * document that is neither deleted nor rejected by the filter, so that a selective filter does not leave the
+     * search without a start while some range holds an accepted document.
      *
-     * @param count the number of ordinals to pick; at most {@code bound} are
+     * @param count the number of ranges, hence the most ordinals to pick; at most {@code bound} are
      * @param bound the picks are spread over the ordinals {@code 0} to {@code bound - 1}
      * @return the ordinals that were queued for scoring, in increasing order
      * @throws IOException if a vector cannot be read
      */
     public int[] visitSpread(int count, int bound) throws IOException {
-        int picks = Math.min(count, bound);
-        int[] queued = new int[picks];
+        int ranges = Math.min(count, bound);
+        int[] queued = new int[ranges];
         int found = 0;
-        for (int index = 0; index < picks; index++) {
-            int ordinal = (int) ((long) index * bound / picks);
-            if (snapshot.doc(ordinal) != Snapshot.ABSENT && visit(ordinal)) {
-                queued[found++] = ordinal;
+        for (int range = 0; range < ranges; range++) {
+            int end = (int) ((long) (range + 1) * bound / ranges);
+            for (int ordinal = (int) ((long) range * bound / ranges); ordinal < end; ordinal++) {
+                if (snapshot.doc(ordinal) != Snapshot.ABSENT && visit(ordinal)) {
+                    queued[found++] = ordinal;
+                    break;
+                }
             }
         }
         flush();

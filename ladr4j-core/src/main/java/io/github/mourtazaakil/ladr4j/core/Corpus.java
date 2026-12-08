@@ -139,7 +139,7 @@ public final class Corpus implements AutoCloseable {
                             config.vectorIndexes());
             checkCompatible(committed, config, path);
             NeighborGraph graph = loadGraph(graphDirectory, committed);
-            if (config.vectorIndexes().contains(VectorIndex.NEIGHBOR_GRAPH)) {
+            if (committed.vectorIndexes().contains(VectorIndex.NEIGHBOR_GRAPH)) {
                 deleteStaleGraphFiles(graphDirectory, committed.graphGeneration());
             }
             writer = new IndexWriter(
@@ -184,8 +184,8 @@ public final class Corpus implements AutoCloseable {
      * Adds documents, replacing those with the same id.
      *
      * <p>The documents are encoded in batches of {@link Config#encodingBatchSize()}, before any lock is taken, then
-     * indexed and, if the corpus keeps a neighbor graph, inserted into it. Adding many documents per call is much faster than adding them one by
-     * one.
+     * indexed and, if the corpus keeps a neighbor graph, inserted into it. Adding many documents per call is much
+     * faster than adding them one by one.
      *
      * @param documents the documents to add
      * @throws IllegalStateException if the encoder returns vectors of the wrong number or dimension
@@ -296,7 +296,8 @@ public final class Corpus implements AutoCloseable {
      * <p>Searching one segment is faster than searching several, notably with the HNSW retrievers, which search each
      * segment's graph in turn. The merge is <b>expensive</b>: it rewrites the whole index, and temporarily needs disk
      * space for a second copy of the index. It rebuilds the HNSW graph of the merged segment, which is most of its cost,
-     * only if {@link VectorIndex#HNSW} is enabled; vectors stored flat are copied. It also drops deleted documents. Use it on a corpus that is mostly read, for example after a bulk import, not after every update.
+     * only if {@link VectorIndex#HNSW} is enabled; vectors stored flat are copied. It also drops deleted documents. Use
+     * it on a corpus that is mostly read, for example after a bulk import, not after every update.
      *
      * <p>Document ordinals and the neighbor graph are not affected: ordinals are stored with each document, not derived
      * from its position in the index. Retrievals running meanwhile keep using the segments they started with, and see
