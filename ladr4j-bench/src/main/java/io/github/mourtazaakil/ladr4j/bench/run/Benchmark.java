@@ -21,8 +21,15 @@ import java.util.Objects;
 /**
  * Runs retrievers over every query of a dataset, one query at a time, and measures their quality, latency and cost.
  *
- * <p>Each retriever first answers a few warm-up queries, which are not measured, so that the JIT compiler and the page
- * cache are in the same state for every retriever.
+ * <p>Each retriever first answers a few warm-up queries, which are not measured, so that the JIT compiler is in the same
+ * state for every retriever. The warm-up queries should not be measured ones: the pages they read would then be in the
+ * page cache when the same queries are measured, which hides the cost of reading the index from the disk when it does
+ * not fit in memory. {@link #run(BeirDataset, List, Map, List)} takes queries kept apart for that purpose.
+ *
+ * <p>All the retrievers are warmed up before any is measured, so that they share the compiled code of Lucene. They also
+ * share the page cache, which is a bias when memory is limited: what one retriever read is then evicted, or kept, to the
+ * benefit or the cost of the next. To compare methods on a machine whose memory is smaller than the index, run one
+ * method per JVM, each with its own page cache.
  */
 public final class Benchmark {
 
@@ -46,7 +53,8 @@ public final class Benchmark {
     }
 
     /**
-     * Runs retrievers over a dataset whose corpus they search.
+     * Runs retrievers over a dataset whose corpus they search, warming them up on the first queries of the dataset by
+     * id. Those are measured too; use {@link #run(BeirDataset, List, Map, List)} to warm up on other queries.
      *
      * @param dataset the dataset: its queries and relevance judgments
      * @param retrievers the retrievers to compare, by name, in report order
@@ -54,17 +62,43 @@ public final class Benchmark {
      * @return the report
      */
     public BenchmarkReport run(BeirDataset dataset, Map<String, Retriever> retrievers, List<Metric> metrics) {
+        return run(dataset, List.of(), retrievers, metrics);
+    }
+
+    /**
+     * Runs retrievers over a dataset whose corpus they search.
+     *
+     * @param dataset the dataset: its queries and relevance judgments
+     * @param spareQueries the texts of queries that are not in the dataset, to warm up on without touching what is
+     *     measured, see {@link BeirDataset#spareQueries(BeirDataset)}; if there are fewer than the configured number
+     *     of warm-up queries, all of them are used, and if there are none the retrievers warm up on the first queries
+     *     of the dataset by id
+     * @param retrievers the retrievers to compare, by name, in report order
+     * @param metrics the quality metrics to compute
+     * @return the report
+     */
+    public BenchmarkReport run(
+            BeirDataset dataset, List<String> spareQueries, Map<String, Retriever> retrievers, List<Metric> metrics) {
         // Every retriever is warmed up before any is measured: they share the JIT-compiled code of Lucene and the
         // page cache, so measuring one while the others are still cold would favor the last ones.
-        retrievers.values().forEach(retriever -> warmUp(retriever, dataset));
+        List<String> warmUp = spareQueries.isEmpty() ? firstQueries(dataset) : spareQueries;
+        retrievers.values().forEach(retriever -> warmUp(retriever, warmUp));
         List<BenchmarkReport.Row> rows = new ArrayList<>(retrievers.size());
         retrievers.forEach((name, retriever) -> rows.add(measure(name, retriever, dataset, metrics)));
         return new BenchmarkReport(
                 dataset.name(), dataset.corpus().size(), dataset.queries().size(), metricNames(metrics), rows);
     }
 
-    private void warmUp(Retriever retriever, BeirDataset dataset) {
-        dataset.queries().values().stream()
+    // The map of a dataset has no order of its own: sorting by id makes the warm-up queries the same in every run.
+    private static List<String> firstQueries(BeirDataset dataset) {
+        return dataset.queries().entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .map(Map.Entry::getValue)
+                .toList();
+    }
+
+    private void warmUp(Retriever retriever, List<String> queries) {
+        queries.stream()
                 .limit(config.warmupQueries())
                 .forEach(query -> retriever.retrieve(Request.of(query, config.limit())));
     }
@@ -115,7 +149,8 @@ public final class Benchmark {
      * The configuration of a {@link Benchmark}.
      *
      * @param limit the number of hits requested per query; at least the largest cutoff of the metrics
-     * @param warmupQueries the number of queries each retriever answers before any retriever is measured
+     * @param warmupQueries the most queries each retriever answers before any retriever is measured; a longer warm-up
+     *     brings the page cache to a steady state when the index does not fit in memory
      */
     public record Config(int limit, int warmupQueries) {
 

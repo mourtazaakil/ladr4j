@@ -126,6 +126,15 @@ final class BenchCommand implements Callable<Integer> {
     private int limit = Benchmark.Config.DEFAULT_LIMIT;
 
     @Option(
+            names = "--warmup",
+            defaultValue = "" + Benchmark.Config.DEFAULT_WARMUP_QUERIES,
+            description = "Queries each method answers before any is measured (default: ${DEFAULT-VALUE}). They are"
+                    + " queries that are not measured when --queries leaves some out, the first measured ones"
+                    + " otherwise. Raise it to bring the page cache to a steady state when the index does not fit in"
+                    + " memory.")
+    private int warmup = Benchmark.Config.DEFAULT_WARMUP_QUERIES;
+
+    @Option(
             names = "--sweep",
             description = "Run each method over a grid of its own parameters (HNSW and RRF candidate count, LADR seed"
                     + " count and expansion width) instead of its defaults, to compare quality/latency curves.")
@@ -175,7 +184,10 @@ final class BenchCommand implements Callable<Integer> {
         try (CachedEncoder encoder = CachedEncoder.openLazily(modelOptions::openEncoder, vectorsPath, modelName);
                 OpenedCorpora opened = OpenedCorpora.open(needed, kind -> open(kind, corpusPaths, encoder))) {
             Map<BenchCorpus, Corpus> corpora = opened.byKind();
-            int requested = data.queries().size();
+            // The queries to warm up on are encoded here too: encoding must not happen during the warm-up.
+            List<String> warmupQueries =
+                    loaded.spareQueries(data).stream().limit(warmup).toList();
+            int requested = data.queries().size() + warmupQueries.size();
             boolean built = corpora.values().stream()
                     .anyMatch(corpus -> corpus.size() != data.corpus().size());
             if (built) {
@@ -207,6 +219,7 @@ final class BenchCommand implements Callable<Integer> {
             }
             // Encoding every query now keeps the encoder out of the latencies measured below.
             data.queries().values().forEach(encoder::encodeQuery);
+            warmupQueries.forEach(encoder::encodeQuery);
             out.printf(
                     Locale.ROOT,
                     "Encoded %d vectors in %.1f s; %d served from the cache %s. Encoding is excluded from the"
@@ -217,8 +230,8 @@ final class BenchCommand implements Callable<Integer> {
                     vectorsPath);
             Map<String, Retriever> compared =
                     sweep ? SweepGrid.retrievers(corpora, limit, EnumSet.copyOf(chosen)) : retrievers(corpora, chosen);
-            Benchmark.Config config = new Benchmark.Config(limit, Benchmark.Config.DEFAULT_WARMUP_QUERIES);
-            BenchmarkReport report = Benchmark.of(config).run(data, compared, metrics());
+            Benchmark.Config config = new Benchmark.Config(limit, warmup);
+            BenchmarkReport report = Benchmark.of(config).run(data, warmupQueries, compared, metrics());
             out.print(report.toMarkdown());
             if (csvFile != null) {
                 writeCsv(csvFile, report);
