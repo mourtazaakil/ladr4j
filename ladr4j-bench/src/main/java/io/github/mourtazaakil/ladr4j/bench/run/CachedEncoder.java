@@ -382,7 +382,19 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
         Encoder open = delegate;
         if (open == null) {
             open = opener.get();
-            new Header(dimension, similarity, dataStart).requireMatch(file, open);
+            try {
+                new Header(dimension, similarity, dataStart).requireMatch(file, open);
+            } catch (IllegalArgumentException e) {
+                // A model that does not match is never used again, so nothing else would release its memory.
+                if (open instanceof AutoCloseable closeable) {
+                    try {
+                        closeable.close();
+                    } catch (Exception suppressed) {
+                        e.addSuppressed(suppressed);
+                    }
+                }
+                throw e;
+            }
             delegate = open;
         }
         return open;

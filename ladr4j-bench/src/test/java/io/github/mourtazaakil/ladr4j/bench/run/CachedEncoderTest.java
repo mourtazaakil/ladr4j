@@ -183,11 +183,22 @@ class CachedEncoderTest {
         Path file = directory.resolve("v.vectors");
         CachedEncoder.open(new FakeEncoder(DIMENSION), file, ENCODER_ID).close();
 
-        try (CachedEncoder cache = CachedEncoder.openLazily(() -> new FakeEncoder(DIMENSION + 1), file, ENCODER_ID)) {
+        List<FakeEncoder> opened = new ArrayList<>();
+        try (CachedEncoder cache = CachedEncoder.openLazily(
+                () -> {
+                    FakeEncoder encoder = new FakeEncoder(DIMENSION + 1);
+                    opened.add(encoder);
+                    return encoder;
+                },
+                file,
+                ENCODER_ID)) {
             assertThatThrownBy(() -> cache.encodePassages(List.of("alpha")))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("dimension");
         }
+        assertThat(opened)
+                .singleElement()
+                .satisfies(encoder -> assertThat(encoder.closed).isTrue());
     }
 
     /** Derives each vector from the hash of the text, so that equal texts give equal vectors. */
