@@ -11,6 +11,7 @@ import io.github.mourtazaakil.ladr4j.core.internal.index.Snapshot;
 import io.github.mourtazaakil.ladr4j.core.internal.index.SnapshotManager;
 import io.github.mourtazaakil.ladr4j.core.internal.lucene.CommitData;
 import io.github.mourtazaakil.ladr4j.core.internal.lucene.Fields;
+import io.github.mourtazaakil.ladr4j.core.internal.lucene.Ladr4jCodec;
 import io.github.mourtazaakil.ladr4j.core.internal.lucene.LuceneDocuments;
 import io.github.mourtazaakil.ladr4j.core.internal.telemetry.Telemetry;
 import io.github.mourtazaakil.ladr4j.core.internal.util.Arguments;
@@ -144,6 +145,7 @@ public final class Corpus implements AutoCloseable {
             writer = new IndexWriter(
                     luceneDirectory,
                     new IndexWriterConfig(config.analyzer())
+                            .setCodec(new Ladr4jCodec(config.vectorIndexes().contains(VectorIndex.HNSW)))
                             .setOpenMode(IndexWriterConfig.OpenMode.CREATE_OR_APPEND)
                             .setCommitOnClose(false));
             if (!exists) {
@@ -292,9 +294,9 @@ public final class Corpus implements AutoCloseable {
      * Merges the index into a single segment and commits, which includes every change since the last commit.
      *
      * <p>Searching one segment is faster than searching several, notably with the HNSW retrievers, which search each
-     * segment's graph in turn. The merge is <b>expensive</b>: it rewrites the whole index, rebuilds the HNSW graph of
-     * the merged segment, and temporarily needs disk space for a second copy of the index. It also drops deleted
-     * documents. Use it on a corpus that is mostly read, for example after a bulk import, not after every update.
+     * segment's graph in turn. The merge is <b>expensive</b>: it rewrites the whole index, and temporarily needs disk
+     * space for a second copy of the index. It rebuilds the HNSW graph of the merged segment, which is most of its cost,
+     * only if {@link VectorIndex#HNSW} is enabled; vectors stored flat are copied. It also drops deleted documents. Use it on a corpus that is mostly read, for example after a bulk import, not after every update.
      *
      * <p>Document ordinals and the neighbor graph are not affected: ordinals are stored with each document, not derived
      * from its position in the index. Retrievals running meanwhile keep using the segments they started with, and see

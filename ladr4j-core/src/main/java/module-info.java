@@ -12,4 +12,7 @@ module io.github.mourtazaakil.ladr4j.core {
     requires org.slf4j;
 
     exports io.github.mourtazaakil.ladr4j.core;
+
+    provides org.apache.lucene.codecs.KnnVectorsFormat with
+            io.github.mourtazaakil.ladr4j.core.internal.lucene.Ladr4jFlatVectorsFormat;
 }
