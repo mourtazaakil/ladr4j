@@ -169,15 +169,29 @@ public final class Snapshot {
     }
 
     /**
-     * Loads the stored fields of a document.
+     * Loads the stored fields of several documents.
      *
-     * @param doc the Lucene document id
-     * @return the document
-     * @throws IOException if the document cannot be read
+     * <p>The documents are read in increasing document id order through a single {@link StoredFields} instance, so that
+     * documents sharing a compressed block of the stored fields decompress it only once. The result is in the order of
+     * the argument, whatever the order in which the documents were read.
+     *
+     * @param docs the Lucene document ids, in any order
+     * @return the documents, the i-th being the document {@code docs[i]}
+     * @throws IOException if a document cannot be read
      */
-    public Document document(int doc) throws IOException {
+    public Document[] documents(int[] docs) throws IOException {
+        long[] readOrder = new long[docs.length];
+        for (int position = 0; position < docs.length; position++) {
+            readOrder[position] = ((long) docs[position] << Integer.SIZE) | position;
+        }
+        Arrays.sort(readOrder);
         StoredFields storedFields = reader.storedFields();
-        return LuceneDocuments.fromLucene(storedFields.document(doc));
+        Document[] documents = new Document[docs.length];
+        for (long entry : readOrder) {
+            int position = (int) entry;
+            documents[position] = LuceneDocuments.fromLucene(storedFields.document((int) (entry >>> Integer.SIZE)));
+        }
+        return documents;
     }
 
     private static void mapOrdinals(LeafReaderContext leaf, int[] docToOrdinal, int[] ordinalToDoc) throws IOException {

@@ -57,7 +57,22 @@ class CorpusTest {
             corpus.add(List.of(Document.of("a", "second version")));
 
             assertThat(corpus.size()).isEqualTo(1);
-            assertThat(corpus.read(snapshot -> snapshot.document(0)).text()).isEqualTo("second version");
+            Document stored = corpus.read(snapshot -> snapshot.documents(new int[] {0})[0]);
+            assertThat(stored.text()).isEqualTo("second version");
+        }
+    }
+
+    @Test
+    void loadsDocumentsInTheOrderRequested() {
+        try (Corpus corpus = Corpus.open(path, Corpus.Config.of(ENCODER))) {
+            corpus.add(Corpora.randomDocuments(10, SEED));
+
+            int[] requested = {7, 2, 9, 2, 0};
+            Document[] loaded = corpus.read(snapshot -> snapshot.documents(requested));
+
+            assertThat(loaded)
+                    .extracting(Document::id)
+                    .containsExactly(Corpora.id(7), Corpora.id(2), Corpora.id(9), Corpora.id(2), Corpora.id(0));
         }
     }
 

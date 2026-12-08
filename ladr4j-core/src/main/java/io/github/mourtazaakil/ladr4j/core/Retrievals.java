@@ -11,6 +11,7 @@ import io.github.mourtazaakil.ladr4j.core.internal.util.TopScores;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import org.apache.lucene.index.LeafReaderContext;
 import org.apache.lucene.search.BooleanClause;
@@ -157,31 +158,44 @@ final class Retrievals {
     /** Loads the documents of Lucene hits, best first. */
     static List<Hit> hits(Snapshot snapshot, ScoreDoc[] scoreDocs, int limit) throws IOException {
         int count = Math.min(limit, scoreDocs.length);
-        List<Hit> hits = new ArrayList<>(count);
+        int[] docs = new int[count];
+        float[] scores = new float[count];
         for (int rank = 0; rank < count; rank++) {
-            hits.add(new Hit(snapshot.document(scoreDocs[rank].doc), scoreDocs[rank].score));
+            docs[rank] = scoreDocs[rank].doc;
+            scores[rank] = scoreDocs[rank].score;
         }
-        return hits;
+        return hits(snapshot, docs, scores, count);
     }
 
     /** Loads the documents of a ranking of Lucene document ids, best first. */
     static List<Hit> hitsOfDocs(Snapshot snapshot, TopScores.Ranking ranking, int limit) throws IOException {
         int count = Math.min(limit, ranking.ids().length);
-        List<Hit> hits = new ArrayList<>(count);
-        for (int rank = 0; rank < count; rank++) {
-            hits.add(new Hit(snapshot.document(ranking.ids()[rank]), ranking.scores()[rank]));
-        }
-        return hits;
+        return hits(snapshot, Arrays.copyOf(ranking.ids(), count), ranking.scores(), count);
     }
 
     /** Loads the documents of a ranking of ordinals, best first. Ordinals of deleted documents are skipped. */
     static List<Hit> hitsOfOrdinals(Snapshot snapshot, TopScores.Ranking ranking, int limit) throws IOException {
-        List<Hit> hits = new ArrayList<>(Math.min(limit, ranking.ids().length));
-        for (int rank = 0; rank < ranking.ids().length && hits.size() < limit; rank++) {
+        int capacity = Math.min(limit, ranking.ids().length);
+        int[] docs = new int[capacity];
+        float[] scores = new float[capacity];
+        int count = 0;
+        for (int rank = 0; rank < ranking.ids().length && count < capacity; rank++) {
             int doc = snapshot.doc(ranking.ids()[rank]);
             if (doc != Snapshot.ABSENT) {
-                hits.add(new Hit(snapshot.document(doc), ranking.scores()[rank]));
+                docs[count] = doc;
+                scores[count] = ranking.scores()[rank];
+                count++;
             }
+        }
+        return hits(snapshot, Arrays.copyOf(docs, count), scores, count);
+    }
+
+    /** Pairs the first {@code count} documents, loaded together, with their scores. */
+    private static List<Hit> hits(Snapshot snapshot, int[] docs, float[] scores, int count) throws IOException {
+        Document[] documents = snapshot.documents(docs);
+        List<Hit> hits = new ArrayList<>(count);
+        for (int rank = 0; rank < count; rank++) {
+            hits.add(new Hit(documents[rank], scores[rank]));
         }
         return hits;
     }
