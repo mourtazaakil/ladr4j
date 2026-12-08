@@ -134,8 +134,9 @@ list, and rejects an offer worse than that without reading a vector; only an acc
 reads its vectors. The graph stays close to an exact k-nearest-neighbor graph without ever recomputing it.
 
 **Deletion.** A deleted document is never returned and never scored. It stays in the lists of its neighbors until a
-closer document displaces it (a list is re-ranked on every accepted offer, and a deleted neighbor ranks last; deleting documents makes the cached worst scores unknown, so that the next offer to a list that holds one is accepted) or the graph
-is rebuilt. Exploration does not pass through it.
+closer document displaces it or the graph is rebuilt. A list is re-ranked on every accepted offer, and a deleted
+neighbor ranks last; deleting documents makes the cached worst scores unknown, so that the next offer to a list that
+holds a deleted neighbor is accepted. Exploration does not pass through it.
 
 **Merge.** Lucene merges segments in the background as documents are added, and rebuilds the HNSW graph of each merged
 segment, which is the most expensive part of a build. (The index still holds an HNSW graph for the HNSW and hybrid

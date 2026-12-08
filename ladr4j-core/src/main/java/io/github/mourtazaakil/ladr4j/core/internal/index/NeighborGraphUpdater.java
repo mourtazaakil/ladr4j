@@ -108,8 +108,7 @@ public final class NeighborGraphUpdater {
     }
 
     // Returns the neighbors of consecutive ordinals, or null for an ordinal without a live document. Each task opens
-    // its
-    // own readers, as Lucene's vector values and stored fields are not thread-safe; the searcher is. Every task is
+    // its own readers, as Lucene's vector values and stored fields are not thread-safe; the searcher is. Every task is
     // joined before returning, even when one fails, so that none outlives the snapshot the caller then releases.
     private static TopScores.@Nullable Ranking[] candidatesInParallel(
             Snapshot snapshot, Analyzer analyzer, int start, int end) throws IOException {
@@ -168,8 +167,8 @@ public final class NeighborGraphUpdater {
         NeighborGraph graph = snapshot.graph();
         int[] current = graph.neighbors(node);
         if (contains(current, candidate) || snapshot.doc(node) == Snapshot.ABSENT) {
-            return; // A deleted node is never scored nor expanded: its list is left as it is until the graph is
-            // rebuilt.
+            // A deleted node is never scored nor expanded: its list is left as it is until the graph is rebuilt.
+            return;
         }
         float @Nullable [] currentScores = null;
         if (current.length == graph.degree()) {

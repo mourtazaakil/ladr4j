@@ -29,7 +29,7 @@ public final class NeighborGraph {
     private static final int[] NO_NEIGHBORS = new int[0];
     private static final int INITIAL_CAPACITY = 1024;
 
-    /** The worst score of a node whose list changed since it was last computed: not a number, so never equal or ordered. */
+    /** The worst score of a node whose list changed since it was last computed: not a number, so never ordered. */
     private static final float UNKNOWN_SCORE = Float.NaN;
 
     private static final VarHandle ROWS = MethodHandles.arrayElementVarHandle(int[][].class);
