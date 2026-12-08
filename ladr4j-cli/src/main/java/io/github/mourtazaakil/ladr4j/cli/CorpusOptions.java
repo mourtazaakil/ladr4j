@@ -25,6 +25,9 @@ final class CorpusOptions {
     @Mixin
     private final GraphOptions graphOptions = new GraphOptions();
 
+    @Mixin
+    private final VectorIndexOptions vectorIndexOptions = new VectorIndexOptions();
+
     /**
      * Opens the corpus, creating it when the directory does not exist.
      *
@@ -34,9 +37,8 @@ final class CorpusOptions {
     OpenedCorpus open(ModelOptions modelOptions) {
         OnnxEncoder encoder = modelOptions.openEncoder();
         try {
-            return new OpenedCorpus(
-                    encoder,
-                    Corpus.open(corpus, Corpus.Config.of(encoder).withGraphDegree(graphOptions.graphDegree())));
+            Corpus.Config config = Corpus.Config.of(encoder).withGraphDegree(graphOptions.graphDegree());
+            return new OpenedCorpus(encoder, Corpus.open(corpus, vectorIndexOptions.applyTo(config)));
         } catch (RuntimeException e) {
             encoder.close();
             throw e;

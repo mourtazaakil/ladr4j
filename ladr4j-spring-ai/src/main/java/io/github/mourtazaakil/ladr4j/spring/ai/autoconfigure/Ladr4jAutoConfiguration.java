@@ -19,6 +19,7 @@ import io.github.mourtazaakil.ladr4j.spring.ai.autoconfigure.Ladr4jProperties.Re
 import io.opentelemetry.api.GlobalOpenTelemetry;
 import io.opentelemetry.api.OpenTelemetry;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.function.BiFunction;
 import org.jspecify.annotations.Nullable;
@@ -83,10 +84,12 @@ public class Ladr4jAutoConfiguration {
             Encoder encoder, Ladr4jProperties properties, ObjectProvider<OpenTelemetry> openTelemetry) {
         var corpus = properties.corpus();
         Path path = Objects.requireNonNull(corpus.path(), Ladr4jProperties.CORPUS_PATH);
+        var indexes = corpus.vectorIndexes().toArray(Corpus.VectorIndex[]::new);
         return Corpus.open(
                 path,
                 Corpus.Config.of(encoder)
                         .withGraphDegree(corpus.graphDegree())
+                        .withVectorIndexes(indexes[0], Arrays.copyOfRange(indexes, 1, indexes.length))
                         .withEncodingBatchSize(corpus.encodingBatchSize())
                         .withOpenTelemetry(openTelemetry.getIfAvailable(GlobalOpenTelemetry::getOrNoop)));
     }

@@ -19,6 +19,7 @@ so that Lucene compares vectors with SIMD instructions.
 | `--cache` | `~/.cache/ladr4j` | Directory of downloaded models (and, for `bench`, of datasets, indexed corpora and encoded vectors). |
 | `--corpus` | required | Directory of the corpus (`index`, `search`, `serve`). |
 | `--graph-degree` | 32 | Neighbors per document in the graph (`index`, `search`, `serve`). A corpus can only be reopened with the degree it was created with. |
+| `--vector-indexes` | `NEIGHBOR_GRAPH,HNSW` | Vector indexes the corpus maintains (`index`, `search`, `serve`), in any case: `NEIGHBOR_GRAPH` serves the LADR strategies, `HNSW` serves `HNSW_DENSE` and `RRF_HYBRID`. A corpus can only be reopened with the indexes it was created with; a corpus without `HNSW` is much cheaper to build. `bench` always uses both. |
 | `--retriever` | `ADAPTIVE_LADR` | Retrieval strategy (`search`, `serve`): `BM25`, `EXACT_DENSE`, `HNSW_DENSE`, `RRF_HYBRID`, `PROACTIVE_LADR` or `ADAPTIVE_LADR`, in any case. |
 
 `ladr4j --version` (and `--version` on any command) prints the tool name and version. Logs go to standard error. A failure is reported in one line on standard error, with a non-zero exit code.

@@ -16,6 +16,7 @@ import io.github.mourtazaakil.ladr4j.bench.run.IndexingReport;
 import io.github.mourtazaakil.ladr4j.bench.run.ResourceMeter;
 import io.github.mourtazaakil.ladr4j.bench.run.ResourceUsage;
 import io.github.mourtazaakil.ladr4j.core.Corpus;
+import io.github.mourtazaakil.ladr4j.core.Corpus.VectorIndex;
 import io.github.mourtazaakil.ladr4j.core.Retriever;
 import io.github.mourtazaakil.ladr4j.encoder.onnx.OnnxEncoder;
 import java.io.IOException;
@@ -147,10 +148,15 @@ final class BenchCommand implements Callable<Integer> {
         if (reindex) {
             deleteCorpus(corporaPath, corpusPath);
         }
+        // One corpus serves every method, so it maintains both indexes (which is also what corpora built before the
+        // indexes became optional hold, and they stay reusable).
         try (OnnxEncoder onnxEncoder = modelOptions.openEncoder();
                 CachedEncoder encoder = CachedEncoder.open(onnxEncoder, vectorsPath, modelName);
                 Corpus corpus = Corpus.open(
-                        corpusPath, Corpus.Config.of(encoder).withGraphDegree(graphOptions.graphDegree()))) {
+                        corpusPath,
+                        Corpus.Config.of(encoder)
+                                .withGraphDegree(graphOptions.graphDegree())
+                                .withVectorIndexes(VectorIndex.NEIGHBOR_GRAPH, VectorIndex.HNSW))) {
             int requested = data.queries().size();
             if (corpus.size() != data.corpus().size()) {
                 out.printf(
