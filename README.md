@@ -95,29 +95,40 @@ measurement, so latencies compare retrieval, not the embedding model.
 
 ### Results on Quora
 
-522,931 documents, all 10,000 test queries, `multilingual-e5-small` embeddings, graph degree 32, index merged into one
-segment, 100 hits per query, one query at a time on a 4-vCPU cloud machine with JDK 21. Latencies exclude query
-encoding and include loading the 100 hits from the index, a cost every method pays.
+522,931 documents, all 10,000 test queries, `multilingual-e5-small` embeddings, 100 hits per query, one query at a
+time on a 4-vCPU cloud machine with JDK 21. Each method runs on a corpus holding only the index it needs, built from
+the same vectors and merged into one segment: LADR's neighbor graph (degree 32) over flat vectors for BM25, exact
+and LADR retrieval, Lucene's HNSW index for HNSW and hybrid retrieval. Latencies exclude query encoding and include
+loading the 100 hits from the index, a cost every method pays.
 
 | Retriever | nDCG@10 | Recall@100 | p50 (ms) | p95 (ms) | Vectors compared |
 | --- | --- | --- | --- | --- | --- |
-| BM25 | 0.742 | 0.948 | 2.17 | 3.87 | 0 |
-| Dense, exact | 0.883 | 0.995 | 97.38 | 120.86 | 522,931 |
-| Dense, HNSW (candidates=100) | 0.876 | 0.987 | 1.55 | 1.88 | 1,344 |
-| Dense, HNSW (candidates=200) | 0.880 | 0.991 | 1.84 | 2.17 | 2,369 |
-| Dense, HNSW (candidates=500) | 0.882 | 0.993 | 2.99 | 3.70 | 5,234 |
-| Hybrid, RRF (candidates=100) | 0.823 | 0.994 | 2.66 | 4.50 | 1,344 |
-| LADR, proactive (seeds=10) | 0.868 | 0.971 | 1.76 | 2.99 | 209 |
-| LADR, adaptive (seeds=10, width=8) | 0.877 | 0.984 | 1.87 | 3.28 | 226 |
-| LADR, adaptive (seeds=20, width=16) | 0.880 | 0.991 | 2.20 | 3.96 | 429 |
-| LADR, adaptive (seeds=50, width=16) | 0.882 | 0.993 | 2.31 | 4.12 | 395 |
+| BM25 | 0.742 | 0.948 | 2.41 | 4.57 | 0 |
+| Dense, exact | 0.882 | 0.995 | 109.47 | 143.64 | 522,931 |
+| Dense, HNSW (candidates=100) | 0.876 | 0.987 | 1.64 | 2.50 | 1,337 |
+| Dense, HNSW (candidates=200) | 0.880 | 0.992 | 1.97 | 2.40 | 2,364 |
+| Dense, HNSW (candidates=500) | 0.882 | 0.993 | 2.84 | 3.50 | 5,243 |
+| Hybrid, RRF (candidates=100) | 0.824 | 0.995 | 2.82 | 4.98 | 1,337 |
+| LADR, proactive (seeds=10) | 0.868 | 0.970 | 2.04 | 3.82 | 205 |
+| LADR, adaptive (seeds=10, width=8) | 0.876 | 0.983 | 1.89 | 3.15 | 220 |
+| LADR, adaptive (seeds=20, width=8) | 0.880 | 0.988 | 1.95 | 3.47 | 205 |
+| LADR, adaptive (seeds=50, width=32) | 0.882 | 0.993 | 2.38 | 4.02 | 773 |
 
-Near the quality of exhaustive dense search, adaptive LADR is the fastest method: at nDCG@10 0.882 it answers in
-2.31 ms against 2.99 ms for HNSW, comparing 13 times fewer vectors. At lower quality targets HNSW is faster, by
-about 0.3 ms, because LADR first runs a BM25 search, which costs more than a short HNSW search; reducing that cost
-is the next work item. Building the index took 381 s plus 138 s to merge it, with vectors already encoded; most of
-it is Lucene's HNSW graph. These figures predate self-insertion: LADR's own graph is no longer built from the HNSW
-index, which only the HNSW and hybrid retrievers still use.
+At the quality of exhaustive dense search, adaptive LADR is the fastest method: at nDCG@10 0.882 it answers in
+2.38 ms against 2.84 ms for HNSW, comparing 7 times fewer vectors. At 0.880 both answer in about 1.95 ms, LADR
+comparing 11 times fewer vectors. At lower quality targets HNSW is faster, by about 0.25 ms, because LADR first runs
+a BM25 search, which costs more than a short HNSW search.
+
+Building, with vectors already encoded:
+
+| Corpus | Indexing | Merge | Total | Size on disk |
+| --- | --- | --- | --- | --- |
+| Neighbor graph, flat vectors | 390 s | 3 s | 393 s | 855 MiB |
+| HNSW | 90 s | 140 s | 230 s | 831 MiB |
+
+The neighbor graph costs more to build than HNSW today: linking each document starts with a BM25 search for its own
+characteristic terms, which takes most of the time. Making that lexical step cheaper is the next work item, for
+building and querying alike.
 
 Run `ladr4j bench --dataset quora --sweep` to reproduce it, with every configuration of each method, on your
 machine.
