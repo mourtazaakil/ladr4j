@@ -74,11 +74,13 @@ public final class Benchmark {
 
         Map<String, List<String>> rankings = new HashMap<>();
         long[] nanos = new long[queries.size()];
+        long[] searchNanos = new long[queries.size()];
         long scored = 0;
         for (int index = 0; index < queries.size(); index++) {
             Map.Entry<String, String> query = queries.get(index);
             Response response = retriever.retrieve(Request.of(query.getValue(), config.limit()));
             nanos[index] = response.statistics().duration().toNanos();
+            searchNanos[index] = response.statistics().searchDuration().toNanos();
             scored += response.statistics().scored();
             rankings.put(
                     query.getKey(),
@@ -89,13 +91,14 @@ public final class Benchmark {
         for (Metric metric : metrics) {
             quality.put(metric.name(), dataset.qrels().mean(metric, rankings));
         }
-        Arrays.sort(nanos);
         return new BenchmarkReport.Row(
-                name,
-                quality,
-                Duration.ofNanos(percentile(nanos, MEDIAN)),
-                Duration.ofNanos(percentile(nanos, TAIL)),
-                (double) scored / queries.size());
+                name, quality, latency(searchNanos), latency(nanos), (double) scored / queries.size());
+    }
+
+    private static BenchmarkReport.Latency latency(long[] nanos) {
+        Arrays.sort(nanos);
+        return new BenchmarkReport.Latency(
+                Duration.ofNanos(percentile(nanos, MEDIAN)), Duration.ofNanos(percentile(nanos, TAIL)));
     }
 
     private static List<String> metricNames(List<Metric> metrics) {

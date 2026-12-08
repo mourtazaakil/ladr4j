@@ -46,7 +46,7 @@ of the entries does not favor any of them.
 |---|---|
 | `bench.beir` | `BeirDataset`: download (archives pinned by checksum) and load a dataset; `Qrels`: relevance judgments. |
 | `bench.metric` | `Metric` and its implementations `NdcgMetric`, `RecallMetric`, `MrrMetric`, each created with `at(k)`. |
-| `bench.run` | `CachedEncoder` keeps the vectors of another encoder in a file, so that a text is encoded once for all the runs; `Benchmark` runs every query against every retriever; `BenchmarkReport` holds the mean of each metric, the latency percentiles (p50, p95) and the mean number of documents scored, and renders them as Markdown (`toMarkdown()`) or CSV (`toCsv()`, one line per retriever, to plot quality against latency); `ResourceMeter` meters a phase (wall time, process CPU time, peak heap, bytes written) into a `ResourceUsage`; `IndexingReport` renders the cost of a build (indexing, encoding, later phases such as a merge, index size on disk); `Environment` describes the JVM and the machine. |
+| `bench.run` | `CachedEncoder` keeps the vectors of another encoder in a file, so that a text is encoded once for all the runs; `Benchmark` runs every query against every retriever; `BenchmarkReport` holds the mean of each metric, the latency percentiles (p50, p95), both for the search alone and end to end, and the mean number of documents scored, and renders them as Markdown (`toMarkdown()`) or CSV (`toCsv()`, one line per retriever, to plot quality against latency); `ResourceMeter` meters a phase (wall time, process CPU time, peak heap, bytes written) into a `ResourceUsage`; `IndexingReport` renders the cost of a build (indexing, encoding, later phases such as a merge, index size on disk); `Environment` describes the JVM and the machine. |
 
 ## Configuration
 
@@ -67,7 +67,10 @@ try (CachedEncoder encoder = CachedEncoder.open(onnxEncoder, Path.of("cache/quor
 }
 ```
 
-Latency is wall-clock time per query, measured sequentially on one thread.
+Latency is wall-clock time per query, measured sequentially on one thread, and reported twice. The search latency
+(`search p50`, `search p95`) stops before the stored documents of the hits are loaded, which compares how well each
+method finds its hits; the end-to-end latency (`p50`, `p95`) includes that loading, which is what an application waits
+for. Both come from `Response.Statistics`, so every retriever is timed at the same two points.
 
 ## Comparing methods that need different indexes
 

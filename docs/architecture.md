@@ -80,7 +80,8 @@ Each implementation has a static factory, `of(Corpus)`, and, when it has paramet
 Each retriever needs a vector index of the corpus (see 3.2): `HnswDenseRetriever` and `RrfHybridRetriever` need
 `HNSW`, the two LADR retrievers need `NEIGHBOR_GRAPH`, and its `of` factory throws `IllegalArgumentException` for a
 corpus that lacks it. All six implement the same interface, so the benchmark compares them on equal terms (each on a corpus that maintains only the indexes it needs, see 6) and an application swaps them by configuration.
-`Response` carries statistics (seeds, candidates scored, iterations, duration):
+`Response` carries statistics (seeds, candidates scored, iterations, duration, and the search duration, which stops
+before the stored documents of the hits are loaded; each retriever takes both measures at the same two points):
 the benchmark and the telemetry read them from the same source.
 
 ### 3.2 What Lucene stores, what ladr4j adds

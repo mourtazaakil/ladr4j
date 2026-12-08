@@ -99,7 +99,8 @@ measurement, so latencies compare retrieval, not the embedding model.
 time on a 4-vCPU cloud machine with JDK 21. Each method runs on a corpus holding only the index it needs, built from
 the same vectors and merged into one segment: LADR's neighbor graph (degree 32) over flat vectors for BM25, exact
 and LADR retrieval, Lucene's HNSW index for HNSW and hybrid retrieval. Latencies exclude query encoding and include
-loading the 100 hits from the index, a cost every method pays.
+loading the 100 hits from the index, a cost every method pays; `ladr4j bench` also reports the search latency, which
+leaves that loading out.
 
 | Retriever | nDCG@10 | Recall@100 | p50 (ms) | p95 (ms) | Vectors compared |
 | --- | --- | --- | --- | --- | --- |

@@ -110,7 +110,8 @@ Only one process may have a corpus open at a time: stop `serve` before running `
 ## `ladr4j bench`
 
 Evaluates the six retrievers of `ladr4j-core` on a BEIR dataset and prints a Markdown table of quality
-(nDCG@10, R@10, R@100), latency (p50, p95) and documents scored per query.
+(nDCG@10, R@10, R@100), latency and documents scored per query. Latency comes twice, as p50 and p95: `search`, the
+time to find and rank the hits without loading their stored documents, and the end-to-end time, which loads them too.
 
 The vector indexes are optional, so the command builds two corpora from the same vectors and runs each method on the
 one that holds what it needs, with the same queries, limit and machine:
@@ -146,7 +147,7 @@ It also takes `--model` and `--cache`, described above.
 | `--documents` | all | Index only this many documents: every document judged for the kept queries, then a fixed sample of the others (the same count always picks the same documents; a larger count is a superset). Applied after `--queries`. Both corpora are stored apart (`...-n<count>-...`). |
 | `--limit` | 100 | Hits requested per query. Keep it at least 100 so that Recall@100 is meaningful. |
 | `--sweep` | off | Run each method over a grid of its own parameters instead of its defaults, so that methods are compared as quality/latency curves (see below). |
-| `--csv <file>` | none | Also write the results to this CSV file: `retriever`, one column per metric, `p50 ms`, `p95 ms`, `documents scored`. |
+| `--csv <file>` | none | Also write the results to this CSV file: `retriever`, one column per metric, `search p50 ms`, `search p95 ms`, `p50 ms`, `p95 ms`, `documents scored`. |
 
 The output starts with an environment line (Java version and vendor, processors, maximum heap, whether
 `jdk.incubator.vector` is present, operating system and architecture). When a corpus is built, a build report follows for each corpus,

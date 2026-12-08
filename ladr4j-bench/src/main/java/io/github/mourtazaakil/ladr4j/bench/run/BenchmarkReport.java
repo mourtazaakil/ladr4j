@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -27,6 +28,8 @@ public record BenchmarkReport(String dataset, int documents, int queries, List<S
     private static final String LINE_START = "| ";
     private static final String LINE_END = " |\n";
     private static final String HEADER_RETRIEVER = "Retriever";
+    private static final String HEADER_SEARCH_MEDIAN = "search p50 (ms)";
+    private static final String HEADER_SEARCH_TAIL = "search p95 (ms)";
     private static final String HEADER_MEDIAN = "p50 (ms)";
     private static final String HEADER_TAIL = "p95 (ms)";
     private static final String HEADER_SCORED = "Documents scored";
@@ -38,6 +41,8 @@ public record BenchmarkReport(String dataset, int documents, int queries, List<S
     private static final String CSV_LINE_END = "\n";
     private static final String CSV_QUOTE = "\"";
     private static final String CSV_ESCAPED_QUOTE = "\"\"";
+    private static final String CSV_HEADER_SEARCH_MEDIAN = "search p50 ms";
+    private static final String CSV_HEADER_SEARCH_TAIL = "search p95 ms";
     private static final String CSV_HEADER_MEDIAN = "p50 ms";
     private static final String CSV_HEADER_TAIL = "p95 ms";
     private static final String CSV_HEADER_SCORED = "documents scored";
@@ -61,16 +66,13 @@ public record BenchmarkReport(String dataset, int documents, int queries, List<S
      *
      * @param retriever the name of the retriever
      * @param quality the mean value of each metric over all queries, by metric name
-     * @param medianLatency the median time to answer a query
-     * @param tailLatency the 95th percentile of the time to answer a query
+     * @param searchLatency the time to find and rank the hits of a query, before the stored documents of the hits are
+     *     loaded
+     * @param latency the time to answer a query, loading the stored documents of the hits included
      * @param meanScored the mean number of documents whose vector was compared to the query vector
      */
     public record Row(
-            String retriever,
-            Map<String, Double> quality,
-            Duration medianLatency,
-            Duration tailLatency,
-            double meanScored) {
+            String retriever, Map<String, Double> quality, Latency searchLatency, Latency latency, double meanScored) {
 
         /**
          * Creates a row.
@@ -79,6 +81,25 @@ public record BenchmarkReport(String dataset, int documents, int queries, List<S
          */
         public Row {
             quality = Map.copyOf(quality);
+        }
+    }
+
+    /**
+     * The distribution of the time to answer a query.
+     *
+     * @param median the median
+     * @param tail the 95th percentile
+     */
+    public record Latency(Duration median, Duration tail) {
+
+        /**
+         * Creates a latency.
+         *
+         * @throws NullPointerException if an argument is {@code null}
+         */
+        public Latency {
+            Objects.requireNonNull(median, "median");
+            Objects.requireNonNull(tail, "tail");
         }
     }
 
@@ -92,10 +113,14 @@ public record BenchmarkReport(String dataset, int documents, int queries, List<S
                 String.format(Locale.ROOT, "%s: %d documents, %d queries%n%n", dataset, documents, queries));
         text.append(LINE_START).append(HEADER_RETRIEVER);
         metrics.forEach(metric -> text.append(CELL_SEPARATOR).append(metric));
+        text.append(CELL_SEPARATOR)
+                .append(HEADER_SEARCH_MEDIAN)
+                .append(CELL_SEPARATOR)
+                .append(HEADER_SEARCH_TAIL);
         text.append(CELL_SEPARATOR).append(HEADER_MEDIAN).append(CELL_SEPARATOR).append(HEADER_TAIL);
         text.append(CELL_SEPARATOR).append(HEADER_SCORED).append(LINE_END);
         text.append(LINE_START).append(RULE);
-        for (int column = 0; column < metrics.size() + 3; column++) {
+        for (int column = 0; column < metrics.size() + 5; column++) {
             text.append(CELL_SEPARATOR).append(RULE);
         }
         text.append(LINE_END);
@@ -105,8 +130,10 @@ public record BenchmarkReport(String dataset, int documents, int queries, List<S
                 text.append(CELL_SEPARATOR)
                         .append(format(QUALITY_FORMAT, row.quality().getOrDefault(metric, 0.0)));
             }
-            text.append(CELL_SEPARATOR).append(format(LATENCY_FORMAT, milliseconds(row.medianLatency())));
-            text.append(CELL_SEPARATOR).append(format(LATENCY_FORMAT, milliseconds(row.tailLatency())));
+            for (Latency latency : List.of(row.searchLatency(), row.latency())) {
+                text.append(CELL_SEPARATOR).append(format(LATENCY_FORMAT, milliseconds(latency.median())));
+                text.append(CELL_SEPARATOR).append(format(LATENCY_FORMAT, milliseconds(latency.tail())));
+            }
             text.append(CELL_SEPARATOR)
                     .append(format(COUNT_FORMAT, row.meanScored()))
                     .append(LINE_END);
@@ -117,8 +144,9 @@ public record BenchmarkReport(String dataset, int documents, int queries, List<S
     /**
      * Renders the report as comma-separated values, to plot quality against latency in a spreadsheet or a script.
      *
-     * <p>The first line is the header: {@code retriever}, one column per metric, {@code p50 ms}, {@code p95 ms} and
-     * {@code documents scored}. Each following line is a row, ended by {@code \n}. Numbers use a dot as decimal separator
+     * <p>The first line is the header: {@code retriever}, one column per metric, {@code search p50 ms},
+     * {@code search p95 ms}, {@code p50 ms}, {@code p95 ms} and {@code documents scored}. The search latencies leave
+     * out the loading of the stored documents of the hits, which the other latencies include. Each following line is a row, ended by {@code \n}. Numbers use a dot as decimal separator
      * whatever the default locale. A field that contains a comma, a quote or a line break is quoted, with its quotes
      * doubled, as in RFC 4180.
      *
@@ -128,7 +156,12 @@ public record BenchmarkReport(String dataset, int documents, int queries, List<S
         List<String> header = new ArrayList<>();
         header.add(HEADER_RETRIEVER.toLowerCase(Locale.ROOT));
         header.addAll(metrics);
-        header.addAll(List.of(CSV_HEADER_MEDIAN, CSV_HEADER_TAIL, CSV_HEADER_SCORED));
+        header.addAll(List.of(
+                CSV_HEADER_SEARCH_MEDIAN,
+                CSV_HEADER_SEARCH_TAIL,
+                CSV_HEADER_MEDIAN,
+                CSV_HEADER_TAIL,
+                CSV_HEADER_SCORED));
         StringBuilder text = new StringBuilder(csvLine(header));
         for (Row row : rows) {
             List<String> fields = new ArrayList<>();
@@ -136,8 +169,10 @@ public record BenchmarkReport(String dataset, int documents, int queries, List<S
             for (String metric : metrics) {
                 fields.add(format(CSV_QUALITY_FORMAT, row.quality().getOrDefault(metric, 0.0)));
             }
-            fields.add(format(CSV_LATENCY_FORMAT, milliseconds(row.medianLatency())));
-            fields.add(format(CSV_LATENCY_FORMAT, milliseconds(row.tailLatency())));
+            for (Latency latency : List.of(row.searchLatency(), row.latency())) {
+                fields.add(format(CSV_LATENCY_FORMAT, milliseconds(latency.median())));
+                fields.add(format(CSV_LATENCY_FORMAT, milliseconds(latency.tail())));
+            }
             fields.add(format(CSV_COUNT_FORMAT, row.meanScored()));
             text.append(csvLine(fields));
         }
