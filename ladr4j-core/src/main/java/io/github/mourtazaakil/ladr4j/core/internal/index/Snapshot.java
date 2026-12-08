@@ -26,7 +26,7 @@ import org.apache.lucene.util.Bits;
  * A point-in-time view of a corpus: a Lucene reader, the mapping between document ordinals and Lucene document ids, and
  * the neighbor graph.
  *
- * <p>The mapping is built when the snapshot is created, in time linear in the number of documents, and takes twelve
+ * <p>The mapping is built when the snapshot is created, in time linear in the number of documents, and takes sixteen
  * bytes per document. A snapshot is immutable and thread-safe; the neighbor graph it refers to is shared with the
  * writer, which only ever replaces whole neighbor lists.
  */
@@ -42,6 +42,7 @@ public final class Snapshot {
     private final int[] docToOrdinal;
     private final int[] ordinalToDoc;
     private final int[] docToVectorIndex;
+    private final int[] docToLeaf;
 
     private Snapshot(
             DirectoryReader reader,
@@ -49,7 +50,8 @@ public final class Snapshot {
             VectorSimilarityFunction similarity,
             int[] docToOrdinal,
             int[] ordinalToDoc,
-            int[] docToVectorIndex) {
+            int[] docToVectorIndex,
+            int[] docToLeaf) {
         this.reader = reader;
         this.searcher = new IndexSearcher(reader);
         this.graph = graph;
@@ -57,6 +59,7 @@ public final class Snapshot {
         this.docToOrdinal = docToOrdinal;
         this.ordinalToDoc = ordinalToDoc;
         this.docToVectorIndex = docToVectorIndex;
+        this.docToLeaf = docToLeaf;
     }
 
     /**
@@ -76,11 +79,13 @@ public final class Snapshot {
         int[] docToOrdinal = filled(maxDoc);
         int[] ordinalToDoc = filled(ordinalCount);
         int[] docToVectorIndex = filled(maxDoc);
+        int[] docToLeaf = new int[maxDoc];
         for (LeafReaderContext leaf : reader.leaves()) {
             mapOrdinals(leaf, docToOrdinal, ordinalToDoc);
             mapVectors(leaf, docToVectorIndex);
+            Arrays.fill(docToLeaf, leaf.docBase, leaf.docBase + leaf.reader().maxDoc(), leaf.ord);
         }
-        return new Snapshot(reader, graph, similarity, docToOrdinal, ordinalToDoc, docToVectorIndex);
+        return new Snapshot(reader, graph, similarity, docToOrdinal, ordinalToDoc, docToVectorIndex, docToLeaf);
     }
 
     /**
@@ -156,6 +161,16 @@ public final class Snapshot {
      */
     int vectorIndex(int doc) {
         return docToVectorIndex[doc];
+    }
+
+    /**
+     * Returns the position of a document's segment among the leaves of the reader.
+     *
+     * @param doc the Lucene document id
+     * @return the leaf index
+     */
+    int leafIndex(int doc) {
+        return docToLeaf[doc];
     }
 
     /**

@@ -27,19 +27,25 @@ import org.jspecify.annotations.Nullable;
  */
 final class GraphExploration {
 
+    /** The number of documents scored in one bulk call; larger neighbor lists are scored in several calls. */
+    private static final int BATCH_SIZE = 256;
+
     private final Snapshot snapshot;
-    private final VectorReader vectors;
+    private final VectorReader.BulkScorer scorer;
     private final float[] queryVector;
     private final @Nullable Query filter;
     private final @Nullable FixedBitSet accepted;
     private final SparseFixedBitSet visited;
     private final TopScores best;
+    private final int[] pending = new int[BATCH_SIZE];
+    private final float[] pendingScores = new float[BATCH_SIZE];
+    private int pendingCount;
     private int scored;
     private int comparedByHnsw;
 
     GraphExploration(Snapshot snapshot, float[] queryVector, @Nullable Query filter, int capacity) throws IOException {
         this.snapshot = snapshot;
-        this.vectors = snapshot.vectorReader();
+        this.scorer = snapshot.vectorReader().bulkScorer(queryVector);
         this.queryVector = queryVector;
         this.filter = filter;
         this.accepted = Retrievals.accepted(snapshot, filter);
@@ -68,6 +74,7 @@ final class GraphExploration {
                 visit(ordinal);
             }
         }
+        flush();
         return Arrays.copyOf(seeds, found);
     }
 
@@ -91,6 +98,7 @@ final class GraphExploration {
                 visit(ordinal);
             }
         }
+        flush();
         return true;
     }
 
@@ -99,21 +107,37 @@ final class GraphExploration {
         for (int neighbor : snapshot.graph().neighbors(ordinal)) {
             visit(neighbor);
         }
+        flush();
     }
 
     /**
-     * Scores a document against the query, unless it was visited already, is unknown to the snapshot, or is rejected by
-     * the filter. A rejected document is neither scored nor expanded: the exploration stays among accepted documents.
+     * Queues a document for scoring, unless it was visited already, is unknown to the snapshot, or is rejected by the
+     * filter. A rejected document is neither scored nor expanded: the exploration stays among accepted documents.
      */
     private void visit(int ordinal) throws IOException {
         if (ordinal >= snapshot.ordinalCount() || visited.getAndSet(ordinal) || !isAccepted(ordinal)) {
             return;
         }
-        float score = vectors.score(ordinal, queryVector);
-        if (score != VectorReader.NO_SCORE) {
-            scored++;
-            best.offer(ordinal, score);
+        pending[pendingCount++] = ordinal;
+        if (pendingCount == BATCH_SIZE) {
+            flush();
         }
+    }
+
+    /** Scores the queued documents in bulk and offers them, in the order they were queued, to the best documents. */
+    private void flush() throws IOException {
+        if (pendingCount == 0) {
+            return;
+        }
+        scorer.score(pending, pendingCount, pendingScores);
+        for (int index = 0; index < pendingCount; index++) {
+            float score = pendingScores[index];
+            if (score != VectorReader.NO_SCORE) {
+                scored++;
+                best.offer(pending[index], score);
+            }
+        }
+        pendingCount = 0;
     }
 
     private boolean isAccepted(int ordinal) {
