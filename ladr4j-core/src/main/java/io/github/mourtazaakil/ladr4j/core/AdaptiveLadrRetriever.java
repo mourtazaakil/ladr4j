@@ -5,6 +5,7 @@
 package io.github.mourtazaakil.ladr4j.core;
 
 import io.github.mourtazaakil.ladr4j.core.internal.util.Arguments;
+import io.github.mourtazaakil.ladr4j.core.internal.util.TopScores;
 import java.util.Objects;
 import org.apache.lucene.search.Query;
 
@@ -80,9 +81,16 @@ public final class AdaptiveLadrRetriever implements Retriever {
                 seeds = exploration.visitSeeds(lexicalQuery, config.seedCount());
                 iterations = exploration.expand(config.expansionWidth(), config.maxIterations());
             }
+            TopScores.Ranking ranking = exploration.best().drain();
+            long searched = System.nanoTime();
             return new Response(
-                    Retrievals.hitsOfOrdinals(snapshot, exploration.best().drain(), request.limit()),
-                    new Response.Statistics(seeds.length, exploration.scored(), iterations, Retrievals.since(start)));
+                    Retrievals.hitsOfOrdinals(snapshot, ranking, request.limit()),
+                    new Response.Statistics(
+                            seeds.length,
+                            exploration.scored(),
+                            iterations,
+                            Retrievals.since(start),
+                            Retrievals.between(start, searched)));
         });
     }
 

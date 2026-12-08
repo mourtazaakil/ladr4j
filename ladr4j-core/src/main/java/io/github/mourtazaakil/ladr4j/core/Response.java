@@ -32,17 +32,21 @@ public record Response(List<Hit> hits, Statistics statistics) {
      * @param seeds the number of documents found by BM25 to start from
      * @param scored the number of documents whose vector was compared to the query vector
      * @param iterations the number of graph exploration rounds
-     * @param duration the time spent, including query encoding
+     * @param duration the time spent, including query encoding and the loading of the stored documents of the hits
+     * @param searchDuration the part of {@code duration} spent before the stored documents of the hits were loaded:
+     *     query encoding, candidate search and ranking. It makes retrievers comparable when what they return differs
+     *     in size or when the store is slow; it is never longer than {@code duration}
      */
-    public record Statistics(int seeds, int scored, int iterations, Duration duration) {
+    public record Statistics(int seeds, int scored, int iterations, Duration duration, Duration searchDuration) {
 
         /**
          * Creates statistics.
          *
-         * @throws NullPointerException if {@code duration} is {@code null}
+         * @throws NullPointerException if {@code duration} or {@code searchDuration} is {@code null}
          */
         public Statistics {
             Objects.requireNonNull(duration, "duration");
+            Objects.requireNonNull(searchDuration, "searchDuration");
         }
     }
 }

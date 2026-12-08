@@ -44,6 +44,11 @@ final class Retrievals {
         return Duration.ofNanos(System.nanoTime() - startNanos);
     }
 
+    /** Returns the time between two values of {@link System#nanoTime()}. */
+    static Duration between(long startNanos, long endNanos) {
+        return Duration.ofNanos(endNanos - startNanos);
+    }
+
     /** Returns the BM25 query for a text, or {@code null} if the analyzer finds no term in it. */
     static @Nullable Query lexicalQuery(Corpus corpus, String text) {
         return new QueryBuilder(corpus.config().analyzer()).createBooleanQuery(Fields.TEXT, text);

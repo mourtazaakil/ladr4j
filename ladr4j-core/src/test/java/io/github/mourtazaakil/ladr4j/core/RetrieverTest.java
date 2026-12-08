@@ -68,6 +68,17 @@ class RetrieverTest {
 
     @ParameterizedTest
     @MethodSource("retrievers")
+    void searchTimeIsPartOfTheTotalTime(Function<Corpus, Retriever> factory) {
+        Response response =
+                factory.apply(corpus).retrieve(Request.of(documents.get(5).text(), LIMIT));
+
+        assertThat(response.statistics().searchDuration())
+                .isPositive()
+                .isLessThanOrEqualTo(response.statistics().duration());
+    }
+
+    @ParameterizedTest
+    @MethodSource("retrievers")
     void ranksTheDocumentThatMatchesTheQueryExactlyFirst(Function<Corpus, Retriever> factory) {
         Document target = documents.get(123);
 

@@ -61,8 +61,13 @@ public final class ExactDenseRetriever implements Retriever {
             for (LeafReaderContext leaf : snapshot.reader().leaves()) {
                 scored += scoreLeaf(leaf, queryVector, accepted, best);
             }
-            List<Hit> hits = Retrievals.hitsOfDocs(snapshot, best.drain(), request.limit());
-            return new Response(hits, new Response.Statistics(0, scored, 0, Retrievals.since(start)));
+            TopScores.Ranking ranking = best.drain();
+            long searched = System.nanoTime();
+            List<Hit> hits = Retrievals.hitsOfDocs(snapshot, ranking, request.limit());
+            return new Response(
+                    hits,
+                    new Response.Statistics(
+                            0, scored, 0, Retrievals.since(start), Retrievals.between(start, searched)));
         });
     }
 

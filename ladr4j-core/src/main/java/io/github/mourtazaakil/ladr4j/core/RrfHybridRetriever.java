@@ -72,9 +72,11 @@ public final class RrfHybridRetriever implements Retriever {
             TopDocs fused = TopDocs.rrf(request.limit(), config.rankConstant(), new TopDocs[] {lexical, dense});
             // BM25 compares no vector: the vectors compared are those of the HNSW search.
             int scored = Math.toIntExact(dense.totalHits.value());
+            long searched = System.nanoTime();
             return new Response(
                     Retrievals.hits(snapshot, fused.scoreDocs, request.limit()),
-                    new Response.Statistics(0, scored, 0, Retrievals.since(start)));
+                    new Response.Statistics(
+                            0, scored, 0, Retrievals.since(start), Retrievals.between(start, searched)));
         });
     }
 
