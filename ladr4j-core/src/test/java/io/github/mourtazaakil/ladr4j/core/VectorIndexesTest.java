@@ -18,12 +18,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Stream;
 import org.apache.lucene.index.IndexWriter;
 import org.apache.lucene.index.IndexWriterConfig;
 import org.apache.lucene.store.FSDirectory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class VectorIndexesTest {
 
@@ -140,6 +143,54 @@ class VectorIndexesTest {
         } catch (UncheckedIOException e) {
             throw e.getCause();
         }
+    }
+
+    @ParameterizedTest
+    @MethodSource("retrieversThatNeedHnsw")
+    void refusesAnHnswRetrieverOverACorpusWithoutHnsw(Function<Corpus, Retriever> factory) {
+        try (Corpus corpus = Corpus.open(path, config(VectorIndex.NEIGHBOR_GRAPH))) {
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> factory.apply(corpus))
+                    .withMessageContaining("HNSW")
+                    .withMessageContaining("[NEIGHBOR_GRAPH]");
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("retrieversThatNeedTheNeighborGraph")
+    void refusesALadrRetrieverOverACorpusWithoutTheNeighborGraph(Function<Corpus, Retriever> factory) {
+        try (Corpus corpus = Corpus.open(path, config(VectorIndex.HNSW))) {
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> factory.apply(corpus))
+                    .withMessageContaining("NEIGHBOR_GRAPH")
+                    .withMessageContaining("[HNSW]");
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("retrieversThatNeedNoIndex")
+    void servesTheRetrieversThatNeedNoIndexOverAnyCorpus(Function<Corpus, Retriever> factory) {
+        List<Document> documents = Corpora.randomDocuments(DOCUMENT_COUNT, SEED);
+        try (Corpus corpus = Corpus.open(path, config(VectorIndex.HNSW))) {
+            corpus.add(documents);
+
+            Response response =
+                    factory.apply(corpus).retrieve(Request.of(documents.get(3).text(), 5));
+
+            assertThat(response.hits()).isNotEmpty();
+        }
+    }
+
+    static Stream<Function<Corpus, Retriever>> retrieversThatNeedHnsw() {
+        return Stream.of(HnswDenseRetriever::of, RrfHybridRetriever::of);
+    }
+
+    static Stream<Function<Corpus, Retriever>> retrieversThatNeedTheNeighborGraph() {
+        return Stream.of(ProactiveLadrRetriever::of, AdaptiveLadrRetriever::of);
+    }
+
+    static Stream<Function<Corpus, Retriever>> retrieversThatNeedNoIndex() {
+        return Stream.of(Bm25Retriever::of, ExactDenseRetriever::of);
     }
 
     @Test

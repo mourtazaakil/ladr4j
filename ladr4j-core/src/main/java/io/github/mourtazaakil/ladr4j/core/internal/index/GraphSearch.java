@@ -93,16 +93,18 @@ public final class GraphSearch {
      * {@link #expand}.
      *
      * @param ordinal the ordinal of the document
+     * @return {@code true} if the document was queued, {@code false} if it was skipped
      * @throws IOException if a vector cannot be read
      */
-    public void visit(int ordinal) throws IOException {
+    public boolean visit(int ordinal) throws IOException {
         if (ordinal < 0 || ordinal >= ordinalBound || visited.getAndSet(ordinal) || !isAccepted(ordinal)) {
-            return;
+            return false;
         }
         pending[pendingCount++] = ordinal;
         if (pendingCount == BATCH_SIZE) {
             flush();
         }
+        return true;
     }
 
     /**
@@ -124,6 +126,30 @@ public final class GraphSearch {
             }
         }
         pendingCount = 0;
+    }
+
+    /**
+     * Visits documents evenly spread over the first {@code bound} ordinals, the same ones whatever the target: a
+     * deterministic starting point when nothing better is known, such as lexical matches or an entry point. Documents
+     * that are deleted or rejected by the filter are skipped.
+     *
+     * @param count the number of ordinals to pick; at most {@code bound} are
+     * @param bound the picks are spread over the ordinals {@code 0} to {@code bound - 1}
+     * @return the ordinals that were queued for scoring, in increasing order
+     * @throws IOException if a vector cannot be read
+     */
+    public int[] visitSpread(int count, int bound) throws IOException {
+        int picks = Math.min(count, bound);
+        int[] queued = new int[picks];
+        int found = 0;
+        for (int index = 0; index < picks; index++) {
+            int ordinal = (int) ((long) index * bound / picks);
+            if (snapshot.doc(ordinal) != Snapshot.ABSENT && visit(ordinal)) {
+                queued[found++] = ordinal;
+            }
+        }
+        flush();
+        return Arrays.copyOf(queued, found);
     }
 
     /**

@@ -32,6 +32,7 @@ public final class HnswDenseRetriever implements Retriever {
      *
      * @param corpus the corpus to search
      * @return the retriever
+     * @throws IllegalArgumentException if the corpus does not maintain {@link Corpus.VectorIndex#HNSW}
      */
     public static HnswDenseRetriever of(Corpus corpus) {
         return of(corpus, Config.defaults());
@@ -43,10 +44,13 @@ public final class HnswDenseRetriever implements Retriever {
      * @param corpus the corpus to search
      * @param config the configuration
      * @return the retriever
+     * @throws IllegalArgumentException if the corpus does not maintain {@link Corpus.VectorIndex#HNSW}
      */
     public static HnswDenseRetriever of(Corpus corpus, Config config) {
-        return new HnswDenseRetriever(
-                Objects.requireNonNull(corpus, "corpus"), Objects.requireNonNull(config, "config"));
+        Objects.requireNonNull(corpus, "corpus");
+        Objects.requireNonNull(config, "config");
+        corpus.requireVectorIndex(Corpus.VectorIndex.HNSW, HnswDenseRetriever.class.getSimpleName());
+        return new HnswDenseRetriever(corpus, config);
     }
 
     @Override

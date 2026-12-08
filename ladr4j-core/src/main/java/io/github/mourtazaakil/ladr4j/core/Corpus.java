@@ -97,7 +97,7 @@ public final class Corpus implements AutoCloseable {
             CommitData committed)
             throws IOException {
         this.config = config;
-        this.keepsGraph = config.vectorIndexes().contains(VectorIndex.NEIGHBOR_GRAPH);
+        this.keepsGraph = hasVectorIndex(VectorIndex.NEIGHBOR_GRAPH);
         this.luceneDirectory = luceneDirectory;
         this.graphDirectory = graphDirectory;
         this.writer = writer;
@@ -361,6 +361,26 @@ public final class Corpus implements AutoCloseable {
         } catch (IOException e) {
             throw new UncheckedIOException("cannot read the corpus", e);
         }
+    }
+
+    /**
+     * Checks that the corpus maintains a vector index, for a retriever that cannot work without it.
+     *
+     * @param index the index the retriever needs
+     * @param retriever the name of the retriever, for the message
+     * @throws IllegalArgumentException if the corpus does not maintain the index
+     */
+    void requireVectorIndex(VectorIndex index, String retriever) {
+        if (!hasVectorIndex(index)) {
+            throw new IllegalArgumentException(retriever + " needs the " + index + " vector index, but this corpus"
+                    + " maintains " + config.vectorIndexes() + "; create the corpus with"
+                    + " Corpus.Config.withVectorIndexes(...) including " + index);
+        }
+    }
+
+    /** Tells whether the corpus maintains a vector index. */
+    boolean hasVectorIndex(VectorIndex index) {
+        return config.vectorIndexes().contains(index);
     }
 
     /** Returns the instrumentation of this corpus and of its retrievers. */

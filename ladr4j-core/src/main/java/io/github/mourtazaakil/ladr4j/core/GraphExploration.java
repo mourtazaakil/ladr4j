@@ -32,10 +32,18 @@ final class GraphExploration {
     private final @Nullable Query filter;
     private final @Nullable FixedBitSet accepted;
     private final GraphSearch search;
+    private final boolean hnsw;
     private int comparedByHnsw;
 
-    GraphExploration(Snapshot snapshot, float[] queryVector, @Nullable Query filter, int capacity) throws IOException {
+    /**
+     * Starts the exploration of a query.
+     *
+     * @param hnsw whether the corpus has an HNSW index, which finds seeds when the lexical query finds none
+     */
+    GraphExploration(Snapshot snapshot, float[] queryVector, @Nullable Query filter, int capacity, boolean hnsw)
+            throws IOException {
         this.snapshot = snapshot;
+        this.hnsw = hnsw;
         this.queryVector = queryVector;
         this.filter = filter;
         this.accepted = Retrievals.accepted(snapshot, filter);
@@ -44,14 +52,20 @@ final class GraphExploration {
     }
 
     /**
-     * Visits the seed documents: the best BM25 matches, or, when the query shares no term with the corpus, the best
-     * HNSW matches, so that a query is never left without a starting point.
+     * Visits the seed documents: the best BM25 matches or, when the query shares no term with the corpus, a fallback
+     * that gives a query a starting point nevertheless: the best HNSW matches if the corpus has an HNSW index, otherwise
+     * a deterministic spread of {@code count} documents over the ordinals, as indexing does to link a document that has
+     * no lexical seed. The spread does not depend on the query: it is the starting point that a choice of entry points,
+     * made from the vectors, is meant to improve.
      *
      * @return the ordinals of the seeds
      */
     int[] visitSeeds(@Nullable Query lexicalQuery, int count) throws IOException {
         TopDocs top = Retrievals.bm25(snapshot, lexicalQuery, filter, count);
         if (top.scoreDocs.length == 0) {
+            if (!hnsw) {
+                return search.visitSpread(count, snapshot.ordinalCount());
+            }
             top = Retrievals.hnsw(snapshot, queryVector, filter, count);
             comparedByHnsw = Math.toIntExact(top.totalHits.value());
         }

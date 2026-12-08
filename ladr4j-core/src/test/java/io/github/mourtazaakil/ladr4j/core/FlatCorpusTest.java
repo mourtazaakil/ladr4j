@@ -171,6 +171,47 @@ class FlatCorpusTest {
         }
     }
 
+    @ParameterizedTest
+    @MethodSource("ladrRetrievers")
+    void startsFromASpreadOfDocumentsWhenTheQuerySharesNoWordWithTheCorpus(Function<Corpus, Retriever> factory) {
+        Request request = Request.of("unknown words only", LIMIT);
+        try (Corpus corpus = Corpus.open(path, flat())) {
+            corpus.add(Corpora.randomDocuments(DOCUMENT_COUNT, SEED));
+            Retriever retriever = factory.apply(corpus);
+
+            Response first = retriever.retrieve(request);
+            Response second = retriever.retrieve(request);
+
+            assertThat(Bm25Retriever.of(corpus).retrieve(request).hits()).isEmpty();
+            assertThat(first.hits()).hasSize(LIMIT);
+            assertThat(first.statistics().seeds()).isEqualTo(AdaptiveLadrRetriever.Config.DEFAULT_SEED_COUNT);
+            assertThat(second.hits()).isEqualTo(first.hits());
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("ladrRetrievers")
+    void respectsFiltersAndDeletionsWhenItStartsFromASpread(Function<Corpus, Retriever> factory) {
+        List<Document> documents = Corpora.randomDocuments(DOCUMENT_COUNT, SEED);
+        Request request =
+                Request.of("unknown words only", LIMIT).withFilter(Filter.equal(Corpora.PARITY, Corpora.EVEN));
+        try (Corpus corpus = Corpus.open(path, flat())) {
+            corpus.add(documents);
+            corpus.delete(List.of(documents.get(0).id()));
+
+            Response response = factory.apply(corpus).retrieve(request);
+
+            assertThat(response.hits()).isNotEmpty().allSatisfy(hit -> {
+                assertThat(hit.document().metadata()).containsEntry(Corpora.PARITY, Corpora.EVEN);
+                assertThat(hit.document().id()).isNotEqualTo(documents.get(0).id());
+            });
+        }
+    }
+
+    static Stream<Function<Corpus, Retriever>> ladrRetrievers() {
+        return Stream.of(ProactiveLadrRetriever::of, AdaptiveLadrRetriever::of);
+    }
+
     @Test
     void registersTheFlatFormatForLuceneToFindByName() {
         assertThat(KnnVectorsFormat.forName(Ladr4jFlatVectorsFormat.NAME)).isInstanceOf(Ladr4jFlatVectorsFormat.class);

@@ -163,12 +163,8 @@ final class CandidateSearch {
         return seeded;
     }
 
-    // Evenly spaced among the linked ordinals: the same for every document of the sub-batch, and reproducible.
+    // The same linked documents for every document of the sub-batch, and reproducible.
     private void visitSpreadSeeds(GraphSearch search) throws IOException {
-        int count = Math.min(SPREAD_SEED_COUNT, batchStart);
-        for (int index = 0; index < count; index++) {
-            search.visit((int) ((long) index * batchStart / count));
-        }
-        search.flush();
+        search.visitSpread(SPREAD_SEED_COUNT, batchStart);
     }
 }

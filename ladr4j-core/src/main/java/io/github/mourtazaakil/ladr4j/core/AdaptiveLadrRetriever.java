@@ -37,6 +37,7 @@ public final class AdaptiveLadrRetriever implements Retriever {
      *
      * @param corpus the corpus to search
      * @return the retriever
+     * @throws IllegalArgumentException if the corpus does not maintain {@link Corpus.VectorIndex#NEIGHBOR_GRAPH}
      */
     public static AdaptiveLadrRetriever of(Corpus corpus) {
         return of(corpus, Config.defaults());
@@ -48,10 +49,13 @@ public final class AdaptiveLadrRetriever implements Retriever {
      * @param corpus the corpus to search
      * @param config the configuration
      * @return the retriever
+     * @throws IllegalArgumentException if the corpus does not maintain {@link Corpus.VectorIndex#NEIGHBOR_GRAPH}
      */
     public static AdaptiveLadrRetriever of(Corpus corpus, Config config) {
-        return new AdaptiveLadrRetriever(
-                Objects.requireNonNull(corpus, "corpus"), Objects.requireNonNull(config, "config"));
+        Objects.requireNonNull(corpus, "corpus");
+        Objects.requireNonNull(config, "config");
+        corpus.requireVectorIndex(Corpus.VectorIndex.NEIGHBOR_GRAPH, AdaptiveLadrRetriever.class.getSimpleName());
+        return new AdaptiveLadrRetriever(corpus, config);
     }
 
     @Override
@@ -65,9 +69,10 @@ public final class AdaptiveLadrRetriever implements Retriever {
         Query lexicalQuery = Retrievals.lexicalQuery(corpus, request.query());
         float[] queryVector = corpus.config().encoder().encodeQuery(request.query());
         Query filter = Retrievals.filterQuery(request);
+        boolean hnsw = corpus.hasVectorIndex(Corpus.VectorIndex.HNSW);
         int capacity = Math.max(request.limit(), config.expansionWidth());
         return corpus.read(snapshot -> {
-            var exploration = new GraphExploration(snapshot, queryVector, filter, capacity);
+            var exploration = new GraphExploration(snapshot, queryVector, filter, capacity, hnsw);
             int budget = config.seedCount() * snapshot.graph().degree();
             int[] seeds = NO_SEEDS;
             int iterations = 0;
