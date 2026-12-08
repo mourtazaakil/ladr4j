@@ -13,10 +13,12 @@ import io.github.mourtazaakil.ladr4j.bench.run.BenchmarkReport;
 import io.github.mourtazaakil.ladr4j.bench.run.CachedEncoder;
 import io.github.mourtazaakil.ladr4j.bench.run.Environment;
 import io.github.mourtazaakil.ladr4j.bench.run.IndexingReport;
+import io.github.mourtazaakil.ladr4j.bench.run.PinnedQueryEncoder;
 import io.github.mourtazaakil.ladr4j.bench.run.ResourceMeter;
 import io.github.mourtazaakil.ladr4j.bench.run.ResourceUsage;
 import io.github.mourtazaakil.ladr4j.core.Corpus;
 import io.github.mourtazaakil.ladr4j.core.Document;
+import io.github.mourtazaakil.ladr4j.core.Encoder;
 import io.github.mourtazaakil.ladr4j.core.Retriever;
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -186,7 +188,10 @@ final class BenchCommand implements Callable<Integer> {
         // The model is opened only if a vector is missing from the cache: it takes hundreds of mebibytes of native
         // memory, which a run that finds every vector cached must not spend, least of all under a memory limit.
         try (CachedEncoder encoder = CachedEncoder.openLazily(modelOptions::openEncoder, vectorsPath, modelName);
-                OpenedCorpora opened = OpenedCorpora.open(needed, kind -> open(kind, corpusPaths, encoder))) {
+                // The retrievers ask for the vector of every query they answer: they get it from memory, so that no
+                // read of the vector file lands in the disk reads measured per method.
+                PinnedQueryEncoder queryEncoder = new PinnedQueryEncoder(encoder);
+                OpenedCorpora opened = OpenedCorpora.open(needed, kind -> open(kind, corpusPaths, queryEncoder))) {
             Map<BenchCorpus, Corpus> corpora = opened.byKind();
             // The queries to warm up on are encoded here too: encoding must not happen during the warm-up.
             List<String> warmupQueries =
@@ -222,8 +227,8 @@ final class BenchCommand implements Callable<Integer> {
                 }
             }
             // Encoding every query now keeps the encoder out of the latencies measured below.
-            data.queries().values().forEach(encoder::encodeQuery);
-            warmupQueries.forEach(encoder::encodeQuery);
+            queryEncoder.pin(data.queries().values());
+            queryEncoder.pin(warmupQueries);
             out.printf(
                     Locale.ROOT,
                     "Encoded %d vectors in %.1f s; %d served from the cache %s. Encoding is excluded from the"
@@ -246,7 +251,7 @@ final class BenchCommand implements Callable<Integer> {
         return 0;
     }
 
-    private Corpus open(BenchCorpus kind, Map<BenchCorpus, Path> paths, CachedEncoder encoder) {
+    private Corpus open(BenchCorpus kind, Map<BenchCorpus, Path> paths, Encoder encoder) {
         return Corpus.open(
                 kind.in(paths),
                 Corpus.Config.of(encoder)
