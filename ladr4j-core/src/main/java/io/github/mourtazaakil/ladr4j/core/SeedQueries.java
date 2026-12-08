@@ -74,7 +74,9 @@ final class SeedQueries {
             return query;
         }
         frequencies.sort(Comparator.comparingInt(TermFrequency::docFreq));
-        long limit = (long) (MAX_DOC_FREQUENCY_RATIO * reader.numDocs());
+        // docFreq counts documents deleted but not yet merged away, so it is compared with maxDoc, which counts them
+        // too.
+        long limit = (long) (MAX_DOC_FREQUENCY_RATIO * reader.maxDoc());
         List<Term> kept = new ArrayList<>(MAX_TERMS);
         for (TermFrequency frequency : frequencies) {
             if (kept.size() == MAX_TERMS || (!kept.isEmpty() && frequency.docFreq() > limit)) {
