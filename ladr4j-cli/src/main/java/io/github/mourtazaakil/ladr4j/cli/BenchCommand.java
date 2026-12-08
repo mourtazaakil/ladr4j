@@ -41,6 +41,7 @@ import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
+import picocli.CommandLine.ParameterException;
 import picocli.CommandLine.Spec;
 
 /**
@@ -154,6 +155,9 @@ final class BenchCommand implements Callable<Integer> {
 
     @Override
     public Integer call() {
+        if (warmup < 0) {
+            throw new ParameterException(spec.commandLine(), "--warmup must not be negative, but was " + warmup);
+        }
         PrintWriter out = spec.commandLine().getOut();
         BeirDataset loaded = BeirDataset.load(
                 BeirDataset.download(dataset, modelOptions.cache().resolve(DATASETS_DIRECTORY)), split);
