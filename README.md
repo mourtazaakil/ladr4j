@@ -95,25 +95,29 @@ measurement, so latencies compare retrieval, not the embedding model.
 
 ### Results on Quora
 
-522,931 documents, the first 1,000 test queries by id, `multilingual-e5-small` embeddings, graph degree 32,
-100 hits per query, one query at a time on a 4-vCPU cloud machine with JDK 21. Latencies exclude query encoding
-(4.2 ms on average).
+522,931 documents, the first 1,000 test queries by id, `multilingual-e5-small` embeddings, graph degree 32, index
+merged into one segment, 100 hits per query, one query at a time on a 4-vCPU cloud machine with JDK 21. Latencies
+exclude query encoding and include fetching the 100 hits from the index (about 1.7 ms for every method).
 
-| Retriever | nDCG@10 | Recall@100 | p50 (ms) | p95 (ms) | Documents scored |
+| Retriever | nDCG@10 | Recall@100 | p50 (ms) | p95 (ms) | Vectors compared |
 | --- | --- | --- | --- | --- | --- |
-| BM25 | 0.719 | 0.945 | 3.35 | 6.28 | 0 |
-| Dense, exact | 0.868 | 0.994 | 87.99 | 101.13 | 522,931 |
-| Dense, HNSW | 0.866 | 0.991 | 3.97 | 5.14 | 19,199 |
-| Hybrid, RRF | 0.812 | 0.993 | 5.92 | 8.86 | ≥ 19,199 |
-| LADR, proactive | 0.867 | 0.992 | 4.68 | 8.07 | 1,739 |
-| LADR, adaptive | 0.868 | 0.993 | 3.98 | 6.60 | 712 |
+| BM25 | 0.720 | 0.945 | 2.86 | 4.98 | 0 |
+| Dense, exact | 0.868 | 0.994 | 83.63 | 88.58 | 522,931 |
+| Dense, HNSW (candidates=100) | 0.865 | 0.990 | 2.10 | 2.48 | 1,321 |
+| Dense, HNSW (candidates=500) | 0.867 | 0.992 | 3.35 | 4.00 | 5,128 |
+| Hybrid, RRF (candidates=100) | 0.812 | 0.993 | 3.33 | 5.34 | 1,321 |
+| LADR, proactive (seeds=50) | 0.867 | 0.991 | 3.30 | 4.94 | 907 |
+| LADR, adaptive (seeds=20, width=8) | 0.866 | 0.989 | 2.65 | 4.46 | 200 |
+| LADR, adaptive (seeds=50, width=8) | 0.868 | 0.993 | 2.89 | 4.69 | 204 |
 
-HNSW figures count the vectors the graph search compared, over the 11 segments of the index. The hybrid runs the same
-search in addition to BM25, hence the lower bound.
+Adaptive LADR reaches the quality of exhaustive dense search while comparing 0.04% of the corpus' vectors, 6 times
+fewer than HNSW, and 29 times faster than exhaustive search. HNSW is faster on this index, because LADR first runs a
+BM25 search, which costs more than the whole HNSW search; reducing that cost is the next work item. Building the
+index took 381 s plus 138 s to merge it, with vectors already encoded; most of it is Lucene's HNSW graph, which LADR
+only uses to build its own graph.
 
-Adaptive LADR reaches the quality of exhaustive dense search while scoring 0.14% of the corpus, 22 times faster.
-It is as fast as HNSW here, and needs no approximate index tuning: its seeds come from BM25, which the corpus has
-anyway. Run `ladr4j bench --dataset quora --queries 1000` to reproduce it on your machine.
+Run `ladr4j bench --dataset quora --queries 1000 --sweep` to reproduce it, with every configuration of each method,
+on your machine.
 
 ## Documentation
 
