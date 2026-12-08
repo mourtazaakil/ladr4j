@@ -103,32 +103,34 @@ loading the 100 hits from the index, a cost every method pays.
 
 | Retriever | nDCG@10 | Recall@100 | p50 (ms) | p95 (ms) | Vectors compared |
 | --- | --- | --- | --- | --- | --- |
-| BM25 | 0.742 | 0.948 | 2.41 | 4.57 | 0 |
-| Dense, exact | 0.882 | 0.995 | 109.47 | 143.64 | 522,931 |
-| Dense, HNSW (candidates=100) | 0.876 | 0.987 | 1.64 | 2.50 | 1,337 |
-| Dense, HNSW (candidates=200) | 0.880 | 0.992 | 1.97 | 2.40 | 2,364 |
-| Dense, HNSW (candidates=500) | 0.882 | 0.993 | 2.84 | 3.50 | 5,243 |
-| Hybrid, RRF (candidates=100) | 0.824 | 0.995 | 2.82 | 4.98 | 1,337 |
-| LADR, proactive (seeds=10) | 0.868 | 0.970 | 2.04 | 3.82 | 205 |
-| LADR, adaptive (seeds=10, width=8) | 0.876 | 0.983 | 1.89 | 3.15 | 220 |
-| LADR, adaptive (seeds=20, width=8) | 0.880 | 0.988 | 1.95 | 3.47 | 205 |
-| LADR, adaptive (seeds=50, width=32) | 0.882 | 0.993 | 2.38 | 4.02 | 773 |
+| BM25 | 0.742 | 0.948 | 2.64 | 5.95 | 0 |
+| Dense, exact | 0.882 | 0.995 | 110.57 | 189.16 | 522,931 |
+| Dense, HNSW (candidates=100) | 0.876 | 0.987 | 1.79 | 3.95 | 1,341 |
+| Dense, HNSW (candidates=200) | 0.880 | 0.991 | 2.20 | 4.17 | 2,372 |
+| Dense, HNSW (candidates=500) | 0.881 | 0.993 | 3.61 | 7.44 | 5,257 |
+| Hybrid, RRF (candidates=100) | 0.824 | 0.994 | 3.28 | 6.69 | 1,341 |
+| LADR, proactive (seeds=10) | 0.868 | 0.970 | 2.18 | 5.01 | 207 |
+| LADR, adaptive (seeds=10, width=8) | 0.876 | 0.983 | 2.19 | 5.12 | 221 |
+| LADR, adaptive (seeds=50, width=8) | 0.880 | 0.990 | 2.51 | 5.91 | 210 |
+| LADR, adaptive (seeds=50, width=16) | 0.881 | 0.992 | 2.49 | 4.84 | 385 |
+| LADR, adaptive (seeds=100, width=32) | 0.882 | 0.993 | 2.95 | 5.98 | 740 |
 
-At the quality of exhaustive dense search, adaptive LADR is the fastest method: at nDCG@10 0.882 it answers in
-2.38 ms against 2.84 ms for HNSW, comparing 7 times fewer vectors. At 0.880 both answer in about 1.95 ms, LADR
-comparing 11 times fewer vectors. At lower quality targets HNSW is faster, by about 0.25 ms, because LADR first runs
-a BM25 search, which costs more than a short HNSW search.
+Adaptive LADR reaches the quality of exhaustive dense search, which HNSW does not reach even with 500 candidates.
+At nDCG@10 0.881 it answers in 2.49 ms against 3.61 ms for HNSW, comparing 14 times fewer vectors. At lower
+quality targets HNSW is faster, by 0.3 to 0.4 ms, because LADR first runs a BM25 search, which costs more than a
+short HNSW search. The machine was noisier during this run than during earlier ones: every method, BM25 included,
+is about 10% slower than before, so compare rows within the table rather than across runs.
 
 Building, with vectors already encoded:
 
 | Corpus | Indexing | Merge | Total | Size on disk |
 | --- | --- | --- | --- | --- |
-| Neighbor graph, flat vectors | 390 s | 3 s | 393 s | 855 MiB |
-| HNSW | 90 s | 140 s | 230 s | 831 MiB |
+| Neighbor graph, flat vectors | 222 s | 4 s | 226 s | 855 MiB |
+| HNSW | 121 s | 227 s | 348 s | 832 MiB |
 
-The neighbor graph costs more to build than HNSW today: linking each document starts with a BM25 search for its own
-characteristic terms, which takes most of the time. Making that lexical step cheaper is the next work item, for
-building and querying alike.
+Linking a document into the neighbor graph starts from documents sharing its rarest terms, read from the postings
+without scoring them, then explores the graph with its vector. The HNSW corpus took 230 s in an earlier, quieter
+run; either way, the neighbor graph is now the cheaper index to build.
 
 Run `ladr4j bench --dataset quora --sweep` to reproduce it, with every configuration of each method, on your
 machine.
