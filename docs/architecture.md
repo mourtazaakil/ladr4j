@@ -112,30 +112,48 @@ from the stored ones fails immediately with a message naming the mismatch.
 
 ### 3.4 Graph maintenance
 
-**Insertion.** When documents are added, each new document's nearest neighbors are found with Lucene's HNSW index,
-in parallel on the common fork-join pool; they become its neighbor list. The new document is then offered to each of those neighbors:
-it fills a free slot, or replaces the farthest neighbor if it is closer.
-The graph stays close to an exact k-nearest-neighbor graph without ever recomputing it.
+**Insertion.** The graph links its own new documents (*self-insertion*); Lucene's HNSW index is not used.
+A call to `Corpus.add` is processed in sub-batches of 1024 documents, so that a sub-batch sees the previous ones fully
+linked and memory stays bounded whatever the size of the call. For each new document of a sub-batch, in parallel on the
+common fork-join pool:
+
+1. *Lexical seeds.* BM25 over the documents already linked, with a query of the document's ten most characteristic terms
+   (Lucene's `MoreLikeThis`, over the stored text analyzed again by the corpus analyzer), gives ten seeds.
+   A document with no seed, because no term matches, starts from sixteen already-linked documents evenly spread
+   over the ordinals, so that every document gets neighbors.
+2. *Graph exploration* from the seeds with the document's own vector: the algorithm of `AdaptiveLadrRetriever`, with an
+   expansion width equal to the graph degree and at most sixteen rounds. The code is shared with the retrievers
+   (`GraphSearch`).
+3. *Exact join inside the sub-batch.* The documents of a sub-batch cannot reach each other through the graph yet, so
+   each one is compared to all the others; these candidates are merged with the exploration's.
+
+Each document keeps its `degree` best candidates, itself excluded. Then, on the writer thread, every new document is
+offered to each of its neighbors: it fills a free slot, or replaces the farthest neighbor if it is closer. A similarity
+function is symmetric, so the score of an offer is known already. The graph keeps in memory the worst score of each full
+list, and rejects an offer worse than that without reading a vector; only an accepted offer re-ranks the list, which
+reads its vectors. The graph stays close to an exact k-nearest-neighbor graph without ever recomputing it.
 
 **Deletion.** A deleted document is never returned and never scored. It stays in the lists of its neighbors until a
-closer document displaces it (lists are re-ranked on every insertion, and a deleted neighbor ranks last) or the graph
+closer document displaces it (a list is re-ranked on every accepted offer, and a deleted neighbor ranks last; deleting documents makes the cached worst scores unknown, so that the next offer to a list that holds one is accepted) or the graph
 is rebuilt. Exploration does not pass through it.
 
 **Merge.** Lucene merges segments in the background as documents are added, and rebuilds the HNSW graph of each merged
-segment, which is the most expensive part of a build. Searching one segment is faster than searching several, so
+segment, which is the most expensive part of a build. (The index still holds an HNSW graph for the HNSW and hybrid
+retrievers; the neighbor graph does not need it.) Searching one segment is faster than searching several, so
 `Corpus.forceMerge()` merges the index into a single segment and commits. Ordinals are stored with each document and
 survive merges, so the neighbor graph needs no update; the merge also drops deleted documents from the index.
 It suits read-mostly corpora and benchmarks, which charge its cost to the build.
 
-**Rebuild.** `Corpus.rebuildGraph()` recomputes every neighbor list from the HNSW index, in parallel,
-and drops deleted documents from the graph. Useful after a bulk import or many deletions.
+**Rebuild.** `Corpus.rebuildGraph()` inserts every live document again, in ordinal order, with the same algorithm,
+and drops deleted documents from the graph. A list that is not rebuilt yet keeps its previous content, so retrievals
+running meanwhile are not left with empty lists. Useful after a bulk import or many deletions.
 
 ### 3.5 Memory
 
 | Structure | Size | Where |
 |---|---|---|
 | Vectors | `n × dimension × 4` bytes | Lucene, memory-mapped, off-heap |
-| Neighbor graph | `n × degree × 4` bytes | on-heap |
+| Neighbor graph | `n × degree × 4` bytes, plus `n × 4` for the worst scores the writer caches | on-heap |
 | Ordinal mapping | about `n × 12` bytes | on-heap, per open snapshot |
 
 Example: 1 M documents, 384 dimensions, degree 32 → 1.5 GB of vectors (off-heap, paged by the OS),
@@ -159,6 +177,7 @@ Per-query structures (visited set, heaps) are sized to the work, not to the corp
   would score anyway (seeds × degree), LADR scores them all: the result is exact, and cheaper than exploring a graph
   whose paths mostly cross rejected documents.
 * Graph construction searches the neighbors of new documents in parallel; only the final update of the lists is sequential.
+  An offer that cannot enter a full list is rejected from a cached score, without reading any vector.
 
 ## 4. Telemetry
 
@@ -176,6 +195,7 @@ All names live in `internal.telemetry.TelemetryNames`; the instrumentation scope
 | Counter | `ladr4j.corpus.documents.added` | `{document}` | |
 | Counter | `ladr4j.corpus.documents.deleted` | `{document}` | |
 | Histogram | `ladr4j.corpus.commit.duration` | `s` | |
+| Histogram | `ladr4j.corpus.graph.duration` | `s` | |
 | Histogram | `ladr4j.corpus.merge.duration` | `s` | |
 
 A failed retrieval records the exception on its span, sets the span status to `ERROR` and still records its duration.

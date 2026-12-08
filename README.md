@@ -116,7 +116,8 @@ Near the quality of exhaustive dense search, adaptive LADR is the fastest method
 2.31 ms against 2.99 ms for HNSW, comparing 13 times fewer vectors. At lower quality targets HNSW is faster, by
 about 0.3 ms, because LADR first runs a BM25 search, which costs more than a short HNSW search; reducing that cost
 is the next work item. Building the index took 381 s plus 138 s to merge it, with vectors already encoded; most of
-it is Lucene's HNSW graph, which LADR only uses to build its own graph.
+it is Lucene's HNSW graph. These figures predate self-insertion: LADR's own graph is no longer built from the HNSW
+index, which only the HNSW and hybrid retrievers still use.
 
 Run `ladr4j bench --dataset quora --sweep` to reproduce it, with every configuration of each method, on your
 machine.

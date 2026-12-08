@@ -75,7 +75,7 @@ paths: when few documents match, `ExactDenseRetriever` is as fast and exact.
 | Parameter | Default | Meaning |
 |---|---|---|
 | `encoder` | (required) | Turns documents and queries into vectors. Its dimension and similarity are recorded at the first commit. |
-| `graphDegree` | 32 | Neighbors per document. Higher improves LADR's recall, at `4 × degree` bytes per document. Recorded at the first commit. |
+| `graphDegree` | 32 | Neighbors per document. Higher improves LADR's recall, at `4 × (degree + 1)` bytes per document. Recorded at the first commit. |
 | `encodingBatchSize` | 32 | Documents per call to the encoder. |
 | `analyzer` | `StandardAnalyzer` | Analyzer of the BM25 index; use a language-specific one for non-English text. |
 | `openTelemetry` | `GlobalOpenTelemetry.get()` | Destination of spans and metrics; a no-op without an SDK. |
