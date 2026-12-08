@@ -18,7 +18,6 @@ import io.github.mourtazaakil.ladr4j.bench.run.ResourceUsage;
 import io.github.mourtazaakil.ladr4j.core.Corpus;
 import io.github.mourtazaakil.ladr4j.core.Document;
 import io.github.mourtazaakil.ladr4j.core.Retriever;
-import io.github.mourtazaakil.ladr4j.encoder.onnx.OnnxEncoder;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.UncheckedIOException;
@@ -157,8 +156,9 @@ final class BenchCommand implements Callable<Integer> {
         }
         // Each method runs on the corpus that holds what it needs and nothing else, so that the lifecycle cost of an
         // approach (build, merge, size) is not charged with an index it does not use.
-        try (OnnxEncoder onnxEncoder = modelOptions.openEncoder();
-                CachedEncoder encoder = CachedEncoder.open(onnxEncoder, vectorsPath, modelName);
+        // The model is opened only if a vector is missing from the cache: it takes hundreds of mebibytes of native
+        // memory, which a run that finds every vector cached must not spend, least of all under a memory limit.
+        try (CachedEncoder encoder = CachedEncoder.openLazily(modelOptions::openEncoder, vectorsPath, modelName);
                 Corpus graphCorpus = open(BenchCorpus.DEFAULT, corpusPaths, encoder);
                 Corpus hnswCorpus = open(BenchCorpus.HNSW, corpusPaths, encoder)) {
             Map<BenchCorpus, Corpus> corpora = new EnumMap<>(BenchCorpus.class);

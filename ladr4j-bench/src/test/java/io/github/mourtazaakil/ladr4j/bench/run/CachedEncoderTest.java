@@ -127,10 +127,74 @@ class CachedEncoderTest {
         }
     }
 
+    @Test
+    void doesNotOpenTheEncoderWhenTheFileHoldsEveryVector() {
+        Path file = directory.resolve("v.vectors");
+        try (CachedEncoder cache = CachedEncoder.open(new FakeEncoder(DIMENSION), file, ENCODER_ID)) {
+            cache.encodePassages(TEXTS);
+            cache.encodeQuery("alpha");
+        }
+        int[] opened = {0};
+
+        try (CachedEncoder cache = CachedEncoder.openLazily(
+                () -> {
+                    opened[0]++;
+                    return new FakeEncoder(DIMENSION);
+                },
+                file,
+                ENCODER_ID)) {
+            assertThat(cache.dimension()).isEqualTo(DIMENSION);
+            assertThat(cache.similarity()).isEqualTo(VectorSimilarityFunction.DOT_PRODUCT);
+            assertThat(cache.encodePassages(TEXTS)).hasSameSizeAs(TEXTS);
+            assertThat(cache.encodeQuery("alpha")).isEqualTo(FakeEncoder.vector("alpha", DIMENSION, true));
+        }
+
+        assertThat(opened[0]).isZero();
+    }
+
+    @Test
+    void opensTheEncoderOnceForTheFirstMissingVectorAndClosesItWithTheCache() {
+        Path file = directory.resolve("v.vectors");
+        CachedEncoder.open(new FakeEncoder(DIMENSION), file, ENCODER_ID).close();
+        List<FakeEncoder> opened = new ArrayList<>();
+
+        try (CachedEncoder cache = CachedEncoder.openLazily(
+                () -> {
+                    FakeEncoder encoder = new FakeEncoder(DIMENSION);
+                    opened.add(encoder);
+                    return encoder;
+                },
+                file,
+                ENCODER_ID)) {
+            assertThat(opened).isEmpty();
+            cache.encodePassages(List.of("alpha"));
+            cache.encodePassages(List.of("beta"));
+
+            assertThat(opened).hasSize(1);
+            assertThat(opened.get(0).batchCalls).isEqualTo(2);
+            assertThat(opened.get(0).closed).isFalse();
+        }
+
+        assertThat(opened.get(0).closed).isTrue();
+    }
+
+    @Test
+    void rejectsALazilyOpenedEncoderOfAnotherDimensionWhenItIsFirstNeeded() {
+        Path file = directory.resolve("v.vectors");
+        CachedEncoder.open(new FakeEncoder(DIMENSION), file, ENCODER_ID).close();
+
+        try (CachedEncoder cache = CachedEncoder.openLazily(() -> new FakeEncoder(DIMENSION + 1), file, ENCODER_ID)) {
+            assertThatThrownBy(() -> cache.encodePassages(List.of("alpha")))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("dimension");
+        }
+    }
+
     /** Derives each vector from the hash of the text, so that equal texts give equal vectors. */
-    private static final class FakeEncoder implements Encoder {
+    private static final class FakeEncoder implements Encoder, AutoCloseable {
 
         private final int dimension;
+        boolean closed;
         int batchCalls;
         int queryCalls;
 
@@ -144,6 +208,11 @@ class CachedEncoderTest {
                 vector[i] = (text.hashCode() % 1000) / 1000f + i + (query ? 0.5f : 0f);
             }
             return vector;
+        }
+
+        @Override
+        public void close() {
+            closed = true;
         }
 
         @Override
