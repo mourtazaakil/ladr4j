@@ -26,7 +26,7 @@ import org.apache.lucene.util.Bits;
  * A point-in-time view of a corpus: a Lucene reader, the mapping between document ordinals and Lucene document ids, and
  * the neighbor graph.
  *
- * <p>The mapping is built when the snapshot is created, in time linear in the number of documents, and takes twelve
+ * <p>The mapping is built when the snapshot is created, in time linear in the number of documents, and takes sixteen
  * bytes per document. A snapshot is immutable and thread-safe; the neighbor graph it refers to is shared with the
  * writer, which only ever replaces whole neighbor lists.
  */
@@ -42,6 +42,7 @@ public final class Snapshot {
     private final int[] docToOrdinal;
     private final int[] ordinalToDoc;
     private final int[] docToVectorIndex;
+    private final int[] docToLeaf;
 
     private Snapshot(
             DirectoryReader reader,
@@ -49,7 +50,8 @@ public final class Snapshot {
             VectorSimilarityFunction similarity,
             int[] docToOrdinal,
             int[] ordinalToDoc,
-            int[] docToVectorIndex) {
+            int[] docToVectorIndex,
+            int[] docToLeaf) {
         this.reader = reader;
         this.searcher = new IndexSearcher(reader);
         this.graph = graph;
@@ -57,6 +59,7 @@ public final class Snapshot {
         this.docToOrdinal = docToOrdinal;
         this.ordinalToDoc = ordinalToDoc;
         this.docToVectorIndex = docToVectorIndex;
+        this.docToLeaf = docToLeaf;
     }
 
     /**
@@ -76,11 +79,13 @@ public final class Snapshot {
         int[] docToOrdinal = filled(maxDoc);
         int[] ordinalToDoc = filled(ordinalCount);
         int[] docToVectorIndex = filled(maxDoc);
+        int[] docToLeaf = new int[maxDoc];
         for (LeafReaderContext leaf : reader.leaves()) {
             mapOrdinals(leaf, docToOrdinal, ordinalToDoc);
             mapVectors(leaf, docToVectorIndex);
+            Arrays.fill(docToLeaf, leaf.docBase, leaf.docBase + leaf.reader().maxDoc(), leaf.ord);
         }
-        return new Snapshot(reader, graph, similarity, docToOrdinal, ordinalToDoc, docToVectorIndex);
+        return new Snapshot(reader, graph, similarity, docToOrdinal, ordinalToDoc, docToVectorIndex, docToLeaf);
     }
 
     /**
@@ -159,6 +164,16 @@ public final class Snapshot {
     }
 
     /**
+     * Returns the position of a document's segment among the leaves of the reader.
+     *
+     * @param doc the Lucene document id
+     * @return the leaf index
+     */
+    int leafIndex(int doc) {
+        return docToLeaf[doc];
+    }
+
+    /**
      * Opens a reader of the vectors of this snapshot, for one thread.
      *
      * @return the vector reader
@@ -169,15 +184,29 @@ public final class Snapshot {
     }
 
     /**
-     * Loads the stored fields of a document.
+     * Loads the stored fields of several documents.
      *
-     * @param doc the Lucene document id
-     * @return the document
-     * @throws IOException if the document cannot be read
+     * <p>The documents are read in increasing document id order through a single {@link StoredFields} instance, so that
+     * documents sharing a compressed block of the stored fields decompress it only once. The result is in the order of
+     * the argument, whatever the order in which the documents were read.
+     *
+     * @param docs the Lucene document ids, in any order
+     * @return the documents, the i-th being the document {@code docs[i]}
+     * @throws IOException if a document cannot be read
      */
-    public Document document(int doc) throws IOException {
+    public Document[] documents(int[] docs) throws IOException {
+        long[] readOrder = new long[docs.length];
+        for (int position = 0; position < docs.length; position++) {
+            readOrder[position] = ((long) docs[position] << Integer.SIZE) | position;
+        }
+        Arrays.sort(readOrder);
         StoredFields storedFields = reader.storedFields();
-        return LuceneDocuments.fromLucene(storedFields.document(doc));
+        Document[] documents = new Document[docs.length];
+        for (long entry : readOrder) {
+            int position = (int) entry;
+            documents[position] = LuceneDocuments.fromLucene(storedFields.document((int) (entry >>> Integer.SIZE)));
+        }
+        return documents;
     }
 
     private static void mapOrdinals(LeafReaderContext leaf, int[] docToOrdinal, int[] ordinalToDoc) throws IOException {

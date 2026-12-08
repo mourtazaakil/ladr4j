@@ -10,18 +10,28 @@ import io.github.mourtazaakil.ladr4j.bench.metric.NdcgMetric;
 import io.github.mourtazaakil.ladr4j.bench.metric.RecallMetric;
 import io.github.mourtazaakil.ladr4j.bench.run.Benchmark;
 import io.github.mourtazaakil.ladr4j.bench.run.BenchmarkReport;
-import io.github.mourtazaakil.ladr4j.bench.run.CachingEncoder;
+import io.github.mourtazaakil.ladr4j.bench.run.CachedEncoder;
+import io.github.mourtazaakil.ladr4j.bench.run.Environment;
+import io.github.mourtazaakil.ladr4j.bench.run.IndexingReport;
+import io.github.mourtazaakil.ladr4j.bench.run.ResourceMeter;
+import io.github.mourtazaakil.ladr4j.bench.run.ResourceUsage;
 import io.github.mourtazaakil.ladr4j.core.Corpus;
 import io.github.mourtazaakil.ladr4j.core.Retriever;
 import io.github.mourtazaakil.ladr4j.encoder.onnx.OnnxEncoder;
+import java.io.IOException;
 import java.io.PrintWriter;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
@@ -48,7 +58,12 @@ final class BenchCommand implements Callable<Integer> {
     private static final String DATASETS_DIRECTORY = "datasets";
     private static final String CORPORA_DIRECTORY = "corpora";
     private static final String CORPUS_NAME_SEPARATOR = "-";
-    private static final double NANOS_PER_MILLISECOND = 1_000_000.0;
+    private static final String DOCUMENT_COUNT_PREFIX = "n";
+    private static final double MILLIS_PER_SECOND = 1000.0;
+    private static final double BYTES_PER_MEBIBYTE = 1024.0 * 1024.0;
+    private static final String MERGE_PHASE = "Merge";
+    private static final String VECTORS_DIRECTORY = "vectors";
+    private static final String VECTORS_EXTENSION = ".vectors";
 
     @Spec
     @SuppressWarnings("NullAway.Init") // Injected by picocli before call() runs.
@@ -75,24 +90,68 @@ final class BenchCommand implements Callable<Integer> {
     @Option(names = "--queries", description = "Evaluate only this many queries, the first ones by id (default: all).")
     private @Nullable Integer queryLimit;
 
+    @Option(
+            names = "--documents",
+            description = "Index only this many documents: those judged for the queries, then a fixed sample of the"
+                    + " others (default: all).")
+    private @Nullable Integer documentLimit;
+
+    @Option(
+            names = "--reindex",
+            description = "Delete the indexed corpus (only the one of this run, under the cache) and build it again, to"
+                    + " measure the cost of the build.")
+    private boolean reindex;
+
+    @Option(
+            names = "--merge",
+            negatable = true,
+            defaultValue = "true",
+            fallbackValue = "true",
+            description = "Merge the index into one segment after building it, and report the cost as part of the"
+                    + " build, so that methods are compared on a single segment (default: ${DEFAULT-VALUE})."
+                    + " A reused corpus is left as it is.")
+    private boolean merge = true;
+
+    @Option(
+            names = "--limit",
+            defaultValue = "" + Benchmark.Config.DEFAULT_LIMIT,
+            description = "Hits requested per query (default: ${DEFAULT-VALUE}); at least the largest recall cutoff"
+                    + " (" + LONG_RECALL_CUTOFF + ") for that recall to be meaningful.")
+    private int limit = Benchmark.Config.DEFAULT_LIMIT;
+
+    @Option(
+            names = "--sweep",
+            description = "Run each method over a grid of its own parameters (HNSW and RRF candidate count, LADR seed"
+                    + " count and expansion width) instead of its defaults, to compare quality/latency curves.")
+    private boolean sweep;
+
+    @Option(names = "--csv", paramLabel = "<file>", description = "Also write the results to this CSV file.")
+    private @Nullable Path csvFile;
+
     @Override
     public Integer call() {
         PrintWriter out = spec.commandLine().getOut();
         BeirDataset loaded = BeirDataset.load(
                 BeirDataset.download(dataset, modelOptions.cache().resolve(DATASETS_DIRECTORY)), split);
-        BeirDataset data = queryLimit == null ? loaded : loaded.withQueryLimit(queryLimit);
-        Path corpusPath = modelOptions
+        BeirDataset queried = queryLimit == null ? loaded : loaded.withQueryLimit(queryLimit);
+        BeirDataset data = documentLimit == null ? queried : queried.withCorpusLimit(documentLimit);
+        String modelName = modelOptions.model().name().toLowerCase(Locale.ROOT);
+        Path corporaPath = modelOptions.cache().resolve(CORPORA_DIRECTORY);
+        Path corpusPath = corporaPath.resolve(corpusDirectoryName(modelName));
+        Path vectorsPath = modelOptions
                 .cache()
-                .resolve(CORPORA_DIRECTORY)
-                .resolve(String.join(
-                        CORPUS_NAME_SEPARATOR,
-                        dataset,
-                        modelOptions.model().name().toLowerCase(Locale.ROOT),
-                        Integer.toString(graphOptions.graphDegree())));
+                .resolve(VECTORS_DIRECTORY)
+                .resolve(dataset + CORPUS_NAME_SEPARATOR + modelName + VECTORS_EXTENSION);
+        out.println(Environment.current().toLine());
+        out.println();
+        if (reindex) {
+            deleteCorpus(corporaPath, corpusPath);
+        }
         try (OnnxEncoder onnxEncoder = modelOptions.openEncoder();
+                CachedEncoder encoder = CachedEncoder.open(onnxEncoder, vectorsPath, modelName);
                 Corpus corpus = Corpus.open(
-                        corpusPath,
-                        Corpus.Config.of(CachingEncoder.of(onnxEncoder)).withGraphDegree(graphOptions.graphDegree()))) {
+                        corpusPath, Corpus.Config.of(encoder).withGraphDegree(graphOptions.graphDegree()))) {
+            int requested = data.queries().size();
             if (corpus.size() != data.corpus().size()) {
                 out.printf(
                         Locale.ROOT,
@@ -100,26 +159,99 @@ final class BenchCommand implements Callable<Integer> {
                         data.corpus().size(),
                         corpusPath);
                 out.flush();
+                long computedBefore = encoder.computedVectors();
+                Duration encodingBefore = encoder.computingTime();
+                ResourceMeter meter = ResourceMeter.start();
                 Batches.addAll(corpus, data.corpus(), out);
                 corpus.commit();
+                ResourceUsage usage = meter.stop();
+                List<IndexingReport.Phase> phases = merge ? List.of(mergePhase(corpus, out)) : List.of();
+                requested += data.corpus().size();
+                IndexingReport build = new IndexingReport(
+                        data.corpus().size(),
+                        usage,
+                        encoder.computingTime().minus(encodingBefore),
+                        encoder.computedVectors() - computedBefore,
+                        phases,
+                        IndexingReport.sizeOnDisk(corpusPath));
+                out.printf(Locale.ROOT, "%n%s%n", build.toMarkdown());
+            } else {
+                out.printf(
+                        Locale.ROOT,
+                        "Reusing the corpus %s (%d documents, %.1f MiB on disk); use --reindex to measure the build.%n%n",
+                        corpusPath,
+                        corpus.size(),
+                        IndexingReport.sizeOnDisk(corpusPath) / BYTES_PER_MEBIBYTE);
             }
-            Duration encoding = encodeQueries(corpus, data);
+            // Encoding every query now keeps the encoder out of the latencies measured below.
+            data.queries().values().forEach(encoder::encodeQuery);
             out.printf(
                     Locale.ROOT,
-                    "Query encoding, excluded from the latencies below: %.2f ms per query on average.%n%n",
-                    encoding.toNanos() / NANOS_PER_MILLISECOND / data.queries().size());
-            BenchmarkReport report = Benchmark.of(Benchmark.Config.defaults()).run(data, retrievers(corpus), metrics());
+                    "Encoded %d vectors in %.1f s; %d served from the cache %s. Encoding is excluded from the"
+                            + " latencies below.%n%n",
+                    encoder.computedVectors(),
+                    encoder.computingTime().toMillis() / MILLIS_PER_SECOND,
+                    requested - encoder.computedVectors(),
+                    vectorsPath);
+            Map<String, Retriever> compared = sweep ? SweepGrid.retrievers(corpus, limit) : retrievers(corpus);
+            Benchmark.Config config = new Benchmark.Config(limit, Benchmark.Config.DEFAULT_WARMUP_QUERIES);
+            BenchmarkReport report = Benchmark.of(config).run(data, compared, metrics());
             out.print(report.toMarkdown());
+            if (csvFile != null) {
+                writeCsv(csvFile, report);
+                out.printf(Locale.ROOT, "%nResults written to %s.%n", csvFile);
+            }
             out.flush();
         }
         return 0;
     }
 
-    // Encodes every query once, so that the encoder remembers it and the benchmark measures retrieval only.
-    private static Duration encodeQueries(Corpus corpus, BeirDataset data) {
-        long start = System.nanoTime();
-        data.queries().values().forEach(corpus.config().encoder()::encodeQuery);
-        return Duration.ofNanos(System.nanoTime() - start);
+    private static void writeCsv(Path file, BenchmarkReport report) {
+        try {
+            Files.writeString(file, report.toCsv());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** Merges the index into one segment, measuring what it costs. */
+    private static IndexingReport.Phase mergePhase(Corpus corpus, PrintWriter out) {
+        out.printf(Locale.ROOT, "Merging the index into one segment...%n");
+        out.flush();
+        ResourceMeter meter = ResourceMeter.start();
+        corpus.forceMerge();
+        return new IndexingReport.Phase(MERGE_PHASE, meter.stop());
+    }
+
+    /** The corpus directory name; a limited corpus gets the requested document count, as its content differs. */
+    private String corpusDirectoryName(String modelName) {
+        var parts = new ArrayList<>(List.of(dataset, modelName, Integer.toString(graphOptions.graphDegree())));
+        if (documentLimit != null) {
+            parts.add(DOCUMENT_COUNT_PREFIX + documentLimit);
+        }
+        return String.join(CORPUS_NAME_SEPARATOR, parts);
+    }
+
+    /**
+     * Deletes a corpus directory so that it is built again. Only a direct child of the corpora directory of the cache
+     * is deleted: anything else is refused, so that a wrong path can never remove user data.
+     */
+    static void deleteCorpus(Path corporaDirectory, Path corpus) {
+        Path parent = corpus.toAbsolutePath().normalize().getParent();
+        if (parent == null || !parent.equals(corporaDirectory.toAbsolutePath().normalize())) {
+            throw new IllegalArgumentException(
+                    "Refusing to delete " + corpus + ": it is not a corpus directory under " + corporaDirectory);
+        }
+        if (!Files.exists(corpus)) {
+            return;
+        }
+        try (Stream<Path> files = Files.walk(corpus)) {
+            for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
+                Files.delete(file);
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private static Map<String, Retriever> retrievers(Corpus corpus) {

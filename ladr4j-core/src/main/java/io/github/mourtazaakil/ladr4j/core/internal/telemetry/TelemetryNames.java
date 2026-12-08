@@ -30,6 +30,9 @@ public final class TelemetryNames {
     /** Histogram of the duration of commits, in seconds. */
     public static final String COMMIT_DURATION = "ladr4j.corpus.commit.duration";
 
+    /** Histogram of the duration of forced merges, in seconds. */
+    public static final String MERGE_DURATION = "ladr4j.corpus.merge.duration";
+
     /** Name of the retriever. */
     public static final AttributeKey<String> RETRIEVER = AttributeKey.stringKey("ladr4j.retriever");
 

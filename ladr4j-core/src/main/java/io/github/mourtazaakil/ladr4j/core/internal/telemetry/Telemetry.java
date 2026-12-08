@@ -34,6 +34,7 @@ public final class Telemetry {
     private final LongCounter documentsAdded;
     private final LongCounter documentsDeleted;
     private final DoubleHistogram commitDuration;
+    private final DoubleHistogram mergeDuration;
 
     private Telemetry(OpenTelemetry openTelemetry) {
         this.tracer = openTelemetry.getTracer(TelemetryNames.SCOPE);
@@ -57,6 +58,10 @@ public final class Telemetry {
                 .build();
         this.commitDuration = meter.histogramBuilder(TelemetryNames.COMMIT_DURATION)
                 .setDescription("Duration of commits.")
+                .setUnit(TelemetryNames.SECONDS)
+                .build();
+        this.mergeDuration = meter.histogramBuilder(TelemetryNames.MERGE_DURATION)
+                .setDescription("Duration of forced merges into one segment, commit excluded.")
                 .setUnit(TelemetryNames.SECONDS)
                 .build();
     }
@@ -137,6 +142,15 @@ public final class Telemetry {
      */
     public void commitDuration(Duration duration) {
         commitDuration.record(duration.toNanos() / NANOS_PER_SECOND);
+    }
+
+    /**
+     * Records the duration of a forced merge.
+     *
+     * @param duration the duration
+     */
+    public void mergeDuration(Duration duration) {
+        mergeDuration.record(duration.toNanos() / NANOS_PER_SECOND);
     }
 
     private static double secondsSince(long startNanos) {

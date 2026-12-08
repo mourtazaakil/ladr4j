@@ -57,7 +57,22 @@ class CorpusTest {
             corpus.add(List.of(Document.of("a", "second version")));
 
             assertThat(corpus.size()).isEqualTo(1);
-            assertThat(corpus.read(snapshot -> snapshot.document(0)).text()).isEqualTo("second version");
+            Document stored = corpus.read(snapshot -> snapshot.documents(new int[] {0})[0]);
+            assertThat(stored.text()).isEqualTo("second version");
+        }
+    }
+
+    @Test
+    void loadsDocumentsInTheOrderRequested() {
+        try (Corpus corpus = Corpus.open(path, Corpus.Config.of(ENCODER))) {
+            corpus.add(Corpora.randomDocuments(10, SEED));
+
+            int[] requested = {7, 2, 9, 2, 0};
+            Document[] loaded = corpus.read(snapshot -> snapshot.documents(requested));
+
+            assertThat(loaded)
+                    .extracting(Document::id)
+                    .containsExactly(Corpora.id(7), Corpora.id(2), Corpora.id(9), Corpora.id(2), Corpora.id(0));
         }
     }
 
@@ -100,6 +115,40 @@ class CorpusTest {
             double recall = corpus.read(snapshot -> graphRecall(snapshot, vectors, degree));
 
             assertThat(recall).isGreaterThan(0.9);
+        }
+    }
+
+    @Test
+    void mergingKeepsTheResultsAndTheCorpusWritable() {
+        int batches = 4;
+        int batchSize = 50;
+        int limit = 10;
+        List<Document> documents = Corpora.randomDocuments(batches * batchSize, SEED);
+        Request request = Request.of(documents.get(7).text(), limit);
+
+        try (Corpus corpus = Corpus.open(path, Corpus.Config.of(ENCODER))) {
+            for (int batch = 0; batch < batches; batch++) {
+                corpus.add(documents.subList(batch * batchSize, (batch + 1) * batchSize));
+                corpus.commit();
+            }
+            List<String> before = ids(ExactDenseRetriever.of(corpus).retrieve(request));
+
+            corpus.forceMerge();
+
+            assertThat(corpus.size()).isEqualTo(documents.size());
+            // Scores may differ in the last bit between layouts, which can swap neighbors in the ranking.
+            assertThat(ids(ExactDenseRetriever.of(corpus).retrieve(request)))
+                    .containsExactlyInAnyOrderElementsOf(before);
+            int segments = corpus.read(snapshot -> snapshot.reader().leaves().size());
+            assertThat(segments).isEqualTo(1);
+
+            corpus.delete(List.of(documents.get(0).id()));
+            corpus.add(List.of(Document.of("extra", documents.get(1).text())));
+            assertThat(corpus.size()).isEqualTo(documents.size());
+        }
+
+        try (Corpus corpus = Corpus.open(path, Corpus.Config.of(ENCODER))) {
+            assertThat(corpus.size()).isEqualTo(documents.size());
         }
     }
 
@@ -159,5 +208,9 @@ class CorpusTest {
             sum += left[index] * right[index];
         }
         return sum;
+    }
+
+    private static List<String> ids(Response response) {
+        return response.hits().stream().map(hit -> hit.document().id()).toList();
     }
 }

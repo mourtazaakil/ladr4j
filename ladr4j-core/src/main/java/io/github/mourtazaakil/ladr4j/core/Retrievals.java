@@ -11,6 +11,7 @@ import io.github.mourtazaakil.ladr4j.core.internal.util.TopScores;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import org.apache.lucene.index.LeafReaderContext;
 import org.apache.lucene.search.BooleanClause;
@@ -23,6 +24,8 @@ import org.apache.lucene.search.ScoreDoc;
 import org.apache.lucene.search.ScoreMode;
 import org.apache.lucene.search.Scorer;
 import org.apache.lucene.search.TopDocs;
+import org.apache.lucene.search.TopScoreDocCollectorManager;
+import org.apache.lucene.search.TotalHits;
 import org.apache.lucene.search.Weight;
 import org.apache.lucene.util.Bits;
 import org.apache.lucene.util.FixedBitSet;
@@ -32,9 +35,7 @@ import org.jspecify.annotations.Nullable;
 /** Operations shared by the retrievers. */
 final class Retrievals {
 
-    private static final TopDocs NO_DOCS = new TopDocs(
-            new org.apache.lucene.search.TotalHits(0, org.apache.lucene.search.TotalHits.Relation.EQUAL_TO),
-            new ScoreDoc[0]);
+    private static final TopDocs NO_DOCS = new TopDocs(new TotalHits(0, TotalHits.Relation.EQUAL_TO), new ScoreDoc[0]);
 
     private Retrievals() {}
 
@@ -56,6 +57,9 @@ final class Retrievals {
 
     /**
      * Returns the best documents for a BM25 query among those a filter accepts; none if the query is {@code null}.
+     * Collection stops counting hits once {@code count} documents matched, so that Lucene's dynamic pruning can skip
+     * documents that cannot enter the top {@code count}. The total hits of the result are therefore only a lower bound
+     * of the number of matching documents; the ranking is unaffected.
      */
     static TopDocs bm25(Snapshot snapshot, @Nullable Query query, @Nullable Query filter, int count)
             throws IOException {
@@ -63,18 +67,65 @@ final class Retrievals {
             return NO_DOCS;
         }
         if (filter == null) {
-            return snapshot.searcher().search(query, count);
+            return topDocs(snapshot, query, count);
         }
         Query filtered = new BooleanQuery.Builder()
                 .add(query, BooleanClause.Occur.MUST)
                 .add(filter, BooleanClause.Occur.FILTER)
                 .build();
-        return snapshot.searcher().search(filtered, count);
+        return topDocs(snapshot, filtered, count);
     }
 
-    /** Returns the best documents according to Lucene's HNSW index, among those a filter accepts. */
+    /**
+     * Collects the {@code count} best documents of a query, counting hits exactly only up to {@code count}. Like
+     * {@link IndexSearcher#search(Query, int)}, it never reserves room for more documents than the index holds, so a
+     * huge {@code count} does not exhaust memory.
+     */
+    private static TopDocs topDocs(Snapshot snapshot, Query query, int count) throws IOException {
+        IndexSearcher searcher = snapshot.searcher();
+        int hitCount = Math.max(1, Math.min(count, searcher.getIndexReader().maxDoc()));
+        return searcher.search(query, new TopScoreDocCollectorManager(hitCount, hitCount));
+    }
+
+    /**
+     * Returns the best documents according to Lucene's HNSW index, among those a filter accepts. The total hits of the
+     * result are the number of vectors compared to the query vector, summed over the segments, not the number of
+     * results: {@code count} for an index with enough documents.
+     */
     static TopDocs hnsw(Snapshot snapshot, float[] vector, @Nullable Query filter, int count) throws IOException {
-        return snapshot.searcher().search(new KnnFloatVectorQuery(Fields.VECTOR, vector, count, filter), count);
+        var query = new VisitedCountingKnnQuery(vector, count, filter);
+        TopDocs top = snapshot.searcher().search(query, count);
+        return new TopDocs(new TotalHits(query.visited, TotalHits.Relation.EQUAL_TO), top.scoreDocs);
+    }
+
+    /**
+     * A kNN query that records how many vectors the search compared to the query vector. Lucene rewrites the query to
+     * its final hits, so the per-segment counts, which it keeps in the total hits of each segment's result, are only
+     * visible while it merges them. A segment's count is the number of vectors its graph search visited, or the number
+     * of documents the filter accepted when the segment was searched exhaustively. The instance is single-use: create
+     * one per search.
+     */
+    private static final class VisitedCountingKnnQuery extends KnnFloatVectorQuery {
+
+        private long visited;
+
+        VisitedCountingKnnQuery(float[] vector, int count, @Nullable Query filter) {
+            super(Fields.VECTOR, vector, count, filter);
+        }
+
+        /**
+         * Sums the vectors compared per segment. Lucene may merge twice, the second time after exploring again the
+         * segments that may still hold better hits; the last merge holds the latest count of every segment.
+         */
+        @Override
+        protected TopDocs mergeLeafResults(TopDocs[] perLeafResults) {
+            long sum = 0;
+            for (TopDocs perLeaf : perLeafResults) {
+                sum += perLeaf.totalHits.value();
+            }
+            visited = sum;
+            return super.mergeLeafResults(perLeafResults);
+        }
     }
 
     /**
@@ -107,31 +158,44 @@ final class Retrievals {
     /** Loads the documents of Lucene hits, best first. */
     static List<Hit> hits(Snapshot snapshot, ScoreDoc[] scoreDocs, int limit) throws IOException {
         int count = Math.min(limit, scoreDocs.length);
-        List<Hit> hits = new ArrayList<>(count);
+        int[] docs = new int[count];
+        float[] scores = new float[count];
         for (int rank = 0; rank < count; rank++) {
-            hits.add(new Hit(snapshot.document(scoreDocs[rank].doc), scoreDocs[rank].score));
+            docs[rank] = scoreDocs[rank].doc;
+            scores[rank] = scoreDocs[rank].score;
         }
-        return hits;
+        return hits(snapshot, docs, scores, count);
     }
 
     /** Loads the documents of a ranking of Lucene document ids, best first. */
     static List<Hit> hitsOfDocs(Snapshot snapshot, TopScores.Ranking ranking, int limit) throws IOException {
         int count = Math.min(limit, ranking.ids().length);
-        List<Hit> hits = new ArrayList<>(count);
-        for (int rank = 0; rank < count; rank++) {
-            hits.add(new Hit(snapshot.document(ranking.ids()[rank]), ranking.scores()[rank]));
-        }
-        return hits;
+        return hits(snapshot, Arrays.copyOf(ranking.ids(), count), ranking.scores(), count);
     }
 
     /** Loads the documents of a ranking of ordinals, best first. Ordinals of deleted documents are skipped. */
     static List<Hit> hitsOfOrdinals(Snapshot snapshot, TopScores.Ranking ranking, int limit) throws IOException {
-        List<Hit> hits = new ArrayList<>(Math.min(limit, ranking.ids().length));
-        for (int rank = 0; rank < ranking.ids().length && hits.size() < limit; rank++) {
+        int capacity = Math.min(limit, ranking.ids().length);
+        int[] docs = new int[capacity];
+        float[] scores = new float[capacity];
+        int count = 0;
+        for (int rank = 0; rank < ranking.ids().length && count < capacity; rank++) {
             int doc = snapshot.doc(ranking.ids()[rank]);
             if (doc != Snapshot.ABSENT) {
-                hits.add(new Hit(snapshot.document(doc), ranking.scores()[rank]));
+                docs[count] = doc;
+                scores[count] = ranking.scores()[rank];
+                count++;
             }
+        }
+        return hits(snapshot, Arrays.copyOf(docs, count), scores, count);
+    }
+
+    /** Pairs the first {@code count} documents, loaded together, with their scores. */
+    private static List<Hit> hits(Snapshot snapshot, int[] docs, float[] scores, int count) throws IOException {
+        Document[] documents = snapshot.documents(docs);
+        List<Hit> hits = new ArrayList<>(count);
+        for (int rank = 0; rank < count; rank++) {
+            hits.add(new Hit(documents[rank], scores[rank]));
         }
         return hits;
     }
