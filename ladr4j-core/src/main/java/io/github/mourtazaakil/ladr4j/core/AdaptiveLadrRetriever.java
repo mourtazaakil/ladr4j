@@ -5,12 +5,8 @@
 package io.github.mourtazaakil.ladr4j.core;
 
 import io.github.mourtazaakil.ladr4j.core.internal.util.Arguments;
-import io.github.mourtazaakil.ladr4j.core.internal.util.TopScores;
-import java.io.IOException;
-import java.util.Arrays;
 import java.util.Objects;
 import org.apache.lucene.search.Query;
-import org.apache.lucene.util.SparseFixedBitSet;
 
 /**
  * Retrieves documents with adaptive LADR: BM25 finds seed documents, which are scored against the query vector; then
@@ -77,40 +73,12 @@ public final class AdaptiveLadrRetriever implements Retriever {
             int iterations = 0;
             if (!exploration.visitAllAcceptedWithin(budget)) {
                 seeds = exploration.visitSeeds(lexicalQuery, config.seedCount());
-                iterations = expand(exploration, snapshot.ordinalCount());
+                iterations = exploration.expand(config.expansionWidth(), config.maxIterations());
             }
             return new Response(
                     Retrievals.hitsOfOrdinals(snapshot, exploration.best().drain(), request.limit()),
                     new Response.Statistics(seeds.length, exploration.scored(), iterations, Retrievals.since(start)));
         });
-    }
-
-    // Expands the best documents round after round, until they have all been expanded; returns the number of rounds.
-    private int expand(GraphExploration exploration, int ordinalCount) throws IOException {
-        var expanded = new SparseFixedBitSet(Math.max(1, ordinalCount));
-        int iterations = 0;
-        int[] frontier = unexpanded(exploration.best().top(config.expansionWidth()), expanded);
-        while (frontier.length > 0 && iterations < config.maxIterations()) {
-            for (int ordinal : frontier) {
-                exploration.visitNeighbors(ordinal);
-            }
-            iterations++;
-            frontier = unexpanded(exploration.best().top(config.expansionWidth()), expanded);
-        }
-        return iterations;
-    }
-
-    // Returns the best documents that have not been expanded yet, and marks them expanded.
-    private static int[] unexpanded(TopScores best, SparseFixedBitSet expanded) {
-        int[] frontier = new int[best.size()];
-        int count = 0;
-        for (int index = 0; index < best.size(); index++) {
-            int ordinal = best.idAt(index);
-            if (!expanded.getAndSet(ordinal)) {
-                frontier[count++] = ordinal;
-            }
-        }
-        return Arrays.copyOf(frontier, count);
     }
 
     /**
