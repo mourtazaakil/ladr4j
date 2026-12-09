@@ -97,6 +97,19 @@ class BeirDownloaderTest {
     }
 
     @Test
+    void replacesAnIncompleteCachedDirectory() throws IOException {
+        var cached = Files.createDirectories(cache.resolve(DATASET));
+        Files.writeString(cached.resolve("corpus.jsonl"), "old");
+        archive = zip("tiny/corpus.jsonl", "{}", "tiny/queries.jsonl", "{}");
+
+        var directory = downloader.download(DATASET, cache, null);
+
+        assertThat(directory.resolve("corpus.jsonl")).hasContent("{}");
+        assertThat(directory.resolve("queries.jsonl")).hasContent("{}");
+        assertThat(cacheContent()).containsExactly(DATASET);
+    }
+
+    @Test
     void leavesNothingInTheCacheWhenTheChecksumDoesNotMatch() throws IOException {
         archive = zip("tiny/corpus.jsonl", "{}");
 

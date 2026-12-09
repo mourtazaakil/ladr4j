@@ -43,6 +43,8 @@ final class BeirDownloader {
     private static final Pattern DATASET_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
     private static final String ARCHIVE_EXTENSION = ".zip";
     private static final String TEMPORARY_SUFFIX = ".part";
+    // Names the incomplete copy apart from the extracted directory, which has the same name in the staging directory.
+    private static final String INCOMPLETE_SUFFIX = ".incomplete";
     private static final String CHECKSUM_ALGORITHM = "MD5";
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(30);
     private static final Duration REQUEST_TIMEOUT = Duration.ofMinutes(30);
@@ -140,6 +142,11 @@ final class BeirDownloader {
             var extracted = staging.resolve(name);
             if (!Files.isDirectory(extracted)) {
                 throw new IllegalArgumentException("the archive has no top-level directory " + name);
+            }
+            // An incomplete copy left by an earlier run is moved aside, then deleted with the staging directory: a
+            // directory can only replace an empty one.
+            if (Files.exists(target)) {
+                Files.move(target, staging.resolve(name + INCOMPLETE_SUFFIX), StandardCopyOption.ATOMIC_MOVE);
             }
             Files.move(extracted, target, StandardCopyOption.ATOMIC_MOVE);
         } finally {
