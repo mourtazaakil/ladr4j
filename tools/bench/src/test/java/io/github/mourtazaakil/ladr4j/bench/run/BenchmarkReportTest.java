@@ -5,6 +5,7 @@
 package io.github.mourtazaakil.ladr4j.bench.run;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import java.time.Duration;
 import java.util.List;
@@ -14,6 +15,8 @@ import java.util.OptionalDouble;
 import org.junit.jupiter.api.Test;
 
 class BenchmarkReportTest {
+
+    private static final List<String> METRICS = List.of("nDCG@10", "Recall@100");
 
     private static BenchmarkReport report(String... retrievers) {
         return report(OptionalDouble.of(2048.0), retrievers);
@@ -29,87 +32,118 @@ class BenchmarkReportTest {
                         100.0,
                         bytesRead))
                 .toList();
-        return new BenchmarkReport("test", 10, 3, List.of("nDCG@10", "Recall@100"), rows);
+        return new BenchmarkReport("test", 10, 3, METRICS, rows);
+    }
+
+    private static List<String> csvCells(String line) {
+        return List.of(line.split(",", -1));
+    }
+
+    private static List<String> markdownTableLines(BenchmarkReport report) {
+        return report.toMarkdown().lines().filter(line -> line.startsWith("|")).toList();
+    }
+
+    private static List<String> markdownCells(String line) {
+        return List.of(line.substring(1, line.length() - 1).split("\\|", -1)).stream()
+                .map(String::strip)
+                .toList();
     }
 
     @Test
-    void csvHasAHeaderAndOneLinePerRow() {
+    void csvHasAHeaderAndOneLinePerRowWithTheSameCellsAsMarkdown() {
         List<String> lines = report("A", "B").toCsv().lines().toList();
+        List<String> table = markdownTableLines(report("A", "B"));
 
         assertThat(lines).hasSize(3);
-        assertThat(lines.get(0))
-                .startsWith("retriever,")
-                .contains("nDCG@10", "Recall@100", "search p50 ms", "search p95 ms", ",p50 ms,", "p95 ms", "scored");
-        assertThat(lines.get(1)).startsWith("A,");
-        assertThat(lines.get(2)).startsWith("B,");
-        for (String line : lines) {
-            assertThat(line.split(",", -1)).hasSameSizeAs(lines.get(0).split(",", -1));
-        }
+        assertThat(csvCells(lines.get(0)))
+                .containsExactly(
+                        "Retriever",
+                        "nDCG@10",
+                        "Recall@100",
+                        "search p50 (ms)",
+                        "search p95 (ms)",
+                        "p50 (ms)",
+                        "p95 (ms)",
+                        "Documents scored",
+                        "Disk reads (KiB/query)");
+        assertThat(csvCells(lines.get(1))).isEqualTo(markdownCells(table.get(2)));
+        assertThat(csvCells(lines.get(2))).startsWith("B");
     }
 
     @Test
-    void csvReportsSearchAndEndToEndLatencyInThatOrder() {
-        String row = report("A").toCsv().lines().toList().get(1);
+    void reportsSearchAndEndToEndLatencyInThatOrder() {
+        List<String> cells = csvCells(report("A").toCsv().lines().toList().get(1));
 
-        assertThat(row).endsWith(",1.000,3.000,2.000,5.000,100.0,2.0");
+        assertThat(cells.subList(3, 7)).containsExactly("1.00", "3.00", "2.00", "5.00");
+        assertThat(cells.subList(7, 9)).containsExactly("100", "2.0");
     }
 
     @Test
-    void markdownHasBothLatenciesAndAlignedColumns() {
-        List<String> lines = report("A")
-                .toMarkdown()
-                .lines()
-                .filter(line -> line.startsWith("|"))
-                .toList();
-
-        assertThat(lines.get(0)).contains("| search p50 (ms) | search p95 (ms) | p50 (ms) | p95 (ms) |");
-        assertThat(lines.get(2)).contains("| 1.00 | 3.00 | 2.00 | 5.00 |");
-        for (String line : lines) {
-            assertThat(line.split("\\|", -1)).hasSameSizeAs(lines.get(0).split("\\|", -1));
-        }
-    }
-
-    @Test
-    void diskReadsAreReportedInKibibytesPerQuery() {
-        assertThat(report("A").toMarkdown())
-                .contains("| Disk reads (KiB/query) |")
-                .contains("| 100 | 2.0 |");
-        assertThat(report("A").toCsv()).contains(",disk reads KiB/query\n");
-    }
-
-    @Test
-    void unavailableDiskReadsShowAPlaceholderInMarkdownAndNothingInCsv() {
+    void unavailableDiskReadsShowTheSamePlaceholderInMarkdownAndCsv() {
         BenchmarkReport unavailable = report(OptionalDouble.empty(), "A");
 
-        assertThat(unavailable.toMarkdown()).contains("| 100 | n/a |");
-        assertThat(unavailable.toCsv().lines().toList().get(1)).endsWith(",100.0,");
-        List<String> lines = unavailable
-                .toMarkdown()
-                .lines()
-                .filter(line -> line.startsWith("|"))
-                .toList();
+        assertThat(csvCells(unavailable.toCsv().lines().toList().get(1))).endsWith("100", "n/a");
+        assertThat(markdownCells(markdownTableLines(unavailable).get(2))).endsWith("100", "n/a");
+    }
+
+    @Test
+    void markdownRowsAllHaveTheColumnsOfTheHeader() {
+        List<String> lines = markdownTableLines(report("A", "B"));
+
+        assertThat(lines).hasSize(4);
         for (String line : lines) {
-            assertThat(line.split("\\|", -1)).hasSameSizeAs(lines.get(0).split("\\|", -1));
+            assertThat(markdownCells(line)).hasSameSizeAs(markdownCells(lines.get(0)));
         }
     }
 
     @Test
-    void csvQuotesFieldsThatContainACommaOrAQuote() {
-        String csv = report("Adaptive (seeds=20, width=16)", "Say \"hi\"").toCsv();
+    void markdownEscapesPipesAndCsvQuotesCommasAndQuotes() {
+        BenchmarkReport report = report("a|b", "Adaptive (seeds=20, width=16)", "Say \"hi\"");
 
-        assertThat(csv).contains("\"Adaptive (seeds=20, width=16)\",").contains("\"Say \"\"hi\"\"\",");
+        assertThat(report.toMarkdown()).contains("| a\\|b |");
+        assertThat(report.toCsv())
+                .contains("\"Adaptive (seeds=20, width=16)\",")
+                .contains("\"Say \"\"hi\"\"\",");
     }
 
     @Test
-    void csvUsesADotWhateverTheDefaultLocale() {
+    void usesADotWhateverTheDefaultLocale() {
         Locale previous = Locale.getDefault();
         Locale.setDefault(Locale.GERMANY);
         try {
-            String row = report("A").toCsv().lines().toList().get(1);
-            assertThat(row).startsWith("A,0.5").doesNotContain(";");
-            assertThat(row.split(",", -1)).hasSize(9);
+            List<String> cells = csvCells(report("A").toCsv().lines().toList().get(1));
+            assertThat(cells.subList(1, 3)).containsExactly("0.500", "0.750");
         } finally {
             Locale.setDefault(previous);
         }
+    }
+
+    @Test
+    void rejectsARowWhoseMetricsAreNotThoseOfTheReport() {
+        var row = new BenchmarkReport.Row(
+                "A",
+                Map.of("nDCG@10", 0.5),
+                new BenchmarkReport.Latency(Duration.ZERO, Duration.ZERO),
+                new BenchmarkReport.Latency(Duration.ZERO, Duration.ZERO),
+                1.0,
+                OptionalDouble.empty());
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new BenchmarkReport("test", 1, 1, METRICS, List.of(row)))
+                .withMessageContaining("A")
+                .withMessageContaining("Recall@100");
+    }
+
+    @Test
+    void latencyUsesTheNearestRankPercentiles() {
+        long[] nanos = new long[100];
+        for (int i = 0; i < nanos.length; i++) {
+            nanos[i] = 100L - i;
+        }
+
+        BenchmarkReport.Latency latency = BenchmarkReport.Latency.of(nanos);
+
+        assertThat(latency.median()).isEqualTo(Duration.ofNanos(50));
+        assertThat(latency.tail()).isEqualTo(Duration.ofNanos(95));
     }
 }

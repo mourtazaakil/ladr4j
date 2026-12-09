@@ -123,13 +123,13 @@ done
 * Run every method under the same limit, heap and warm-up, and give them in the results. Between runs, drop the page
   cache (`echo 3 > /proc/sys/vm/drop_caches`, as root) so that each method starts from the same state.
 
-**What the disk reads column means.** `Disk reads (KiB/query)` (`disk reads KiB/query` in the CSV) is the mean number
+**What the disk reads column means.** `Disk reads (KiB/query)` is the mean number
 of bytes the process read from storage per measured query: the growth of the `read_bytes` counter of `/proc/self/io`
 around that method's measured queries, divided by their number. It counts the page-cache misses, including those of
 memory-mapped files, which reads through the file API would not tell apart from hits. Near zero means the queries ran
 from memory. A large value means the latency includes waiting for the disk, and a method with a lower value is less
 sensitive to the memory limit. The counter is process-wide, so other threads of the JVM are included, and it is
-available on Linux only: elsewhere the column shows `n/a` (Markdown) or is empty (CSV). With several methods in one
+available on Linux only: elsewhere the column shows `n/a`, in the Markdown and the CSV alike. With several methods in one
 JVM, the value of each also depends on what the previous ones left in the cache.
 
 When you use the runner from code, `Benchmark.run(dataset, spareQueries, retrievers, metrics)` warms up on queries

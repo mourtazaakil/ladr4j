@@ -6,6 +6,7 @@ package io.github.mourtazaakil.ladr4j.bench.run;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -20,54 +21,50 @@ import java.util.stream.Collectors;
  * @param documents the number of documents in the corpus
  * @param queries the number of queries evaluated
  * @param metrics the names of the quality metrics, in column order
- * @param rows the results, one per retriever
+ * @param rows the results, one per retriever, each with a value for every metric
  */
 public record BenchmarkReport(String dataset, int documents, int queries, List<String> metrics, List<Row> rows) {
 
-    private static final double NANOS_PER_MILLISECOND = 1_000_000.0;
-    private static final String CELL_SEPARATOR = " | ";
-    private static final String LINE_START = "| ";
-    private static final String LINE_END = " |\n";
-    private static final String HEADER_RETRIEVER = "Retriever";
-    private static final String HEADER_SEARCH_MEDIAN = "search p50 (ms)";
-    private static final String HEADER_SEARCH_TAIL = "search p95 (ms)";
-    private static final String HEADER_MEDIAN = "p50 (ms)";
-    private static final String HEADER_TAIL = "p95 (ms)";
-    private static final String HEADER_SCORED = "Documents scored";
-    private static final String HEADER_DISK_READS = "Disk reads (KiB/query)";
-    private static final String UNAVAILABLE = "n/a";
-    private static final double BYTES_PER_KIBIBYTE = 1024.0;
-    private static final String DISK_READS_FORMAT = "%.1f";
-    // Four latencies, the documents scored and the disk reads: the columns that follow the metrics and are not metrics.
-    private static final int COLUMNS_AFTER_METRICS = 6;
-    private static final String RULE = "---";
     private static final String QUALITY_FORMAT = "%.3f";
     private static final String LATENCY_FORMAT = "%.2f";
-    private static final String COUNT_FORMAT = "%.0f";
+    private static final String SCORED_FORMAT = "%.0f";
+    private static final String DISK_READS_FORMAT = "%.1f";
+    private static final double BYTES_PER_KIBIBYTE = 1024.0;
+    private static final List<String> MEASURE_HEADERS =
+            List.of("searchMedian", "searchTail", "median", "tail", "scored", "diskReads");
     private static final String CSV_SEPARATOR = ",";
     private static final String CSV_LINE_END = "\n";
     private static final String CSV_QUOTE = "\"";
     private static final String CSV_ESCAPED_QUOTE = "\"\"";
-    private static final String CSV_HEADER_SEARCH_MEDIAN = "search p50 ms";
-    private static final String CSV_HEADER_SEARCH_TAIL = "search p95 ms";
-    private static final String CSV_HEADER_MEDIAN = "p50 ms";
-    private static final String CSV_HEADER_TAIL = "p95 ms";
-    private static final String CSV_HEADER_SCORED = "documents scored";
-    private static final String CSV_HEADER_DISK_READS = "disk reads KiB/query";
-    private static final String CSV_UNAVAILABLE = "";
-    private static final String CSV_QUALITY_FORMAT = "%.4f";
-    private static final String CSV_LATENCY_FORMAT = "%.3f";
-    private static final String CSV_COUNT_FORMAT = "%.1f";
     private static final String CSV_SPECIAL_CHARACTERS = ",\"\r\n";
 
     /**
      * Creates a report.
      *
      * @throws NullPointerException if an argument is {@code null}
+     * @throws IllegalArgumentException if the quality of a row does not have exactly the values of the metrics
      */
     public BenchmarkReport {
+        Objects.requireNonNull(dataset, "dataset");
         metrics = List.copyOf(metrics);
         rows = List.copyOf(rows);
+        for (var row : rows) {
+            requireQualityOf(row, metrics);
+        }
+    }
+
+    private static void requireQualityOf(Row row, List<String> metrics) {
+        metrics.stream()
+                .filter(metric -> !row.quality().containsKey(metric))
+                .findFirst()
+                .ifPresent(metric -> {
+                    throw new IllegalArgumentException(
+                            "retriever " + row.retriever() + " has no value for metric " + metric);
+                });
+        if (row.quality().size() != metrics.size()) {
+            throw new IllegalArgumentException(
+                    "retriever " + row.retriever() + " has values for metrics outside " + metrics);
+        }
     }
 
     /**
@@ -96,7 +93,11 @@ public record BenchmarkReport(String dataset, int documents, int queries, List<S
          * @throws NullPointerException if an argument is {@code null}
          */
         public Row {
+            Objects.requireNonNull(retriever, "retriever");
             quality = Map.copyOf(quality);
+            Objects.requireNonNull(searchLatency, "searchLatency");
+            Objects.requireNonNull(latency, "latency");
+            Objects.requireNonNull(bytesReadPerQuery, "bytesReadPerQuery");
         }
     }
 
@@ -108,6 +109,9 @@ public record BenchmarkReport(String dataset, int documents, int queries, List<S
      */
     public record Latency(Duration median, Duration tail) {
 
+        private static final double MEDIAN = 0.50;
+        private static final double TAIL = 0.95;
+
         /**
          * Creates a latency.
          *
@@ -117,87 +121,68 @@ public record BenchmarkReport(String dataset, int documents, int queries, List<S
             Objects.requireNonNull(median, "median");
             Objects.requireNonNull(tail, "tail");
         }
+
+        /** Measures the nearest-rank percentiles of the durations in nanoseconds, which this sorts in place. */
+        static Latency of(long[] nanos) {
+            Arrays.sort(nanos);
+            return new Latency(Duration.ofNanos(percentile(nanos, MEDIAN)), Duration.ofNanos(percentile(nanos, TAIL)));
+        }
+
+        private static long percentile(long[] sorted, double fraction) {
+            int rank = (int) Math.ceil(fraction * sorted.length);
+            return sorted[Math.max(0, rank - 1)];
+        }
     }
 
     /**
-     * Renders the report as a Markdown table.
+     * Renders the report as a Markdown table, a pipe in a name being escaped.
      *
      * @return the Markdown text
      */
     public String toMarkdown() {
-        StringBuilder text = new StringBuilder(
-                String.format(Locale.ROOT, "%s: %d documents, %d queries%n%n", dataset, documents, queries));
-        text.append(LINE_START).append(HEADER_RETRIEVER);
-        metrics.forEach(metric -> text.append(CELL_SEPARATOR).append(metric));
-        text.append(CELL_SEPARATOR)
-                .append(HEADER_SEARCH_MEDIAN)
-                .append(CELL_SEPARATOR)
-                .append(HEADER_SEARCH_TAIL);
-        text.append(CELL_SEPARATOR).append(HEADER_MEDIAN).append(CELL_SEPARATOR).append(HEADER_TAIL);
-        text.append(CELL_SEPARATOR).append(HEADER_SCORED);
-        text.append(CELL_SEPARATOR).append(HEADER_DISK_READS).append(LINE_END);
-        text.append(LINE_START).append(RULE);
-        for (int column = 0; column < metrics.size() + COLUMNS_AFTER_METRICS; column++) {
-            text.append(CELL_SEPARATOR).append(RULE);
-        }
-        text.append(LINE_END);
-        for (Row row : rows) {
-            text.append(LINE_START).append(row.retriever());
-            for (String metric : metrics) {
-                text.append(CELL_SEPARATOR)
-                        .append(format(QUALITY_FORMAT, row.quality().getOrDefault(metric, 0.0)));
-            }
-            for (Latency latency : List.of(row.searchLatency(), row.latency())) {
-                text.append(CELL_SEPARATOR).append(format(LATENCY_FORMAT, milliseconds(latency.median())));
-                text.append(CELL_SEPARATOR).append(format(LATENCY_FORMAT, milliseconds(latency.tail())));
-            }
-            text.append(CELL_SEPARATOR).append(format(COUNT_FORMAT, row.meanScored()));
-            text.append(CELL_SEPARATOR)
-                    .append(diskReads(row, DISK_READS_FORMAT, UNAVAILABLE))
-                    .append(LINE_END);
-        }
-        return text.toString();
+        return Markdown.titled(
+                Messages.format("benchmark.title", dataset, documents, queries),
+                header(),
+                rows.stream().map(this::cells).toList());
     }
 
     /**
      * Renders the report as comma-separated values, to plot quality against latency in a spreadsheet or a script.
      *
-     * <p>The first line is the header: {@code retriever}, one column per metric, {@code search p50 ms},
-     * {@code search p95 ms}, {@code p50 ms}, {@code p95 ms}, {@code documents scored} and {@code disk reads KiB/query},
-     * which is empty where the platform does not report the bytes read from storage. The search latencies leave
-     * out the loading of the stored documents of the hits, which the other latencies include. Each following line is a row, ended by {@code \n}. Numbers use a dot as decimal separator
-     * whatever the default locale. A field that contains a comma, a quote or a line break is quoted, with its quotes
-     * doubled, as in RFC 4180.
+     * <p>The lines and the cells are those of {@link #toMarkdown()}, each line ended by {@code \n}, the cell of an
+     * unavailable measure holding a placeholder. A field with a comma, a quote or a line break is quoted as in RFC 4180.
      *
      * @return the CSV text
      */
     public String toCsv() {
-        List<String> header = new ArrayList<>();
-        header.add(HEADER_RETRIEVER.toLowerCase(Locale.ROOT));
-        header.addAll(metrics);
-        header.addAll(List.of(
-                CSV_HEADER_SEARCH_MEDIAN,
-                CSV_HEADER_SEARCH_TAIL,
-                CSV_HEADER_MEDIAN,
-                CSV_HEADER_TAIL,
-                CSV_HEADER_SCORED,
-                CSV_HEADER_DISK_READS));
-        StringBuilder text = new StringBuilder(csvLine(header));
-        for (Row row : rows) {
-            List<String> fields = new ArrayList<>();
-            fields.add(row.retriever());
-            for (String metric : metrics) {
-                fields.add(format(CSV_QUALITY_FORMAT, row.quality().getOrDefault(metric, 0.0)));
-            }
-            for (Latency latency : List.of(row.searchLatency(), row.latency())) {
-                fields.add(format(CSV_LATENCY_FORMAT, milliseconds(latency.median())));
-                fields.add(format(CSV_LATENCY_FORMAT, milliseconds(latency.tail())));
-            }
-            fields.add(format(CSV_COUNT_FORMAT, row.meanScored()));
-            fields.add(diskReads(row, CSV_COUNT_FORMAT, CSV_UNAVAILABLE));
-            text.append(csvLine(fields));
-        }
+        var text = new StringBuilder(csvLine(header()));
+        rows.forEach(row -> text.append(csvLine(cells(row))));
         return text.toString();
+    }
+
+    private List<String> header() {
+        var header = new ArrayList<String>();
+        header.add(Messages.get("benchmark.retriever"));
+        header.addAll(metrics);
+        MEASURE_HEADERS.forEach(measure -> header.add(Messages.get("benchmark." + measure)));
+        return header;
+    }
+
+    private List<String> cells(Row row) {
+        var cells = new ArrayList<String>();
+        cells.add(row.retriever());
+        metrics.forEach(metric -> cells.add(
+                format(QUALITY_FORMAT, Objects.requireNonNull(row.quality().get(metric)))));
+        for (var latency : List.of(row.searchLatency(), row.latency())) {
+            cells.add(format(LATENCY_FORMAT, Formats.milliseconds(latency.median())));
+            cells.add(format(LATENCY_FORMAT, Formats.milliseconds(latency.tail())));
+        }
+        cells.add(format(SCORED_FORMAT, row.meanScored()));
+        cells.add(
+                row.bytesReadPerQuery().isPresent()
+                        ? format(DISK_READS_FORMAT, row.bytesReadPerQuery().getAsDouble() / BYTES_PER_KIBIBYTE)
+                        : Messages.get("unavailable"));
+        return cells;
     }
 
     private static String csvLine(List<String> fields) {
@@ -209,16 +194,6 @@ public record BenchmarkReport(String dataset, int documents, int queries, List<S
     private static String csvField(String field) {
         boolean special = field.chars().anyMatch(character -> CSV_SPECIAL_CHARACTERS.indexOf(character) >= 0);
         return special ? CSV_QUOTE + field.replace(CSV_QUOTE, CSV_ESCAPED_QUOTE) + CSV_QUOTE : field;
-    }
-
-    private static String diskReads(Row row, String pattern, String unavailable) {
-        return row.bytesReadPerQuery().isPresent()
-                ? format(pattern, row.bytesReadPerQuery().getAsDouble() / BYTES_PER_KIBIBYTE)
-                : unavailable;
-    }
-
-    private static double milliseconds(Duration duration) {
-        return duration.toNanos() / NANOS_PER_MILLISECOND;
     }
 
     private static String format(String pattern, double value) {

@@ -5,38 +5,33 @@
 package io.github.mourtazaakil.ladr4j.bench.run;
 
 import io.github.mourtazaakil.ladr4j.bench.beir.BeirDataset;
+import io.github.mourtazaakil.ladr4j.bench.beir.Qrels;
 import io.github.mourtazaakil.ladr4j.bench.metric.Metric;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Request;
-import io.github.mourtazaakil.ladr4j.core.retrieval.Response;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
-import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.OptionalDouble;
 import java.util.OptionalLong;
+import java.util.stream.Collectors;
 
 /**
  * Runs retrievers over every query of a dataset, one query at a time, and measures their quality, latency and cost.
  *
- * <p>Each retriever first answers a few warm-up queries, which are not measured, so that the JIT compiler is in the same
- * state for every retriever. The warm-up queries should not be measured ones: the pages they read would then be in the
- * page cache when the same queries are measured, which hides the cost of reading the index from the disk when it does
- * not fit in memory. {@link #run(BeirDataset, List, Map, List)} takes queries kept apart for that purpose.
+ * <p>Every retriever answers a few warm-up queries before any is measured, so that the JIT compiler is in the same state
+ * for all and measuring one never favors the others still cold. The warm-up queries should not be measured ones: the
+ * pages they read would be in the page cache when the same queries are measured, which hides the cost of reading an
+ * index that does not fit in memory. {@link #run(BeirDataset, List, Map, List)} takes queries kept apart for that
+ * purpose.
  *
- * <p>All the retrievers are warmed up before any is measured, so that they share the compiled code of Lucene. They also
- * share the page cache, which is a bias when memory is limited: what one retriever read is then evicted, or kept, to the
- * benefit or the cost of the next. To compare methods on a machine whose memory is smaller than the index, run one
- * method per JVM, each with its own page cache.
+ * <p>The retrievers also share the page cache, which is a bias when memory is limited: what one retriever read is then
+ * evicted, or kept, to the benefit or the cost of the next. To compare methods on a machine whose memory is smaller
+ * than the index, run one method per JVM, each with its own page cache.
  */
 public final class Benchmark {
-
-    private static final double MEDIAN = 0.50;
-    private static final double TAIL = 0.95;
 
     private final Config config;
 
@@ -62,6 +57,8 @@ public final class Benchmark {
      * @param retrievers the retrievers to compare, by name, in report order
      * @param metrics the quality metrics to compute
      * @return the report
+     * @throws NullPointerException if an argument is {@code null}
+     * @throws IllegalArgumentException if {@code metrics} is empty or a metric has a cutoff above the configured limit
      */
     public BenchmarkReport run(BeirDataset dataset, Map<String, Retriever> retrievers, List<Metric> metrics) {
         return run(dataset, List.of(), retrievers, metrics);
@@ -71,92 +68,92 @@ public final class Benchmark {
      * Runs retrievers over a dataset whose corpus they search.
      *
      * @param dataset the dataset: its queries and relevance judgments
-     * @param spareQueries the texts of queries that are not in the dataset, to warm up on without touching what is
-     *     measured, see {@link BeirDataset#spareQueries(BeirDataset)}; if there are fewer than the configured number
-     *     of warm-up queries, all of them are used, and if there are none the retrievers warm up on the first queries
-     *     of the dataset by id
+     * @param spareQueries the texts of queries to warm up on, see {@link BeirDataset#spareQueries(BeirDataset)}; if
+     *     there are none, the first queries of the dataset by id are used
      * @param retrievers the retrievers to compare, by name, in report order
      * @param metrics the quality metrics to compute
      * @return the report
+     * @throws NullPointerException if an argument is {@code null}
+     * @throws IllegalArgumentException if {@code metrics} is empty or a metric has a cutoff above the configured limit
      */
     public BenchmarkReport run(
             BeirDataset dataset, List<String> spareQueries, Map<String, Retriever> retrievers, List<Metric> metrics) {
-        // Every retriever is warmed up before any is measured: they share the JIT-compiled code of Lucene and the
-        // page cache, so measuring one while the others are still cold would favor the last ones.
-        List<String> warmUp = spareQueries.isEmpty() ? firstQueries(dataset) : spareQueries;
+        Objects.requireNonNull(dataset, "dataset");
+        Objects.requireNonNull(spareQueries, "spareQueries");
+        Objects.requireNonNull(retrievers, "retrievers");
+        requireMeasurable(Objects.requireNonNull(metrics, "metrics"));
+        var warmUp = (spareQueries.isEmpty() ? dataset.queries().values() : spareQueries)
+                .stream().limit(config.warmupQueries()).toList();
         retrievers.values().forEach(retriever -> warmUp(retriever, warmUp));
-        List<BenchmarkReport.Row> rows = new ArrayList<>(retrievers.size());
+        var rows = new ArrayList<BenchmarkReport.Row>(retrievers.size());
         retrievers.forEach((name, retriever) -> rows.add(measure(name, retriever, dataset, metrics)));
         return new BenchmarkReport(
-                dataset.name(), dataset.corpus().size(), dataset.queries().size(), metricNames(metrics), rows);
+                dataset.name(),
+                dataset.corpus().size(),
+                dataset.queries().size(),
+                metrics.stream().map(Metric::name).toList(),
+                rows);
     }
 
-    // The map of a dataset has no order of its own: sorting by id makes the warm-up queries the same in every run.
-    private static List<String> firstQueries(BeirDataset dataset) {
-        return dataset.queries().entrySet().stream()
-                .sorted(Map.Entry.comparingByKey())
-                .map(Map.Entry::getValue)
-                .toList();
+    private void requireMeasurable(List<Metric> metrics) {
+        if (metrics.isEmpty()) {
+            throw new IllegalArgumentException("metrics must not be empty");
+        }
+        for (var metric : metrics) {
+            if (metric.k() > config.limit()) {
+                throw new IllegalArgumentException("metric " + metric.name() + " needs limit >= " + metric.k()
+                        + ", but limit is " + config.limit());
+            }
+        }
     }
 
     private void warmUp(Retriever retriever, List<String> queries) {
-        queries.stream()
-                .limit(config.warmupQueries())
-                .forEach(query -> retriever.retrieve(Request.of(query, config.limit())));
+        queries.forEach(query -> retriever.retrieve(Request.of(query, config.limit())));
     }
 
     private BenchmarkReport.Row measure(String name, Retriever retriever, BeirDataset dataset, List<Metric> metrics) {
-        List<Map.Entry<String, String>> queries = List.copyOf(dataset.queries().entrySet());
-
-        Map<String, List<String>> rankings = new HashMap<>();
+        var queries = dataset.queries();
+        var rankings = new HashMap<String, List<String>>();
         long[] nanos = new long[queries.size()];
         long[] searchNanos = new long[queries.size()];
         long scored = 0;
-        OptionalLong readBefore = ProcessIo.readBytes();
-        for (int index = 0; index < queries.size(); index++) {
-            Map.Entry<String, String> query = queries.get(index);
-            Response response = retriever.retrieve(Request.of(query.getValue(), config.limit()));
-            nanos[index] = response.statistics().duration().toNanos();
-            searchNanos[index] = response.statistics().searchDuration().toNanos();
-            scored += response.statistics().scored();
+        int index = 0;
+        var readBefore = ProcessIo.readBytes();
+        for (var query : queries.entrySet()) {
+            var response = retriever.retrieve(Request.of(query.getValue(), config.limit()));
+            var statistics = response.statistics();
+            nanos[index] = statistics.duration().toNanos();
+            searchNanos[index++] = statistics.searchDuration().toNanos();
+            scored += statistics.scored();
             rankings.put(
                     query.getKey(),
                     response.hits().stream().map(hit -> hit.document().id()).toList());
         }
-
-        OptionalLong readAfter = ProcessIo.readBytes();
-        OptionalDouble diskReads = readBefore.isPresent() && readAfter.isPresent()
-                ? OptionalDouble.of((double) (readAfter.getAsLong() - readBefore.getAsLong()) / queries.size())
-                : OptionalDouble.empty();
-
-        Map<String, Double> quality = new LinkedHashMap<>();
-        for (Metric metric : metrics) {
-            quality.put(metric.name(), dataset.qrels().mean(metric, rankings));
-        }
+        var readAfter = ProcessIo.readBytes();
         return new BenchmarkReport.Row(
-                name, quality, latency(searchNanos), latency(nanos), (double) scored / queries.size(), diskReads);
+                name,
+                quality(dataset.qrels(), metrics, rankings),
+                BenchmarkReport.Latency.of(searchNanos),
+                BenchmarkReport.Latency.of(nanos),
+                (double) scored / queries.size(),
+                diskReadsPerQuery(readBefore, readAfter, queries.size()));
     }
 
-    private static BenchmarkReport.Latency latency(long[] nanos) {
-        Arrays.sort(nanos);
-        return new BenchmarkReport.Latency(
-                Duration.ofNanos(percentile(nanos, MEDIAN)), Duration.ofNanos(percentile(nanos, TAIL)));
+    private static Map<String, Double> quality(Qrels qrels, List<Metric> metrics, Map<String, List<String>> rankings) {
+        return metrics.stream().collect(Collectors.toMap(Metric::name, metric -> qrels.mean(metric, rankings)));
     }
 
-    private static List<String> metricNames(List<Metric> metrics) {
-        return metrics.stream().map(Metric::name).toList();
-    }
-
-    // Nearest-rank percentile of sorted values.
-    private static long percentile(long[] sorted, double fraction) {
-        int rank = (int) Math.ceil(fraction * sorted.length);
-        return sorted[Math.max(0, rank - 1)];
+    private static OptionalDouble diskReadsPerQuery(OptionalLong before, OptionalLong after, int queries) {
+        return before.isPresent() && after.isPresent()
+                ? OptionalDouble.of((double) (after.getAsLong() - before.getAsLong()) / queries)
+                : OptionalDouble.empty();
     }
 
     /**
      * The configuration of a {@link Benchmark}.
      *
-     * @param limit the number of hits requested per query; at least the largest cutoff of the metrics
+     * @param limit the number of hits requested per query; at least the largest cutoff of the metrics, which
+     *     {@code run} checks
      * @param warmupQueries the most queries each retriever answers before any retriever is measured; a longer warm-up
      *     brings the page cache to a steady state when the index does not fit in memory
      */

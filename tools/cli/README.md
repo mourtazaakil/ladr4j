@@ -139,7 +139,7 @@ It also takes `--model` and `--cache`, described above.
 | `--warmup` | 100 | Queries each method answers, unmeasured, before any method is measured. When `--queries` leaves queries out, these are queries that are not measured (the last ones by id); otherwise they are the first measured ones. Raise it to bring the page cache to a steady state. |
 | `--limit` | 100 | Hits requested per query. Keep it at least 100 so that Recall@100 is meaningful. |
 | `--sweep` | off | Run each method over a grid of its own parameters instead of its defaults, so that methods are compared as quality/latency curves (see below). |
-| `--csv <file>` | none | Also write the results to this CSV file: `retriever`, one column per metric, `search p50 ms`, `search p95 ms`, `p50 ms`, `p95 ms`, `documents scored`, `disk reads KiB/query` (empty where the platform does not report it). |
+| `--csv <file>` | none | Also write the results to this CSV file, with the columns and the cells of the Markdown table (`n/a` where the platform does not report the disk reads). |
 
 With `--documents`, the distractors are sampled, so absolute scores are higher than on the full corpus: compare methods
 only on the same subset. A subset needs no new encoding once the full dataset has been encoded.
