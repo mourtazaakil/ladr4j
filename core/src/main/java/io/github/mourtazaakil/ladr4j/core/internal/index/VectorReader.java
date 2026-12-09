@@ -78,15 +78,6 @@ public final class VectorReader {
         return vector == null ? null : vector.clone();
     }
 
-    /**
-     * Returns the similarity function of the corpus.
-     *
-     * @return the similarity function
-     */
-    public VectorSimilarityFunction similarity() {
-        return snapshot.similarity();
-    }
-
     // Returns Lucene's buffer, which the next read overwrites.
     private float @Nullable [] read(int ordinal) throws IOException {
         int doc = snapshot.doc(ordinal);
