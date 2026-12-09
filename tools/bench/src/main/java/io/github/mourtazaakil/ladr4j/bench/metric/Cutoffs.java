@@ -4,6 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.bench.metric;
 
+import io.github.mourtazaakil.ladr4j.core.internal.util.Arguments;
 import java.util.Map;
 
 /** What the metrics of this package share: the cutoff and the reading of a judgment. */
@@ -32,10 +33,7 @@ final class Cutoffs {
      * @throws IllegalArgumentException if {@code k} is zero or negative
      */
     static int require(int k) {
-        if (k <= 0) {
-            throw new IllegalArgumentException("k must be positive, but was " + k);
-        }
-        return k;
+        return Arguments.requirePositive(k, "k");
     }
 
     /** Returns the gain of a document: its judgment when strictly positive, else zero. */

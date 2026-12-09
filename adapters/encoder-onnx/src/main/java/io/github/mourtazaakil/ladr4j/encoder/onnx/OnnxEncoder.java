@@ -5,7 +5,7 @@
 package io.github.mourtazaakil.ladr4j.encoder.onnx;
 
 import io.github.mourtazaakil.ladr4j.core.corpus.Encoder;
-import io.github.mourtazaakil.ladr4j.encoder.onnx.internal.Arguments;
+import io.github.mourtazaakil.ladr4j.core.internal.util.Arguments;
 import io.github.mourtazaakil.ladr4j.encoder.onnx.internal.Embeddings;
 import io.github.mourtazaakil.ladr4j.encoder.onnx.internal.Inference;
 import io.github.mourtazaakil.ladr4j.encoder.onnx.internal.ModelFiles;

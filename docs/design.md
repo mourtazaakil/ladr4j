@@ -97,7 +97,8 @@ documents scored, iterations, duration, and the search duration, which stops bef
 `core` depends on Lucene, the OpenTelemetry API, the SLF4J API and JSpecify only. The public API lives in two exported
 packages, `core.corpus` (`Corpus`, `VectorIndex`, `Document`, `Encoder`) and `core.retrieval` (the retrievers,
 `Request`, `Response`, `Hit`, `Filter`); `retrieval` depends on `corpus`, never the reverse. Everything else is in
-`core.internal.*`, which `module-info.java` does not export.
+`core.internal.*`, which `module-info.java` does not export, except `core.internal.util` (argument checks) to the
+ladr4j modules that use it.
 
 * The `Encoder` port turns text into vectors (`encodeQuery`, `encodePassages`, `dimension`, `similarity`); the core
   never depends on an implementation: `OnnxEncoder` runs a model locally, `Langchain4jEncoder` and `SpringAiEncoder`

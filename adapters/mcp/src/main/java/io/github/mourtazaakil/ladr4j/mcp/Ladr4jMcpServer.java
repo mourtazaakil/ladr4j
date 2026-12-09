@@ -4,6 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.mcp;
 
+import io.github.mourtazaakil.ladr4j.core.internal.util.Arguments;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
 import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.server.McpServer;
@@ -193,18 +194,9 @@ public final class Ladr4jMcpServer implements AutoCloseable {
          *     strictly positive, or if {@code maxLimit} is smaller than {@code defaultLimit}
          */
         public Config {
-            Objects.requireNonNull(name, "name");
-            Objects.requireNonNull(version, "version");
-            if (name.isBlank()) {
-                throw new IllegalArgumentException("name must not be blank");
-            }
-            if (version.isBlank()) {
-                throw new IllegalArgumentException("version must not be blank");
-            }
-            if (defaultLimit < 1) {
-                throw new IllegalArgumentException(
-                        String.format(Locale.ROOT, "defaultLimit must be strictly positive, got %d", defaultLimit));
-            }
+            Arguments.requireNonBlank(name, "name");
+            Arguments.requireNonBlank(version, "version");
+            Arguments.requirePositive(defaultLimit, "defaultLimit");
             if (maxLimit < defaultLimit) {
                 throw new IllegalArgumentException(String.format(
                         Locale.ROOT, "maxLimit must be at least defaultLimit (%d), got %d", defaultLimit, maxLimit));

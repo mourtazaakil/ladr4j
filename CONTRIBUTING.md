@@ -39,7 +39,7 @@ once into `~/.cache/ladr4j`.
 * Every package is `@NullMarked` (JSpecify) in its `package-info.java`; Error Prone and NullAway run with `-Xlint:all -Werror`.
 * Spotless (palantir-java-format) formats the code.
 * Only `core.corpus` and `core.retrieval` are exported; shared code lives in `core.internal.*`, which `module-info.java`
-  does not export.
+  does not export, except `core.internal.util` (argument checks) to the ladr4j modules that use it.
 * Names follow the JDK and Lucene: `AdaptiveLadrRetriever`, `Bm25Retriever`, `dimension()`; factories are `of`, `open`
   or `create`; configuration is an immutable `Config` record nested in the type it configures.
 * I/O failures surface as `UncheckedIOException`; `Optional` is a return type only.

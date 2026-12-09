@@ -7,6 +7,7 @@ package io.github.mourtazaakil.ladr4j.bench.run;
 import io.github.mourtazaakil.ladr4j.bench.beir.BeirDataset;
 import io.github.mourtazaakil.ladr4j.bench.beir.Qrels;
 import io.github.mourtazaakil.ladr4j.bench.metric.Metric;
+import io.github.mourtazaakil.ladr4j.core.internal.util.Arguments;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Request;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
 import java.util.ArrayList;
@@ -171,9 +172,7 @@ public final class Benchmark {
          * @throws IllegalArgumentException if {@code limit} is not strictly positive or {@code warmupQueries} is negative
          */
         public Config {
-            if (limit <= 0) {
-                throw new IllegalArgumentException("limit must be positive, but was " + limit);
-            }
+            Arguments.requirePositive(limit, "limit");
             if (warmupQueries < 0) {
                 throw new IllegalArgumentException("warmupQueries must not be negative, but was " + warmupQueries);
             }

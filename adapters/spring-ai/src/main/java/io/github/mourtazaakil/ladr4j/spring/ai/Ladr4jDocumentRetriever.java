@@ -4,6 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.spring.ai;
 
+import io.github.mourtazaakil.ladr4j.core.internal.util.Arguments;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Hit;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Request;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
@@ -64,9 +65,7 @@ public final class Ladr4jDocumentRetriever implements DocumentRetriever {
      */
     public static Ladr4jDocumentRetriever of(Retriever retriever, int limit) {
         Objects.requireNonNull(retriever, "retriever");
-        if (limit <= 0) {
-            throw new IllegalArgumentException("limit must be positive, but was " + limit);
-        }
+        Arguments.requirePositive(limit, "limit");
         return new Ladr4jDocumentRetriever(retriever, limit);
     }
 

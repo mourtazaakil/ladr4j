@@ -5,6 +5,7 @@
 package io.github.mourtazaakil.ladr4j.bench.beir;
 
 import io.github.mourtazaakil.ladr4j.core.corpus.Document;
+import io.github.mourtazaakil.ladr4j.core.internal.util.Arguments;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -76,10 +77,7 @@ public record BeirDataset(String name, List<Document> corpus, Map<String, String
      *     query that is not in {@code queries}
      */
     public BeirDataset {
-        Objects.requireNonNull(name, "name");
-        if (name.isBlank()) {
-            throw new IllegalArgumentException("name must not be blank");
-        }
+        Arguments.requireNonBlank(name, "name");
         corpus = List.copyOf(Objects.requireNonNull(corpus, "corpus"));
         queries = Collections.unmodifiableMap(new TreeMap<>(Objects.requireNonNull(queries, "queries")));
         if (queries.isEmpty()) {

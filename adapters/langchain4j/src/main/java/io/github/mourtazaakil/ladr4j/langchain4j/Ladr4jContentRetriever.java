@@ -11,6 +11,7 @@ import dev.langchain4j.rag.content.ContentMetadata;
 import dev.langchain4j.rag.content.retriever.ContentRetriever;
 import dev.langchain4j.rag.query.Query;
 import io.github.mourtazaakil.ladr4j.core.corpus.Document;
+import io.github.mourtazaakil.ladr4j.core.internal.util.Arguments;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Hit;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Request;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
@@ -83,9 +84,7 @@ public final class Ladr4jContentRetriever implements ContentRetriever {
      */
     public static Ladr4jContentRetriever of(Retriever retriever, int limit) {
         Objects.requireNonNull(retriever, "retriever");
-        if (limit <= 0) {
-            throw new IllegalArgumentException("limit must be positive, but was " + limit);
-        }
+        Arguments.requirePositive(limit, "limit");
         return new Ladr4jContentRetriever(retriever, limit);
     }
 
