@@ -4,11 +4,16 @@
  */
 package io.github.mourtazaakil.ladr4j.cli.option;
 
+import io.github.mourtazaakil.ladr4j.cli.Messages;
 import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
 import io.github.mourtazaakil.ladr4j.encoder.onnx.OnnxEncoder;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Locale;
+import org.apache.lucene.index.DirectoryReader;
+import org.apache.lucene.store.Directory;
+import org.apache.lucene.store.FSDirectory;
 import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Option;
 
@@ -34,6 +39,9 @@ public final class CorpusOptions {
      * @return the corpus and its encoder
      */
     public OpenedCorpus open(ModelOptions modelOptions) {
+        // Before the encoder: opening it may download a model, which a bad option must not wait for.
+        graphOptions.check();
+        vectorIndexOptions.check();
         OnnxEncoder encoder = modelOptions.openEncoder();
         try {
             Corpus.Config config = vectorIndexOptions.applyTo(graphOptions.applyTo(Corpus.Config.of(encoder)));
@@ -45,18 +53,30 @@ public final class CorpusOptions {
     }
 
     /**
-     * Opens a corpus that must already exist, so that a mistyped directory is an error rather than an empty corpus.
+     * Opens a corpus that must already exist, so that a mistyped directory is an error rather than an empty corpus. The
+     * graph degree and the vector indexes must be repeated as they were when it was created.
      *
      * @param modelOptions where the encoder of the corpus comes from
      * @return the corpus and its encoder
-     * @throws IllegalArgumentException if the directory does not exist
+     * @throws IllegalArgumentException if the directory holds no index
      */
     public OpenedCorpus openExisting(ModelOptions modelOptions) {
-        if (!Files.isDirectory(corpus)) {
-            throw new IllegalArgumentException(String.format(
-                    Locale.ROOT, "there is no corpus at %s: create one with the 'index' command", corpus));
+        if (!hasIndex()) {
+            throw new IllegalArgumentException(Messages.format("error.no-corpus", corpus));
         }
         return open(modelOptions);
+    }
+
+    // Checked on an existing directory only: opening a Lucene directory creates it.
+    private boolean hasIndex() {
+        if (!Files.isDirectory(corpus)) {
+            return false;
+        }
+        try (Directory directory = FSDirectory.open(corpus)) {
+            return DirectoryReader.indexExists(directory);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /**

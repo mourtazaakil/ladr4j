@@ -21,6 +21,7 @@ import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.apache.lucene.index.VectorSimilarityFunction;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -81,13 +82,13 @@ class BenchCommandTest {
 
     @Test
     void aSelectionOfMethodsNeedsOnlyTheCorporaOfThoseMethods() {
-        assertThat(BenchCorpus.needed(List.of(RetrieverStrategy.HNSW_DENSE, RetrieverStrategy.RRF_HYBRID)))
+        assertThat(BenchCorpus.needed(Set.of(RetrieverStrategy.HNSW_DENSE, RetrieverStrategy.RRF_HYBRID)))
                 .containsExactly(BenchCorpus.HNSW);
-        assertThat(BenchCorpus.needed(List.of(RetrieverStrategy.BM25, RetrieverStrategy.ADAPTIVE_LADR)))
+        assertThat(BenchCorpus.needed(Set.of(RetrieverStrategy.BM25, RetrieverStrategy.ADAPTIVE_LADR)))
                 .containsExactly(BenchCorpus.DEFAULT);
-        assertThat(BenchCorpus.needed(List.of(RetrieverStrategy.BM25, RetrieverStrategy.RRF_HYBRID)))
+        assertThat(BenchCorpus.needed(Set.of(RetrieverStrategy.BM25, RetrieverStrategy.RRF_HYBRID)))
                 .containsExactlyInAnyOrder(BenchCorpus.values());
-        assertThat(BenchCorpus.needed(List.of())).isEmpty();
+        assertThat(BenchCorpus.needed(Set.of())).isEmpty();
     }
 
     @Test
@@ -123,7 +124,7 @@ class BenchCommandTest {
                 corpora.put(kind, corpus);
             }
 
-            Map<String, Retriever> compared = BenchRetrievers.defaults(corpora, List.of(RetrieverStrategy.values()));
+            Map<String, Retriever> compared = BenchRetrievers.defaults(corpora, EnumSet.allOf(RetrieverStrategy.class));
             Map<String, Retriever> sweep = BenchRetrievers.sweep(corpora, 10, EnumSet.allOf(RetrieverStrategy.class));
 
             assertThat(compared)
@@ -132,7 +133,8 @@ class BenchCommandTest {
                             .toArray(String[]::new));
             assertThat(sweep).containsKeys(RetrieverStrategy.BM25.label(), RetrieverStrategy.EXACT_DENSE.label());
             assertThat(sweep.keySet()).anyMatch(label -> label.startsWith(RetrieverStrategy.HNSW_DENSE.label()));
-            Map<String, Retriever> hnswOnly = BenchRetrievers.defaults(corpora, List.of(RetrieverStrategy.HNSW_DENSE));
+            Map<String, Retriever> hnswOnly =
+                    BenchRetrievers.defaults(corpora, EnumSet.of(RetrieverStrategy.HNSW_DENSE));
             assertThat(hnswOnly).containsOnlyKeys(RetrieverStrategy.HNSW_DENSE.label());
             assertThat(BenchRetrievers.sweep(corpora, 10, EnumSet.of(RetrieverStrategy.BM25)))
                     .containsOnlyKeys(RetrieverStrategy.BM25.label());

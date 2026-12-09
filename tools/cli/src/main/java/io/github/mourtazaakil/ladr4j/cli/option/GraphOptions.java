@@ -13,7 +13,9 @@ public final class GraphOptions {
     /** Creates the options; picocli fills them from the command line. */
     public GraphOptions() {}
 
-    @Option(names = "--graph-degree")
+    private static final String OPTION = "--graph-degree";
+
+    @Option(names = OPTION)
     private int graphDegree = Corpus.Config.DEFAULT_GRAPH_DEGREE;
 
     /**
@@ -32,6 +34,16 @@ public final class GraphOptions {
      * @return the extended configuration
      */
     public Corpus.Config applyTo(Corpus.Config config) {
+        check();
         return config.withGraphDegree(graphDegree);
+    }
+
+    /**
+     * Checks the options, which needs no encoder.
+     *
+     * @throws IllegalArgumentException if the graph degree is not positive
+     */
+    public void check() {
+        OptionChecks.atLeast(OPTION, graphDegree, 1);
     }
 }

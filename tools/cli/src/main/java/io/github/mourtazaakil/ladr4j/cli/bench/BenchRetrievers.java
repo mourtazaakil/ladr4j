@@ -11,7 +11,6 @@ import io.github.mourtazaakil.ladr4j.core.retrieval.HnswDenseRetriever;
 import io.github.mourtazaakil.ladr4j.core.retrieval.ProactiveLadrRetriever;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
 import io.github.mourtazaakil.ladr4j.core.retrieval.RrfHybridRetriever;
-import java.util.Collection;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,9 +37,9 @@ final class BenchRetrievers {
     private BenchRetrievers() {}
 
     /** Creates the retrievers of the given strategies with their default parameters, each over the corpus it needs. */
-    static Map<String, Retriever> defaults(Map<BenchCorpus, Corpus> corpora, Collection<RetrieverStrategy> methods) {
+    static Map<String, Retriever> defaults(Map<BenchCorpus, Corpus> corpora, Set<RetrieverStrategy> methods) {
         Map<String, Retriever> retrievers = new LinkedHashMap<>();
-        for (RetrieverStrategy strategy : EnumSet.copyOf(methods)) {
+        for (RetrieverStrategy strategy : methods) {
             retrievers.put(
                     strategy.label(), strategy.create(BenchCorpus.of(strategy).in(corpora)));
         }

@@ -9,6 +9,7 @@ import io.github.mourtazaakil.ladr4j.cli.option.CorpusOptions;
 import io.github.mourtazaakil.ladr4j.cli.option.FilterParser;
 import io.github.mourtazaakil.ladr4j.cli.option.ModelOptions;
 import io.github.mourtazaakil.ladr4j.cli.option.OpenedCorpus;
+import io.github.mourtazaakil.ladr4j.cli.option.OptionChecks;
 import io.github.mourtazaakil.ladr4j.cli.option.RetrieverOptions;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Filter;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Hit;
@@ -16,7 +17,6 @@ import io.github.mourtazaakil.ladr4j.core.retrieval.Request;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
 import java.io.PrintWriter;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
@@ -33,6 +33,7 @@ public final class SearchCommand implements Runnable {
 
     private static final String WORD_SEPARATOR = " ";
     private static final int DEFAULT_LIMIT = 5;
+    private static final int PREVIEW_LENGTH = 120;
 
     @Spec
     @SuppressWarnings("NullAway.Init") // Injected by picocli before call() runs.
@@ -58,6 +59,7 @@ public final class SearchCommand implements Runnable {
 
     @Override
     public void run() {
+        OptionChecks.atLeast("--limit", limit, 1);
         PrintWriter out = spec.commandLine().getOut();
         Request request = Request.of(String.join(WORD_SEPARATOR, query), limit);
         Optional<Filter> filter = FilterParser.parse(filters);
@@ -71,15 +73,21 @@ public final class SearchCommand implements Runnable {
             }
             for (int index = 0; index < hits.size(); index++) {
                 Hit hit = hits.get(index);
-                out.printf(
-                        Locale.ROOT,
-                        "%2d  %.4f  %s  %s%n",
+                out.print(Messages.format(
+                        "search.hit",
                         index + 1,
                         hit.score(),
                         hit.document().id(),
-                        hit.document().text().lines().findFirst().orElse(""));
+                        preview(hit.document().text())));
             }
             out.flush();
         }
+    }
+
+    // The first line only, and no more than fits a line of a terminal beside the score and the id.
+    private static String preview(String text) {
+        int end = text.indexOf('\n');
+        return text.substring(0, Math.min(end < 0 ? text.length() : end, PREVIEW_LENGTH))
+                .stripTrailing();
     }
 }

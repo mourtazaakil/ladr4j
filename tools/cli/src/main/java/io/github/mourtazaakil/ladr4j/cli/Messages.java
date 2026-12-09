@@ -6,6 +6,7 @@ package io.github.mourtazaakil.ladr4j.cli;
 
 import java.util.Locale;
 import java.util.ResourceBundle;
+import org.jspecify.annotations.Nullable;
 
 /** The sentences the commands print, kept with the help texts in one resource bundle. */
 public final class Messages {
@@ -25,7 +26,7 @@ public final class Messages {
      * @param arguments the values to insert
      * @return the text
      */
-    public static String format(String key, Object... arguments) {
+    public static String format(String key, @Nullable Object... arguments) {
         return String.format(Locale.ROOT, BUNDLE.getString(key), arguments);
     }
 }

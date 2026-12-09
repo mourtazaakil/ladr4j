@@ -4,6 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.cli.option;
 
+import io.github.mourtazaakil.ladr4j.cli.Messages;
 import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
 import io.github.mourtazaakil.ladr4j.core.corpus.VectorIndex;
 import java.util.Arrays;
@@ -30,10 +31,19 @@ public final class VectorIndexOptions {
      * @throws IllegalArgumentException if no index was chosen
      */
     public Corpus.Config applyTo(Corpus.Config config) {
-        if (vectorIndexes.isEmpty()) {
-            throw new IllegalArgumentException("--vector-indexes needs at least one index");
-        }
+        check();
         VectorIndex[] indexes = vectorIndexes.toArray(VectorIndex[]::new);
         return config.withVectorIndexes(indexes[0], Arrays.copyOfRange(indexes, 1, indexes.length));
+    }
+
+    /**
+     * Checks the options, which needs no encoder.
+     *
+     * @throws IllegalArgumentException if no index was chosen
+     */
+    public void check() {
+        if (vectorIndexes.isEmpty()) {
+            throw new IllegalArgumentException(Messages.format("error.vector-indexes-empty"));
+        }
     }
 }

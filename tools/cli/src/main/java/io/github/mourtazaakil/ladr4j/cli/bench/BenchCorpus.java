@@ -6,7 +6,6 @@ package io.github.mourtazaakil.ladr4j.cli.bench;
 
 import io.github.mourtazaakil.ladr4j.cli.option.RetrieverStrategy;
 import io.github.mourtazaakil.ladr4j.core.corpus.VectorIndex;
-import java.util.Collection;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
@@ -89,7 +88,7 @@ enum BenchCorpus {
      * Returns the corpora that some strategies need, so that a run of a few methods opens nothing else: a corpus is
      * held on the heap and in the page cache, and the other methods must not compete with the one measured for them.
      */
-    static Set<BenchCorpus> needed(Collection<RetrieverStrategy> strategies) {
+    static Set<BenchCorpus> needed(Set<RetrieverStrategy> strategies) {
         Set<BenchCorpus> needed = EnumSet.noneOf(BenchCorpus.class);
         strategies.forEach(strategy -> needed.add(of(strategy)));
         return needed;

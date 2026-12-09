@@ -105,7 +105,7 @@ Declare it in the agent, for example in Claude Desktop's `claude_desktop_config.
 
 or in Claude Code: `claude mcp add ladr4j -- /path/to/ladr4j serve --corpus /path/to/corpus`.
 
-Only one process may have a corpus open at a time: stop `serve` before running `index` on the same corpus.
+Only one process may have a corpus open at a time, whichever command opens it (`index`, `search` and `serve` all do): stop `serve` before running `index` or `search` on the same corpus. `search` and `serve` need the `--graph-degree` and `--vector-indexes` the corpus was created with.
 
 ## `ladr4j bench`
 
