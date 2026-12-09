@@ -19,12 +19,16 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import org.apache.lucene.index.DirectoryReader;
 import org.apache.lucene.index.IndexWriter;
 import org.apache.lucene.index.IndexWriterConfig;
 import org.apache.lucene.index.SegmentInfos;
 import org.apache.lucene.store.Directory;
 import org.apache.lucene.store.FSDirectory;
+import org.apache.lucene.store.IOContext;
+import org.apache.lucene.store.MMapDirectory;
+import org.apache.lucene.store.ReadAdvice;
 import org.apache.lucene.util.IOUtils;
 
 /**
@@ -35,6 +39,9 @@ public final class CorpusStore implements Closeable {
 
     private static final String LUCENE_DIRECTORY = "lucene";
     private static final String GRAPH_DIRECTORY = "graph";
+    // Lucene 10.6 does not advise the kernel that vectors are read at random, so each page fault reads ahead for
+    // nothing.
+    private static final List<String> VECTOR_SUFFIXES = List.of(".vec", ".vex");
 
     private final Corpus.Config config;
     private final CorpusWriter writer;
@@ -80,7 +87,7 @@ public final class CorpusStore implements Closeable {
         Directory graphDirectory = null;
         IndexWriter indexWriter = null;
         try {
-            luceneDirectory = FSDirectory.open(path.resolve(LUCENE_DIRECTORY));
+            luceneDirectory = openLuceneDirectory(path.resolve(LUCENE_DIRECTORY));
             graphDirectory = FSDirectory.open(path.resolve(GRAPH_DIRECTORY));
             boolean exists = DirectoryReader.indexExists(luceneDirectory);
             CommitData committed = exists
@@ -124,6 +131,18 @@ public final class CorpusStore implements Closeable {
             }
             throw (RuntimeException) e;
         }
+    }
+
+    // Searches read vectors at random; merges and flushes keep Lucene's default advice.
+    private static Directory openLuceneDirectory(Path path) throws IOException {
+        Directory directory = FSDirectory.open(path);
+        if (directory instanceof MMapDirectory mapped) {
+            mapped.setReadAdvice((name, context) -> context.context() == IOContext.Context.DEFAULT
+                            && VECTOR_SUFFIXES.stream().anyMatch(name::endsWith)
+                    ? Optional.of(ReadAdvice.RANDOM)
+                    : Optional.empty());
+        }
+        return directory;
     }
 
     /**

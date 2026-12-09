@@ -117,9 +117,9 @@ done
 * Warm up long enough to reach a steady state, with `--warmup`. With `--queries`, the warm-up queries are queries that
   are not measured, so the pages they bring in are not those of the measured queries. Without `--queries` there are no
   spare queries and the warm-up repeats the first measured ones, which leaves their pages in the cache.
-* Pass `-Dorg.apache.lucene.store.defaultReadAdvice=RANDOM` in `JAVA_OPTS`. Lucene 10.6 does not advise the kernel
-  that vector files are read at random, so each page fault also reads ahead up to 128 KiB that the query does not use:
-  on Quora, under a 1.2 GiB limit, HNSW read 72 MiB per query by default and 3.8 MiB with this setting.
+* Expect no read-ahead on vector files: the corpus opens them with random read advice, because Lucene 10.6 does not
+  advise the kernel itself and each page fault would read ahead up to 128 KiB that the query does not use. On Quora,
+  under a 1.2 GiB limit, HNSW read 72 MiB per query without it and 3.8 MiB with it.
 * Run every method under the same limit, heap and warm-up, and give them in the results. Between runs, drop the page
   cache (`echo 3 > /proc/sys/vm/drop_caches`, as root) so that each method starts from the same state.
 
