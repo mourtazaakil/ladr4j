@@ -32,16 +32,10 @@ import org.apache.lucene.index.VectorSimilarityFunction;
  * <p>Models come from a local directory ({@link #open(Path, Config)}) or from a {@link Model} preset, which is
  * downloaded once, verified and cached ({@link #open(Model, Path)}).
  *
- * <h2>Thread-safety</h2>
- *
- * <p>An encoder is safe for concurrent use by any number of threads. ONNX Runtime documents {@code OrtSession.run} as
- * thread-safe. The DJL {@code HuggingFaceTokenizer} is not documented as thread-safe, but its source shows that its
- * truncation and padding settings are written only while it is constructed, and that encoding only reads them and calls
- * the native tokenizer through a read-only handle, which the Rust {@code tokenizers} library supports from several
- * threads. The encoder therefore does not synchronize. {@link #close()} must not be called while another thread is
- * encoding.
- *
- * <p>An encoder holds native resources and must be closed.
+ * <p><b>Thread-safety.</b> An encoder is safe for concurrent use. {@code OrtSession.run} is documented as
+ * thread-safe; the DJL tokenizer is not, but it writes its settings only while it is constructed and then calls the
+ * native tokenizer through a read-only handle, so the encoder does not synchronize. An encoder holds native resources
+ * and must be closed, not while another thread is encoding.
  */
 public final class OnnxEncoder implements Encoder, AutoCloseable {
 
@@ -191,9 +185,8 @@ public final class OnnxEncoder implements Encoder, AutoCloseable {
     }
 
     /**
-     * Opens a {@linkplain Model preset}, downloading it into the default cache if it is not there yet.
-     *
-     * <p>The default cache is {@code .cache/ladr4j/models} in the user's home directory.
+     * Opens a {@linkplain Model preset}, downloading it into the default cache, {@code .cache/ladr4j/models} in the
+     * user's home directory, if it is not there yet.
      *
      * @param model the preset to open
      * @return an encoder configured with {@link Model#config()}, to close after use
@@ -209,11 +202,9 @@ public final class OnnxEncoder implements Encoder, AutoCloseable {
     /**
      * Opens a {@linkplain Model preset}, downloading it into a cache directory if it is not there yet.
      *
-     * <p>The files are stored under {@code <cacheDirectory>/<repository>/<revision>}. A file that is absent is
-     * downloaded from the Hugging Face Hub at the pinned revision, to a temporary file in the same directory; once its
-     * SHA-256 matches the one recorded in the preset it is moved atomically into place. A file that exists was
-     * therefore verified when it was downloaded, and is not downloaded again. Concurrent processes may download the same
-     * file; the last one wins, with identical content.
+     * <p>Files live under {@code <cacheDirectory>/<repository>/<revision>}. An absent file is downloaded at the pinned
+     * revision and moved atomically into place once its SHA-256 matches the preset's, so an existing file is already
+     * verified. Concurrent processes may download the same file; the last one wins, with identical content.
      *
      * @param model the preset to open
      * @param cacheDirectory the directory that holds downloaded models; created if absent
@@ -284,8 +275,7 @@ public final class OnnxEncoder implements Encoder, AutoCloseable {
     }
 
     /**
-     * Releases the ONNX Runtime session and the tokenizer. Closing an encoder that is already closed has no effect.
-     * Must not be called while another thread is encoding.
+     * Releases the ONNX Runtime session and the tokenizer; closing a closed encoder has no effect.
      */
     @Override
     public void close() {
@@ -295,7 +285,7 @@ public final class OnnxEncoder implements Encoder, AutoCloseable {
     private float[][] encodeBatch(String[] texts) {
         Inference.TokenVectors tokens = inference.run(texts);
         if (tokens.dimension() != dimension) {
-            throw new IllegalStateException("The model produced vectors of " + tokens.dimension() + " components, but "
+            throw new IllegalStateException("the model produced vectors of " + tokens.dimension() + " components, but "
                     + dimension + " were expected");
         }
         float[][] vectors = new float[texts.length][];
