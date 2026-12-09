@@ -141,8 +141,7 @@ public final class BenchCommand implements Callable<Integer> {
             pinQueries(queryEncoder, data, warmupQueries);
             out.printf(
                     Locale.ROOT,
-                    "Encoded %d vectors in %.1f s; %d served from the cache %s. Encoding is excluded from the"
-                            + " latencies below.%n%n",
+                    "Encoded %d vectors in %.1f s, %d cached in %s; encoding is not in the latencies.%n%n",
                     encoder.computedVectors(),
                     encoder.computingTime().toMillis() / MILLIS_PER_SECOND,
                     requested - encoder.computedVectors(),
@@ -198,7 +197,7 @@ public final class BenchCommand implements Callable<Integer> {
             } else {
                 out.printf(
                         Locale.ROOT,
-                        "Reusing the corpus %s (%d documents, %.1f MiB on disk); use --reindex to measure the build.%n%n",
+                        "Reusing %s (%d documents, %.1f MiB); --reindex measures the build.%n%n",
                         path,
                         corpus.size(),
                         IndexingReport.sizeOnDisk(path) / BYTES_PER_MEBIBYTE);

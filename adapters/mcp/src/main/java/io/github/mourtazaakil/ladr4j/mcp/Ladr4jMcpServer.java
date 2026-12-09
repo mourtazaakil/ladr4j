@@ -144,7 +144,7 @@ public final class Ladr4jMcpServer implements AutoCloseable {
     }
 
     private static String alreadyStarted() {
-        return "The server was already started or closed, or standard input was already served by this process";
+        return "The server was already started or closed, or standard input is already served";
     }
 
     /**

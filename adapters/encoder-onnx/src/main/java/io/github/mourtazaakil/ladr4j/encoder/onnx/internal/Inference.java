@@ -21,6 +21,7 @@ import java.nio.FloatBuffer;
 import java.nio.LongBuffer;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -169,9 +170,13 @@ public final class Inference implements AutoCloseable {
                 long[] outputShape = tensor.getInfo().getShape();
                 int outputDimension = Math.toIntExact(outputShape[OUTPUT_RANK - 1]);
                 if (hidden.length != batchSize * sequenceLength * outputDimension) {
-                    throw new IllegalStateException("The model output has " + hidden.length + " values, but "
-                            + batchSize + " texts of " + sequenceLength + " tokens of " + outputDimension
-                            + " components were expected");
+                    throw new IllegalStateException(String.format(
+                            Locale.ROOT,
+                            "The model output has %d values, expected %d texts x %d tokens x %d components",
+                            hidden.length,
+                            batchSize,
+                            sequenceLength,
+                            outputDimension));
                 }
                 return new TokenVectors(hidden, mask, sequenceLength, outputDimension);
             }
@@ -187,7 +192,7 @@ public final class Inference implements AutoCloseable {
                 || tensorInfo.type != OnnxJavaType.FLOAT
                 || tensorInfo.getShape().length != OUTPUT_RANK) {
             throw new IllegalArgumentException(
-                    "The first model output must be a float tensor shaped [batch, tokens, dimension], but was "
+                    "The model output must be a float [batch, tokens, dimension] tensor, but is "
                             + outputInfo.getInfo());
         }
         long[] shape = tensorInfo.getShape();

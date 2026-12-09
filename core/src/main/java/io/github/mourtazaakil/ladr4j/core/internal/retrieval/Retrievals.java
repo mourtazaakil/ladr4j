@@ -55,9 +55,8 @@ public final class Retrievals {
      */
     public static void requireVectorIndex(Corpus corpus, VectorIndex index, String retriever) {
         if (!corpus.config().vectorIndexes().contains(index)) {
-            throw new IllegalArgumentException(retriever + " needs the " + index + " vector index, but this corpus"
-                    + " maintains " + corpus.config().vectorIndexes() + "; create the corpus with"
-                    + " Corpus.Config.withVectorIndexes(...) including " + index);
+            throw new IllegalArgumentException(retriever + " needs the " + index + " vector index, but the corpus has "
+                    + corpus.config().vectorIndexes() + ": enable it in Corpus.Config.withVectorIndexes");
         }
     }
 

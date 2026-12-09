@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -91,8 +92,8 @@ public record CommitData(
     public static CommitData fromUserData(Map<String, String> userData) {
         int formatVersion = Integer.parseInt(required(userData, FORMAT_VERSION));
         if (formatVersion != FORMAT_VERSION_CURRENT) {
-            throw new IllegalStateException("unsupported corpus format version " + formatVersion
-                    + ", this release reads version " + FORMAT_VERSION_CURRENT);
+            throw new IllegalStateException(
+                    "unsupported corpus format " + formatVersion + ", expected " + FORMAT_VERSION_CURRENT);
         }
         return new CommitData(
                 formatVersion,
@@ -154,10 +155,12 @@ public record CommitData(
                 || similarity != newSimilarity
                 || !sameDegree
                 || !vectorIndexes.equals(newVectorIndexes)) {
-            throw new IllegalStateException("the corpus at " + path + " was created with dimension " + dimension
-                    + ", similarity " + similarity + ", graph degree " + degree + " and vector indexes "
-                    + vectorIndexes + ", but is opened with dimension " + newDimension + ", similarity "
-                    + newSimilarity + ", graph degree " + newDegree + " and vector indexes " + newVectorIndexes);
+            throw new IllegalStateException(String.format(
+                    Locale.ROOT,
+                    "the corpus at %s was created with %s but is opened with %s",
+                    path,
+                    describe(dimension, similarity, degree, vectorIndexes),
+                    describe(newDimension, newSimilarity, newDegree, newVectorIndexes)));
         }
     }
 
@@ -178,5 +181,16 @@ public record CommitData(
             throw new IllegalStateException("not a ladr4j corpus: the last commit has no '" + key + "'");
         }
         return value;
+    }
+
+    private static String describe(
+            int dimension, VectorSimilarityFunction similarity, int degree, Set<VectorIndex> indexes) {
+        return String.format(
+                Locale.ROOT,
+                "dimension %d, similarity %s, graph degree %d, vector indexes %s",
+                dimension,
+                similarity,
+                degree,
+                indexes);
     }
 }

@@ -35,8 +35,8 @@ final class PassageVectors {
             }
             for (float[] vector : batch) {
                 if (vector.length != encoder.dimension()) {
-                    throw new IllegalStateException("the encoder returned a vector of dimension " + vector.length
-                            + " instead of " + encoder.dimension());
+                    throw new IllegalStateException(
+                            "the encoder returned dimension " + vector.length + ", not " + encoder.dimension());
                 }
                 vectors.add(vector);
             }

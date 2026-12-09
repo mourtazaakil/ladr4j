@@ -81,8 +81,8 @@ record VectorFileHeader(int dimension, VectorSimilarityFunction similarity, long
     // Fails if the encoder does not produce the vectors the file holds.
     void requireMatch(Path file, Encoder encoder) {
         if (dimension != encoder.dimension()) {
-            throw new IllegalArgumentException("The vector cache " + file + " holds vectors of dimension " + dimension
-                    + ", but the encoder produces " + encoder.dimension());
+            throw new IllegalArgumentException("The vector cache " + file + " has dimension " + dimension
+                    + ", the encoder " + encoder.dimension());
         }
         if (similarity != encoder.similarity()) {
             throw new IllegalArgumentException("The vector cache " + file + " was written for the similarity "

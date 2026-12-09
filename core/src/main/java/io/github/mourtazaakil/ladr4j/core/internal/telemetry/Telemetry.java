@@ -45,7 +45,7 @@ public final class Telemetry {
                 .setUnit(TelemetryNames.SECONDS)
                 .build();
         this.retrieveScored = meter.histogramBuilder(TelemetryNames.RETRIEVE_SCORED)
-                .setDescription("Number of documents whose vector was compared to the query vector, per retrieval.")
+                .setDescription("Documents scored against the query vector, per retrieval.")
                 .setUnit(TelemetryNames.DOCUMENTS)
                 .ofLongs()
                 .build();
@@ -62,8 +62,7 @@ public final class Telemetry {
                 .setUnit(TelemetryNames.SECONDS)
                 .build();
         this.graphDuration = meter.histogramBuilder(TelemetryNames.GRAPH_DURATION)
-                .setDescription(
-                        "Duration of neighbor graph insertions and rebuilds, which follow the indexing of documents.")
+                .setDescription("Duration of neighbor graph insertions and rebuilds.")
                 .setUnit(TelemetryNames.SECONDS)
                 .build();
         this.mergeDuration = meter.histogramBuilder(TelemetryNames.MERGE_DURATION)
