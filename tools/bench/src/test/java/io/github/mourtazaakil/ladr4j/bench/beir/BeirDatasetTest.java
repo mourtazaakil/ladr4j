@@ -8,7 +8,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import io.github.mourtazaakil.ladr4j.core.corpus.Document;
+import java.io.IOException;
 import java.net.URISyntaxException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
@@ -18,6 +20,7 @@ import java.util.Objects;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class BeirDatasetTest {
 
@@ -50,9 +53,79 @@ class BeirDatasetTest {
     }
 
     @Test
+    void queriesAndJudgmentsIterateInIdOrder() {
+        var queries = Map.of("q3", "c", "q1", "a", "q2", "b");
+        var judgments = Map.of("q2", Map.of("d1", 1), "q3", Map.of("d1", 1), "q1", Map.of("d1", 1));
+        var data = new BeirDataset("sample", List.of(Document.of("d1", "t")), queries, new Qrels(judgments));
+
+        assertThat(data.queries().keySet()).containsExactly("q1", "q2", "q3");
+        assertThat(data.qrels().judgments().keySet()).containsExactly("q1", "q2", "q3");
+    }
+
+    @Test
+    void withQueryLimitKeepsTheFirstQueriesByIdAndTheirJudgments() {
+        var queries = Map.of("q3", "c", "q1", "a", "q2", "b");
+        var judgments = Map.of("q2", Map.of("d1", 1), "q3", Map.of("d1", 1), "q1", Map.of("d1", 1));
+        var data = new BeirDataset("sample", List.of(Document.of("d1", "t")), queries, new Qrels(judgments));
+
+        var limited = data.withQueryLimit(2);
+
+        assertThat(limited.queries().keySet()).containsExactly("q1", "q2");
+        assertThat(limited.qrels().judgments().keySet()).containsExactly("q1", "q2");
+        assertThat(data.withQueryLimit(3)).isSameAs(data);
+    }
+
+    @Test
+    void rejectsEmptyQueriesAndJudgmentsOfUnknownQueries() {
+        var corpus = List.of(Document.of("d1", "t"));
+        var qrels = new Qrels(Map.of("q1", Map.of("d1", 1)));
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new BeirDataset("sample", corpus, Map.of(), qrels))
+                .withMessageContaining("queries");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> new BeirDataset("sample", corpus, Map.of("q2", "x"), qrels))
+                .withMessageContaining("q1");
+    }
+
+    @Test
+    void readsJudgmentsWithoutHeaderLine(@TempDir Path directory) throws IOException {
+        write(directory, "corpus.jsonl", "{\"_id\":\"d1\",\"text\":\"t\"}\n");
+        write(directory, "queries.jsonl", "{\"_id\":\"q1\",\"text\":\"x\"}\n");
+        write(directory, "qrels/test.tsv", "q1\td1\t1\n");
+
+        var data = BeirDataset.load(directory, "test");
+
+        assertThat(data.qrels().forQuery("q1")).containsOnly(entry("d1", 1));
+    }
+
+    @Test
+    void rejectsMissingFieldsDuplicatesAndAnEmptySplit(@TempDir Path directory) throws IOException {
+        write(directory, "corpus.jsonl", "{\"_id\":\"d1\",\"text\":\"t\"}\n{\"text\":\"u\"}\n");
+        write(directory, "queries.jsonl", "{\"_id\":\"q1\",\"text\":\"x\"}\n");
+        write(directory, "qrels/test.tsv", "q1\td1\t1\n");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> BeirDataset.load(directory, "test"))
+                .withMessageContaining("corpus.jsonl:2")
+                .withMessageContaining("_id");
+
+        write(directory, "corpus.jsonl", "{\"_id\":\"d1\",\"text\":\"t\"}\n");
+        write(directory, "qrels/test.tsv", "q1\td1\t1\nq1\td1\t2\n");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> BeirDataset.load(directory, "test"))
+                .withMessageContaining("q1")
+                .withMessageContaining("d1");
+
+        write(directory, "qrels/test.tsv", "query-id\tcorpus-id\tscore\nother\td1\t1\n");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> BeirDataset.load(directory, "test"))
+                .withMessageContaining("test.tsv");
+    }
+
+    @Test
     void readsGradedJudgmentsOfTheSplit() {
-        assertThat(dataset.qrels().judgments("q1")).containsOnly(entry("d1", 2), entry("d2", 1), entry("d4", 0));
-        assertThat(dataset.qrels().judgments("q2")).containsOnly(entry("d3", 1));
+        assertThat(dataset.qrels().forQuery("q1")).containsOnly(entry("d1", 2), entry("d2", 1), entry("d4", 0));
+        assertThat(dataset.qrels().forQuery("q2")).containsOnly(entry("d3", 1));
     }
 
     @Test
@@ -97,6 +170,12 @@ class BeirDatasetTest {
 
         assertThat(all.spareQueries(all.withQueryLimit(2))).containsExactly("four", "three");
         assertThat(all.spareQueries(all)).isEmpty();
+    }
+
+    private static void write(Path directory, String name, String content) throws IOException {
+        var file = directory.resolve(name);
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, content);
     }
 
     private static BeirDataset sample() {

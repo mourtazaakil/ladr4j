@@ -76,6 +76,27 @@ class BeirDownloaderTest {
     }
 
     @Test
+    void reusesACompleteDatasetWithoutDownloading() throws IOException {
+        var cached = cache.resolve(DATASET);
+        Files.createDirectories(cached);
+        Files.writeString(cached.resolve("corpus.jsonl"), "{}");
+        Files.writeString(cached.resolve("queries.jsonl"), "{}");
+        status = 500;
+
+        assertThat(downloader.download(DATASET, cache, null)).isEqualTo(cached);
+    }
+
+    @Test
+    void downloadsAgainWhenTheCachedDirectoryIsEmpty() throws IOException {
+        Files.createDirectories(cache.resolve(DATASET));
+        archive = zip("tiny/corpus.jsonl", "{}");
+
+        var directory = downloader.download(DATASET, cache, null);
+
+        assertThat(directory.resolve("corpus.jsonl")).hasContent("{}");
+    }
+
+    @Test
     void leavesNothingInTheCacheWhenTheChecksumDoesNotMatch() throws IOException {
         archive = zip("tiny/corpus.jsonl", "{}");
 

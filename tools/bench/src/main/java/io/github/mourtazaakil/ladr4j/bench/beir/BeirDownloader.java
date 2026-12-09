@@ -60,7 +60,7 @@ final class BeirDownloader {
     }
 
     /**
-     * Makes a dataset available in a cache directory, downloading it when it is not there yet.
+     * Makes a dataset available in a cache directory, downloading it unless its corpus and queries are already there.
      *
      * @param name the name of the dataset, which is also the name of its archive and of the directory it contains
      * @param cacheDirectory the directory that holds downloaded datasets; created if it does not exist
@@ -78,7 +78,8 @@ final class BeirDownloader {
         var target = cacheDirectory.resolve(name);
         try {
             Files.createDirectories(cacheDirectory);
-            if (Files.isDirectory(target)) {
+            if (Files.isRegularFile(target.resolve(BeirDataset.CORPUS_FILE))
+                    && Files.isRegularFile(target.resolve(BeirDataset.QUERIES_FILE))) {
                 return target;
             }
             var archive = Files.createTempFile(cacheDirectory, name, TEMPORARY_SUFFIX);
