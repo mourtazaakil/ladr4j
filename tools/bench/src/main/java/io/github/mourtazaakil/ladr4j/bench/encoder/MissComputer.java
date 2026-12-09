@@ -28,6 +28,7 @@ final class MissComputer {
     private final boolean ownsDelegate;
     // Read and written only with appendLock held, as the delegate is needed only to compute what the file lacks.
     private @Nullable Encoder delegate;
+    private boolean closed;
     private final Lock appendLock = new ReentrantLock();
     private final AtomicLong computedVectors = new AtomicLong();
     private final AtomicLong computingNanos = new AtomicLong();
@@ -114,13 +115,7 @@ final class MissComputer {
                 vectors.requireMatch(open);
             } catch (IllegalArgumentException e) {
                 // A model that does not match is never used again, so nothing else would release its memory.
-                if (open instanceof AutoCloseable closeable) {
-                    try {
-                        closeable.close();
-                    } catch (Exception suppressed) {
-                        e.addSuppressed(suppressed);
-                    }
-                }
+                closeAfterFailure(open, e);
                 throw e;
             }
             delegate = open;
@@ -128,19 +123,51 @@ final class MissComputer {
         return open;
     }
 
-    /** Closes the vector file and, if it owns it, the delegate. */
+    /** Closes an encoder that a failure leaves unused, adding to the failure what its own closing throws. */
+    static void closeAfterFailure(Encoder encoder, Exception failure) {
+        if (encoder instanceof AutoCloseable closeable) {
+            try {
+                closeable.close();
+            } catch (Exception suppressed) {
+                failure.addSuppressed(suppressed);
+            }
+        }
+    }
+
+    /**
+     * Closes the vector file and, if it owns it, the delegate; does nothing once closed.
+     *
+     * @throws UncheckedIOException if the file cannot be closed
+     * @throws IllegalStateException if the delegate cannot be closed; the first of both failures is thrown, the other
+     *     added to it as suppressed
+     */
     void close() {
         appendLock.lock();
         try {
-            vectors.close();
-        } catch (IOException e) {
-            throw new UncheckedIOException("cannot close the vector cache", e);
-        } finally {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            @Nullable RuntimeException failure = null;
+            try {
+                vectors.close();
+            } catch (IOException e) {
+                failure = new UncheckedIOException("cannot close the vector cache", e);
+            }
             try {
                 closeDelegate();
-            } finally {
-                appendLock.unlock();
+            } catch (IllegalStateException e) {
+                if (failure == null) {
+                    failure = e;
+                } else {
+                    failure.addSuppressed(e);
+                }
             }
+            if (failure != null) {
+                throw failure;
+            }
+        } finally {
+            appendLock.unlock();
         }
     }
 

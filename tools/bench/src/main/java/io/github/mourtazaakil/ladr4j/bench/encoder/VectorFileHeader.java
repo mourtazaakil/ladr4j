@@ -19,6 +19,8 @@ record VectorFileHeader(int dimension, VectorSimilarityFunction similarity, long
     private static final int FORMAT_VERSION = 1;
     private static final int FIXED_HEADER_BYTES = 4 * Integer.BYTES;
     private static final int MAX_NAME_BYTES = 1 << 16;
+    private static final int MAX_DIMENSION = 1 << 16;
+    private static final String NOT_A_CACHE = "not a vector cache, or its header is damaged: ";
 
     static byte[] encode(Encoder encoder, String encoderId) {
         byte[] similarity = encoder.similarity().name().getBytes(StandardCharsets.UTF_8);
@@ -52,6 +54,9 @@ record VectorFileHeader(int dimension, VectorSimilarityFunction similarity, long
                     "the vector cache " + file + " has format version " + version + ", expected " + FORMAT_VERSION);
         }
         int dimension = fixed.getInt();
+        if (dimension <= 0 || dimension > MAX_DIMENSION) {
+            throw new IllegalArgumentException(NOT_A_CACHE + file + " (dimension " + dimension + ")");
+        }
         int similarityLength = fixed.getInt();
         String similarityName = readName(channel, file, FIXED_HEADER_BYTES, similarityLength, size);
         long position = FIXED_HEADER_BYTES + (long) similarityLength;
@@ -67,9 +72,6 @@ record VectorFileHeader(int dimension, VectorSimilarityFunction similarity, long
         if (!id.equals(encoderId)) {
             throw new IllegalArgumentException(
                     "the vector cache " + file + " was written by the encoder '" + id + "', not '" + encoderId + "'");
-        }
-        if (dimension <= 0) {
-            throw notACache(file);
         }
         try {
             return new VectorFileHeader(dimension, VectorSimilarityFunction.valueOf(similarityName), position);
@@ -101,6 +103,6 @@ record VectorFileHeader(int dimension, VectorSimilarityFunction similarity, long
     }
 
     private static IllegalArgumentException notACache(Path file) {
-        return new IllegalArgumentException("not a vector cache, or its header is damaged: " + file);
+        return new IllegalArgumentException(NOT_A_CACHE + file);
     }
 }
