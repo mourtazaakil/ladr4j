@@ -8,6 +8,7 @@ import io.github.mourtazaakil.ladr4j.cli.Messages;
 import io.github.mourtazaakil.ladr4j.cli.option.RetrieverStrategy;
 import io.github.mourtazaakil.ladr4j.core.corpus.VectorIndex;
 import java.util.EnumSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -22,20 +23,21 @@ enum BenchCorpus {
      * Flat vectors and the neighbor graph: serves BM25, exact dense search and the LADR retrievers. Its directory name
      * carries the graph degree, which determines the content of the graph.
      */
-    DEFAULT("Default corpus (neighbor graph, flat vectors)", VectorIndex.NEIGHBOR_GRAPH, "graph", true),
+    DEFAULT(VectorIndex.NEIGHBOR_GRAPH, "graph", true),
 
     /** Lucene's HNSW graph and no neighbor graph: serves the HNSW dense and the RRF hybrid retrievers. */
-    HNSW("HNSW corpus (HNSW graph, no neighbor graph)", VectorIndex.HNSW, "hnsw", false);
+    HNSW(VectorIndex.HNSW, "hnsw", false);
 
     private static final String NAME_SEPARATOR = "-";
 
-    private final String label;
+    /** The prefix of the bundle keys of the labels, which end with the lowercase enum name. */
+    private static final String LABEL_KEY_PREFIX = "bench.corpus.";
+
     private final VectorIndex index;
     private final String indexName;
     private final boolean namedByDegree;
 
-    BenchCorpus(String label, VectorIndex index, String indexName, boolean namedByDegree) {
-        this.label = label;
+    BenchCorpus(VectorIndex index, String indexName, boolean namedByDegree) {
         this.index = index;
         this.indexName = indexName;
         this.namedByDegree = namedByDegree;
@@ -43,7 +45,7 @@ enum BenchCorpus {
 
     /** Returns the name under which reports present this corpus. */
     String label() {
-        return label;
+        return Messages.get(LABEL_KEY_PREFIX + name().toLowerCase(Locale.ROOT));
     }
 
     /** Returns the one vector index this corpus maintains. */
@@ -72,7 +74,7 @@ enum BenchCorpus {
     <T> T in(Map<BenchCorpus, T> byCorpus) {
         T value = byCorpus.get(this);
         if (value == null) {
-            throw new IllegalStateException(Messages.format("error.corpus-unregistered", label));
+            throw new IllegalStateException(Messages.format("error.corpus-unregistered", label()));
         }
         return value;
     }

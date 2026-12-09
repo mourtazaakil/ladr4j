@@ -11,6 +11,7 @@ import io.github.mourtazaakil.ladr4j.cli.option.RetrieverStrategy;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -57,6 +58,14 @@ class BenchCorporaTest {
         assertThat(graph).isNotEqualTo(hnsw).isNotEqualTo(stem + "-32");
         assertThat(BenchCorpus.DEFAULT.directoryName(stem, 16)).isNotEqualTo(graph);
         assertThat(BenchCorpus.HNSW.directoryName(stem, 16)).isEqualTo(hnsw);
+    }
+
+    @Test
+    void everyCorpusHasItsOwnLabel() {
+        assertThat(Arrays.stream(BenchCorpus.values()).map(BenchCorpus::label))
+                .doesNotContainNull()
+                .doesNotHaveDuplicates()
+                .allMatch(label -> !label.isBlank());
     }
 
     @Test
