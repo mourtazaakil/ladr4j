@@ -20,6 +20,9 @@ import picocli.CommandLine.Option;
 /** The options that locate a corpus, shared by the commands that open one. */
 public final class CorpusOptions {
 
+    // The subdirectory where a corpus keeps its Lucene index, which holds the commits that make it a corpus.
+    private static final String LUCENE_DIRECTORY = "lucene";
+
     /** Creates the options; picocli fills them from the command line. */
     public CorpusOptions() {}
 
@@ -68,11 +71,12 @@ public final class CorpusOptions {
     }
 
     // Checked on an existing directory only: opening a Lucene directory creates it.
-    private boolean hasIndex() {
-        if (!Files.isDirectory(corpus)) {
+    boolean hasIndex() {
+        Path index = corpus.resolve(LUCENE_DIRECTORY);
+        if (!Files.isDirectory(index)) {
             return false;
         }
-        try (Directory directory = FSDirectory.open(corpus)) {
+        try (Directory directory = FSDirectory.open(index)) {
             return DirectoryReader.indexExists(directory);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
