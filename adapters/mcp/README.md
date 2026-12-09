@@ -74,7 +74,7 @@ Code that captured standard output earlier (a console log appender configured fo
 
 ## Using it from an agent
 
-Build the command-line tool (`./gradlew :ladr4j-cli:installDist`), index a corpus, then declare `ladr4j serve --corpus <path>` as a stdio server in the agent; the configuration examples are in [`ladr4j-cli`](../../tools/cli/README.md#ladr4j-serve).
+Build the command-line tool (`./gradlew :ladr4j-cli:installDist`), index a corpus, then declare `ladr4j serve --corpus <path>` as a stdio server in the agent; the configuration examples are in [`ladr4j-cli`](../../tools/cli/README.md#commands).
 
 ## Limits
 
