@@ -100,6 +100,17 @@ class BeirDatasetTest {
     }
 
     @Test
+    void rejectsAMalformedScoreOnTheFirstLine(@TempDir Path directory) throws IOException {
+        write(directory, "corpus.jsonl", "{\"_id\":\"d1\",\"text\":\"t\"}\n");
+        write(directory, "queries.jsonl", "{\"_id\":\"q1\",\"text\":\"x\"}\n");
+        write(directory, "qrels/test.tsv", "q1\td1\t1.0\n");
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> BeirDataset.load(directory, "test"))
+                .withMessageContaining("malformed relevance score");
+    }
+
+    @Test
     void rejectsMissingFieldsDuplicatesAndAnEmptySplit(@TempDir Path directory) throws IOException {
         write(directory, "corpus.jsonl", "{\"_id\":\"d1\",\"text\":\"t\"}\n{\"text\":\"u\"}\n");
         write(directory, "queries.jsonl", "{\"_id\":\"q1\",\"text\":\"x\"}\n");

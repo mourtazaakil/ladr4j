@@ -24,7 +24,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Consumer;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -52,7 +51,8 @@ public record BeirDataset(String name, List<Document> corpus, Map<String, String
     private static final String TEXT_FIELD = "text";
     private static final String TITLE_SEPARATOR = " ";
     private static final String QRELS_SEPARATOR = "\t";
-    private static final Pattern INTEGER = Pattern.compile("-?\\d+");
+    // BEIR's header line, "query-id corpus-id score", names this column where a judgment has its score.
+    private static final String SCORE_HEADER = "score";
     private static final int QRELS_COLUMNS = 3;
     private static final int QUERY_COLUMN = 0;
     private static final int DOCUMENT_COLUMN = 1;
@@ -243,7 +243,7 @@ public record BeirDataset(String name, List<Document> corpus, Map<String, String
         return queries;
     }
 
-    /** Reads the judgments of the known queries; the first line is skipped when it is a header. */
+    /** Reads the judgments of the known queries; the first line is skipped when it is BEIR's header. */
     private static Map<String, Map<String, Integer>> readJudgments(Path file, Set<String> knownQueries)
             throws IOException {
         var judgments = new HashMap<String, Map<String, Integer>>();
@@ -259,7 +259,7 @@ public record BeirDataset(String name, List<Document> corpus, Map<String, String
                     throw new IllegalArgumentException("malformed judgment in " + file + ": " + line);
                 }
                 var score = columns[SCORE_COLUMN].strip();
-                boolean header = first && !INTEGER.matcher(score).matches();
+                boolean header = first && score.equals(SCORE_HEADER);
                 first = false;
                 var queryId = columns[QUERY_COLUMN];
                 if (!header && knownQueries.contains(queryId)) {
