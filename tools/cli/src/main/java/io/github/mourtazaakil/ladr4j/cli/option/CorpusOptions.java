@@ -36,8 +36,8 @@ public final class CorpusOptions {
     public OpenedCorpus open(ModelOptions modelOptions) {
         OnnxEncoder encoder = modelOptions.openEncoder();
         try {
-            Corpus.Config config = Corpus.Config.of(encoder).withGraphDegree(graphOptions.graphDegree());
-            return new OpenedCorpus(encoder, Corpus.open(corpus, vectorIndexOptions.applyTo(config)));
+            Corpus.Config config = vectorIndexOptions.applyTo(graphOptions.applyTo(Corpus.Config.of(encoder)));
+            return new OpenedCorpus(encoder, Corpus.open(corpus, config));
         } catch (RuntimeException e) {
             encoder.close();
             throw e;

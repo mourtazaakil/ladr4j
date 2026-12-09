@@ -9,8 +9,8 @@ import io.github.mourtazaakil.ladr4j.bench.encoder.CachedEncoder;
 import io.github.mourtazaakil.ladr4j.bench.run.IndexingReport;
 import io.github.mourtazaakil.ladr4j.bench.run.ResourceMeter;
 import io.github.mourtazaakil.ladr4j.bench.run.ResourceUsage;
+import io.github.mourtazaakil.ladr4j.cli.Batches;
 import io.github.mourtazaakil.ladr4j.cli.Messages;
-import io.github.mourtazaakil.ladr4j.cli.command.Batches;
 import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
 import io.github.mourtazaakil.ladr4j.core.corpus.Document;
 import java.io.PrintWriter;
@@ -30,14 +30,13 @@ final class BenchIndexing {
      * wall time does not depend on which corpus is built first. Encoding is a cost of the data, not of an index.
      */
     static void encodeOnce(BeirDataset data, CachedEncoder encoder, PrintWriter out) {
-        out.print(Messages.format("bench.encoding-once", data.corpus().size()));
-        out.flush();
         List<Document> documents = data.corpus();
-        for (int start = 0; start < documents.size(); start += Batches.SIZE) {
-            int end = Math.min(start + Batches.SIZE, documents.size());
-            encoder.encodePassages(
-                    documents.subList(start, end).stream().map(Document::text).toList());
-        }
+        out.print(Messages.format("bench.encoding-once", documents.size()));
+        out.flush();
+        Batches.forEachBatch(
+                documents,
+                batch -> encoder.encodePassages(
+                        batch.stream().map(Document::text).toList()));
     }
 
     /** Adds the dataset to an empty corpus, commits and merges it as asked, measuring what each step costs. */
@@ -45,13 +44,14 @@ final class BenchIndexing {
             Corpus corpus, Path corpusPath, BeirDataset data, CachedEncoder encoder, boolean merge, PrintWriter out) {
         long computedBefore = encoder.computedVectors();
         Duration encodingBefore = encoder.computingTime();
+        List<Document> documents = data.corpus();
         ResourceMeter meter = ResourceMeter.start();
-        Batches.addAll(corpus, data.corpus(), out);
+        Batches.addAll(corpus, documents, out);
         corpus.commit();
         ResourceUsage usage = meter.stop();
         List<IndexingReport.Phase> phases = merge ? List.of(mergePhase(corpus, out)) : List.of();
         return new IndexingReport(
-                data.corpus().size(),
+                documents.size(),
                 usage,
                 encoder.computingTime().minus(encodingBefore),
                 encoder.computedVectors() - computedBefore,

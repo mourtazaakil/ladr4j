@@ -14,13 +14,9 @@ import picocli.CommandLine.Option;
 /** The option that chooses the vector indexes of a corpus, shared by the commands that open or create one. */
 public final class VectorIndexOptions {
 
-    /**
-     * Both indexes by default, so that every retriever of the command line works on a corpus it creates; a corpus that
-     * only serves some of them is cheaper to build and smaller.
-     */
-    private static final String DEFAULT_VALUE = "NEIGHBOR_GRAPH,HNSW";
-
-    @Option(names = "--vector-indexes", split = ",", defaultValue = DEFAULT_VALUE, paramLabel = "<index>")
+    // Every index by default, so that every retriever of the command line works on a corpus it creates; a corpus that
+    // only serves some of them is cheaper to build and smaller.
+    @Option(names = "--vector-indexes", split = ",", paramLabel = "<index>")
     private Set<VectorIndex> vectorIndexes = EnumSet.allOf(VectorIndex.class);
 
     /** Creates the options; picocli fills them from the command line. */

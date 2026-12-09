@@ -9,7 +9,6 @@ import io.github.mourtazaakil.ladr4j.cli.option.ModelOptions;
 import io.github.mourtazaakil.ladr4j.cli.option.OpenedCorpus;
 import io.github.mourtazaakil.ladr4j.cli.option.RetrieverOptions;
 import io.github.mourtazaakil.ladr4j.mcp.Ladr4jMcpServer;
-import java.util.concurrent.Callable;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
 
@@ -18,7 +17,7 @@ import picocli.CommandLine.Mixin;
  * output carries the protocol, so the command prints nothing else there; logs go to standard error.
  */
 @Command(name = "serve", mixinStandardHelpOptions = true, versionProvider = VersionProvider.class)
-public final class ServeCommand implements Callable<Integer> {
+public final class ServeCommand implements Runnable {
 
     ServeCommand() {}
 
@@ -32,11 +31,10 @@ public final class ServeCommand implements Callable<Integer> {
     private final RetrieverOptions retrieverOptions = new RetrieverOptions();
 
     @Override
-    public Integer call() {
+    public void run() {
         try (OpenedCorpus opened = corpusOptions.openExisting(modelOptions);
                 Ladr4jMcpServer server = Ladr4jMcpServer.of(retrieverOptions.create(opened.corpus()))) {
             server.serveStdio();
         }
-        return 0;
     }
 }

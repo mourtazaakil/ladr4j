@@ -32,7 +32,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.Callable;
 import org.jspecify.annotations.Nullable;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
@@ -47,7 +46,7 @@ import picocli.CommandLine.Spec;
  * number of documents scored by each retriever, run on the corpus it needs.
  */
 @Command(name = "bench", mixinStandardHelpOptions = true, versionProvider = VersionProvider.class)
-public final class BenchCommand implements Callable<Integer> {
+public final class BenchCommand implements Runnable {
 
     BenchCommand() {}
 
@@ -65,10 +64,10 @@ public final class BenchCommand implements Callable<Integer> {
     @SuppressWarnings("NullAway.Init") // Injected by picocli before call() runs.
     private CommandSpec spec;
 
-    @Option(names = "--dataset", defaultValue = DEFAULT_DATASET)
+    @Option(names = "--dataset")
     private String dataset = DEFAULT_DATASET;
 
-    @Option(names = "--split", defaultValue = DEFAULT_SPLIT)
+    @Option(names = "--split")
     private String split = DEFAULT_SPLIT;
 
     @Mixin
@@ -89,10 +88,10 @@ public final class BenchCommand implements Callable<Integer> {
     @Option(names = "--merge", negatable = true, defaultValue = "true", fallbackValue = "true")
     private boolean merge = true;
 
-    @Option(names = "--limit", defaultValue = "" + Benchmark.Config.DEFAULT_LIMIT)
+    @Option(names = "--limit")
     private int limit = Benchmark.Config.DEFAULT_LIMIT;
 
-    @Option(names = "--warmup", defaultValue = "" + Benchmark.Config.DEFAULT_WARMUP_QUERIES)
+    @Option(names = "--warmup")
     private int warmup = Benchmark.Config.DEFAULT_WARMUP_QUERIES;
 
     @Option(names = "--sweep")
@@ -105,7 +104,7 @@ public final class BenchCommand implements Callable<Integer> {
     private @Nullable Path csvFile;
 
     @Override
-    public Integer call() {
+    public void run() {
         if (warmup < 0) {
             throw new ParameterException(spec.commandLine(), "--warmup must not be negative, but was " + warmup);
         }
@@ -149,7 +148,6 @@ public final class BenchCommand implements Callable<Integer> {
                     vectorsFile));
             runAndReport(data, warmupQueries, corpora, chosen, out);
         }
-        return 0;
     }
 
     private BeirDataset loadDataset() {
@@ -164,10 +162,7 @@ public final class BenchCommand implements Callable<Integer> {
 
     private Corpus open(BenchCorpus kind, Map<BenchCorpus, Path> paths, Encoder encoder) {
         return Corpus.open(
-                kind.in(paths),
-                Corpus.Config.of(encoder)
-                        .withGraphDegree(graphOptions.graphDegree())
-                        .withVectorIndexes(kind.index()));
+                kind.in(paths), graphOptions.applyTo(Corpus.Config.of(encoder)).withVectorIndexes(kind.index()));
     }
 
     /** Builds the corpora that are not complete and reports each; returns how many documents were encoded for it. */

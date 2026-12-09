@@ -18,7 +18,6 @@ import java.io.PrintWriter;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.concurrent.Callable;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Model.CommandSpec;
@@ -28,7 +27,7 @@ import picocli.CommandLine.Spec;
 
 /** Searches a corpus and prints the ranked hits: rank, score, id and the first line of the text. */
 @Command(name = "search", mixinStandardHelpOptions = true, versionProvider = VersionProvider.class)
-public final class SearchCommand implements Callable<Integer> {
+public final class SearchCommand implements Runnable {
 
     SearchCommand() {}
 
@@ -48,7 +47,7 @@ public final class SearchCommand implements Callable<Integer> {
     @Mixin
     private final RetrieverOptions retrieverOptions = new RetrieverOptions();
 
-    @Option(names = "--limit", defaultValue = "" + DEFAULT_LIMIT)
+    @Option(names = "--limit")
     private int limit = DEFAULT_LIMIT;
 
     @Option(names = "--filter", paramLabel = "<key=value>")
@@ -58,7 +57,7 @@ public final class SearchCommand implements Callable<Integer> {
     private List<String> query = List.of();
 
     @Override
-    public Integer call() {
+    public void run() {
         PrintWriter out = spec.commandLine().getOut();
         Request request = Request.of(String.join(WORD_SEPARATOR, query), limit);
         Optional<Filter> filter = FilterParser.parse(filters);
@@ -82,6 +81,5 @@ public final class SearchCommand implements Callable<Integer> {
             }
             out.flush();
         }
-        return 0;
     }
 }

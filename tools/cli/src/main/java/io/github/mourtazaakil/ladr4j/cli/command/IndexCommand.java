@@ -4,6 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.cli.command;
 
+import io.github.mourtazaakil.ladr4j.cli.Batches;
 import io.github.mourtazaakil.ladr4j.cli.Messages;
 import io.github.mourtazaakil.ladr4j.cli.option.CorpusOptions;
 import io.github.mourtazaakil.ladr4j.cli.option.ModelOptions;
@@ -22,7 +23,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.Callable;
 import org.jspecify.annotations.Nullable;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
@@ -39,7 +39,7 @@ import tools.jackson.databind.json.JsonMapper;
  * the corpus is opened, so that a malformed line leaves the corpus untouched.
  */
 @Command(name = "index", mixinStandardHelpOptions = true, versionProvider = VersionProvider.class)
-public final class IndexCommand implements Callable<Integer> {
+public final class IndexCommand implements Runnable {
 
     IndexCommand() {}
 
@@ -84,7 +84,7 @@ public final class IndexCommand implements Callable<Integer> {
     private Path input = Path.of("");
 
     @Override
-    public Integer call() {
+    public void run() {
         PrintWriter out = spec.commandLine().getOut();
         List<Document> documents = readDocuments();
         try (OpenedCorpus opened = corpusOptions.open(modelOptions)) {
@@ -94,7 +94,6 @@ public final class IndexCommand implements Callable<Integer> {
             out.print(Messages.format("index.done", documents.size(), corpusOptions.path(), corpus.size()));
             out.flush();
         }
-        return 0;
     }
 
     private List<Document> readDocuments() {
