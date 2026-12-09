@@ -25,13 +25,11 @@ public final class RrfHybridRetriever implements Retriever {
     /** Name of this retriever in telemetry. */
     private static final String NAME = "hybrid-rrf";
 
-    private final Corpus corpus;
     private final CorpusStore store;
     private final Config config;
 
-    private RrfHybridRetriever(Corpus corpus, Config config) {
-        this.corpus = corpus;
-        this.store = CorpusAccess.store(corpus);
+    private RrfHybridRetriever(CorpusStore store, Config config) {
+        this.store = store;
         this.config = config;
     }
 
@@ -58,7 +56,7 @@ public final class RrfHybridRetriever implements Retriever {
         Objects.requireNonNull(corpus, "corpus");
         Objects.requireNonNull(config, "config");
         Retrievals.requireVectorIndex(corpus, VectorIndex.HNSW, RrfHybridRetriever.class.getSimpleName());
-        return new RrfHybridRetriever(corpus, config);
+        return new RrfHybridRetriever(CorpusAccess.store(corpus), config);
     }
 
     @Override
@@ -69,8 +67,8 @@ public final class RrfHybridRetriever implements Retriever {
 
     private Response search(Request request) {
         long start = System.nanoTime();
-        Query lexicalQuery = Retrievals.lexicalQuery(corpus, request.query());
-        float[] queryVector = corpus.config().encoder().encodeQuery(request.query());
+        Query lexicalQuery = Retrievals.lexicalQuery(store.config(), request.query());
+        float[] queryVector = store.config().encoder().encodeQuery(request.query());
         Query filter = Retrievals.filterQuery(request);
         int count = Math.max(request.limit(), config.candidateCount());
         return store.read(snapshot -> {

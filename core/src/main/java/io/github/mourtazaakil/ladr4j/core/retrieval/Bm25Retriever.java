@@ -24,12 +24,10 @@ public final class Bm25Retriever implements Retriever {
     /** Name of this retriever in telemetry. */
     private static final String NAME = "bm25";
 
-    private final Corpus corpus;
     private final CorpusStore store;
 
-    private Bm25Retriever(Corpus corpus) {
-        this.corpus = corpus;
-        this.store = CorpusAccess.store(corpus);
+    private Bm25Retriever(CorpusStore store) {
+        this.store = store;
     }
 
     /**
@@ -39,7 +37,7 @@ public final class Bm25Retriever implements Retriever {
      * @return the retriever
      */
     public static Bm25Retriever of(Corpus corpus) {
-        return new Bm25Retriever(Objects.requireNonNull(corpus, "corpus"));
+        return new Bm25Retriever(CorpusAccess.store(Objects.requireNonNull(corpus, "corpus")));
     }
 
     @Override
@@ -50,7 +48,7 @@ public final class Bm25Retriever implements Retriever {
 
     private Response search(Request request) {
         long start = System.nanoTime();
-        Query query = Retrievals.lexicalQuery(corpus, request.query());
+        Query query = Retrievals.lexicalQuery(store.config(), request.query());
         return store.read(snapshot -> {
             ScoreDoc[] top =
                     Retrievals.bm25(snapshot, query, Retrievals.filterQuery(request), request.limit()).scoreDocs;

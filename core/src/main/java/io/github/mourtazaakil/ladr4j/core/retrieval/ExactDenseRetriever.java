@@ -32,12 +32,10 @@ public final class ExactDenseRetriever implements Retriever {
     /** Name of this retriever in telemetry. */
     private static final String NAME = "dense-exact";
 
-    private final Corpus corpus;
     private final CorpusStore store;
 
-    private ExactDenseRetriever(Corpus corpus) {
-        this.corpus = corpus;
-        this.store = CorpusAccess.store(corpus);
+    private ExactDenseRetriever(CorpusStore store) {
+        this.store = store;
     }
 
     /**
@@ -47,7 +45,7 @@ public final class ExactDenseRetriever implements Retriever {
      * @return the retriever
      */
     public static ExactDenseRetriever of(Corpus corpus) {
-        return new ExactDenseRetriever(Objects.requireNonNull(corpus, "corpus"));
+        return new ExactDenseRetriever(CorpusAccess.store(Objects.requireNonNull(corpus, "corpus")));
     }
 
     @Override
@@ -58,7 +56,7 @@ public final class ExactDenseRetriever implements Retriever {
 
     private Response search(Request request) {
         long start = System.nanoTime();
-        float[] queryVector = corpus.config().encoder().encodeQuery(request.query());
+        float[] queryVector = store.config().encoder().encodeQuery(request.query());
         Query filter = Retrievals.filterQuery(request);
         return store.read(snapshot -> {
             Bits accepted = Retrievals.accepted(snapshot, filter);

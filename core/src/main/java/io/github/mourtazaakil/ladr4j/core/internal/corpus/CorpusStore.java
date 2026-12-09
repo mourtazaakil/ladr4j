@@ -8,27 +8,21 @@ import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
 import io.github.mourtazaakil.ladr4j.core.corpus.Document;
 import io.github.mourtazaakil.ladr4j.core.corpus.VectorIndex;
 import io.github.mourtazaakil.ladr4j.core.internal.graph.NeighborGraph;
-import io.github.mourtazaakil.ladr4j.core.internal.index.NeighborGraphUpdater;
 import io.github.mourtazaakil.ladr4j.core.internal.index.Snapshot;
 import io.github.mourtazaakil.ladr4j.core.internal.index.SnapshotManager;
 import io.github.mourtazaakil.ladr4j.core.internal.lucene.CommitData;
-import io.github.mourtazaakil.ladr4j.core.internal.lucene.Fields;
 import io.github.mourtazaakil.ladr4j.core.internal.lucene.Ladr4jCodec;
-import io.github.mourtazaakil.ladr4j.core.internal.lucene.LuceneDocuments;
 import io.github.mourtazaakil.ladr4j.core.internal.telemetry.Telemetry;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
-import java.util.concurrent.locks.ReentrantLock;
 import org.apache.lucene.index.DirectoryReader;
 import org.apache.lucene.index.IndexWriter;
 import org.apache.lucene.index.IndexWriterConfig;
 import org.apache.lucene.index.SegmentInfos;
-import org.apache.lucene.index.Term;
 import org.apache.lucene.store.Directory;
 import org.apache.lucene.store.FSDirectory;
 import org.apache.lucene.util.IOUtils;
@@ -41,41 +35,17 @@ public final class CorpusStore implements Closeable {
 
     private static final String LUCENE_DIRECTORY = "lucene";
     private static final String GRAPH_DIRECTORY = "graph";
-    private static final int SINGLE_SEGMENT = 1;
 
     private final Corpus.Config config;
-    private final boolean keepsGraph;
-    private final Directory luceneDirectory;
-    private final Directory graphDirectory;
-    private final IndexWriter writer;
-    private final NeighborGraph graph;
+    private final CorpusWriter writer;
     private final SnapshotManager snapshots;
     private final Telemetry telemetry;
-    private final ReentrantLock writeLock = new ReentrantLock();
 
-    private CommitData committed;
-    private volatile int nextOrdinal;
-    private boolean changed;
-    private boolean closed;
-
-    private CorpusStore(
-            Corpus.Config config,
-            Directory luceneDirectory,
-            Directory graphDirectory,
-            IndexWriter writer,
-            NeighborGraph graph,
-            CommitData committed)
-            throws IOException {
+    private CorpusStore(Corpus.Config config, CorpusWriter writer, Telemetry telemetry) {
         this.config = config;
-        this.keepsGraph = config.vectorIndexes().contains(VectorIndex.NEIGHBOR_GRAPH);
-        this.luceneDirectory = luceneDirectory;
-        this.graphDirectory = graphDirectory;
         this.writer = writer;
-        this.graph = graph;
-        this.committed = committed;
-        this.nextOrdinal = committed.nextOrdinal();
-        this.snapshots = new SnapshotManager(writer, graph, config.encoder().similarity(), () -> nextOrdinal);
-        this.telemetry = Telemetry.of(config.openTelemetry());
+        this.snapshots = writer.snapshots();
+        this.telemetry = telemetry;
     }
 
     /**
@@ -96,11 +66,6 @@ public final class CorpusStore implements Closeable {
         T apply(Snapshot snapshot) throws IOException;
     }
 
-    @FunctionalInterface
-    private interface WriteOperation {
-        void run() throws IOException;
-    }
-
     /**
      * Opens the store in a directory, creating it if the directory is empty or does not exist.
      *
@@ -113,7 +78,7 @@ public final class CorpusStore implements Closeable {
     public static CorpusStore open(Path path, Corpus.Config config) {
         Directory luceneDirectory = null;
         Directory graphDirectory = null;
-        IndexWriter writer = null;
+        IndexWriter indexWriter = null;
         try {
             luceneDirectory = FSDirectory.open(path.resolve(LUCENE_DIRECTORY));
             graphDirectory = FSDirectory.open(path.resolve(GRAPH_DIRECTORY));
@@ -136,24 +101,37 @@ public final class CorpusStore implements Closeable {
             if (committed.vectorIndexes().contains(VectorIndex.NEIGHBOR_GRAPH)) {
                 GraphFiles.deleteStale(graphDirectory, committed.graphGeneration());
             }
-            writer = new IndexWriter(
+            indexWriter = new IndexWriter(
                     luceneDirectory,
                     new IndexWriterConfig(config.analyzer())
                             .setCodec(new Ladr4jCodec(config.vectorIndexes().contains(VectorIndex.HNSW)))
                             .setOpenMode(IndexWriterConfig.OpenMode.CREATE_OR_APPEND)
                             .setCommitOnClose(false));
             if (!exists) {
-                writer.setLiveCommitData(committed.toUserData().entrySet());
-                writer.commit();
+                indexWriter.setLiveCommitData(committed.toUserData().entrySet());
+                indexWriter.commit();
             }
-            return new CorpusStore(config, luceneDirectory, graphDirectory, writer, graph, committed);
+            Telemetry telemetry = Telemetry.of(config.openTelemetry());
+            return new CorpusStore(
+                    config,
+                    new CorpusWriter(config, luceneDirectory, graphDirectory, indexWriter, graph, committed, telemetry),
+                    telemetry);
         } catch (IOException | RuntimeException e) {
-            IOUtils.closeWhileHandlingException(writer, graphDirectory, luceneDirectory);
+            IOUtils.closeWhileHandlingException(indexWriter, graphDirectory, luceneDirectory);
             if (e instanceof IOException io) {
                 throw new UncheckedIOException("cannot open the corpus at " + path, io);
             }
             throw (RuntimeException) e;
         }
+    }
+
+    /**
+     * Returns the configuration the corpus was opened with.
+     *
+     * @return the configuration
+     */
+    public Corpus.Config config() {
+        return config;
     }
 
     /**
@@ -203,33 +181,7 @@ public final class CorpusStore implements Closeable {
      * @throws UncheckedIOException if the index cannot be written
      */
     public void add(List<Document> documents) {
-        if (documents.isEmpty()) {
-            return;
-        }
-        List<float[]> vectors = PassageVectors.encode(config, documents);
-        write(() -> {
-            int liveBefore = size();
-            int firstOrdinal = nextOrdinal;
-            for (int index = 0; index < documents.size(); index++) {
-                Document document = documents.get(index);
-                writer.updateDocument(
-                        new Term(Fields.ID, document.id()),
-                        LuceneDocuments.toLucene(
-                                document,
-                                firstOrdinal + index,
-                                vectors.get(index),
-                                config.encoder().similarity()));
-            }
-            nextOrdinal = firstOrdinal + documents.size();
-            if (keepsGraph) {
-                graph.grow(nextOrdinal);
-            }
-            snapshots.maybeRefreshBlocking();
-            if (keepsGraph) {
-                linkNewDocuments(liveBefore, firstOrdinal, documents.size());
-            }
-        });
-        telemetry.documentsAdded(documents.size());
+        writer.add(documents);
     }
 
     /**
@@ -239,139 +191,27 @@ public final class CorpusStore implements Closeable {
      * @throws UncheckedIOException if the index cannot be written
      */
     public void delete(Collection<String> ids) {
-        if (ids.isEmpty()) {
-            return;
-        }
-        Term[] terms = ids.stream().map(id -> new Term(Fields.ID, id)).toArray(Term[]::new);
-        write(() -> {
-            writer.deleteDocuments(terms);
-            graph.forgetWorstScores();
-            snapshots.maybeRefreshBlocking();
-        });
-        telemetry.documentsDeleted(terms.length);
+        writer.delete(ids);
     }
 
-    /**
-     * Recomputes the neighbor list of every document.
-     *
-     * @throws IllegalStateException if the corpus keeps no neighbor graph
-     * @throws UncheckedIOException if the index cannot be read
-     */
+    /** Recomputes the neighbor list of every document. */
     public void rebuildGraph() {
-        if (!keepsGraph) {
-            throw new IllegalStateException(
-                    "the corpus keeps no neighbor graph to rebuild: its vector indexes are " + config.vectorIndexes());
-        }
-        write(() -> {
-            snapshots.maybeRefreshBlocking();
-            Snapshot snapshot = snapshots.acquire();
-            try {
-                long start = System.nanoTime();
-                NeighborGraphUpdater.rebuild(snapshot, config.analyzer());
-                telemetry.graphDuration(Duration.ofNanos(System.nanoTime() - start));
-            } finally {
-                snapshots.release(snapshot);
-            }
-        });
+        writer.rebuildGraph();
     }
 
-    /**
-     * Makes every change since the last commit durable, atomically.
-     *
-     * @throws UncheckedIOException if the corpus cannot be written
-     */
+    /** Makes every change since the last commit durable, atomically. */
     public void commit() {
-        write(this::commitChanges);
+        writer.commit();
     }
 
-    /**
-     * Merges the index into a single segment and commits.
-     *
-     * @throws UncheckedIOException if the index cannot be rewritten or the corpus cannot be written
-     */
+    /** Merges the index into a single segment and commits. */
     public void forceMerge() {
-        write(() -> {
-            long start = System.nanoTime();
-            writer.forceMerge(SINGLE_SEGMENT);
-            telemetry.mergeDuration(Duration.ofNanos(System.nanoTime() - start));
-            commitChanges();
-            snapshots.maybeRefreshBlocking();
-        });
+        writer.forceMerge();
     }
 
-    /**
-     * Commits pending changes and releases the resources; closing a closed store has no effect.
-     *
-     * @throws UncheckedIOException if pending changes cannot be committed; the store is closed nevertheless
-     */
+    /** Commits pending changes and releases the resources; closing a closed store has no effect. */
     @Override
     public void close() {
-        writeLock.lock();
-        try {
-            if (closed) {
-                return;
-            }
-            closed = true;
-            try {
-                if (changed) {
-                    commitChanges();
-                }
-            } finally {
-                IOUtils.close(snapshots, writer, graphDirectory, luceneDirectory);
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException("cannot close the corpus", e);
-        } finally {
-            writeLock.unlock();
-        }
-    }
-
-    private void linkNewDocuments(int liveBefore, int firstOrdinal, int count) throws IOException {
-        Snapshot snapshot = snapshots.acquire();
-        try {
-            if (liveBefore + count != snapshot.reader().numDocs()) {
-                graph.forgetWorstScores(); // Documents were replaced: their neighbors may be listed still.
-            }
-            long start = System.nanoTime();
-            NeighborGraphUpdater.insert(snapshot, config.analyzer(), firstOrdinal, count);
-            telemetry.graphDuration(Duration.ofNanos(System.nanoTime() - start));
-        } finally {
-            snapshots.release(snapshot);
-        }
-    }
-
-    private void write(WriteOperation operation) {
-        writeLock.lock();
-        try {
-            if (closed) {
-                throw new IllegalStateException("the corpus is closed");
-            }
-            operation.run();
-            changed = true;
-        } catch (IOException e) {
-            throw new UncheckedIOException("cannot write the corpus", e);
-        } finally {
-            writeLock.unlock();
-        }
-    }
-
-    // Writes the graph of the next generation first, then records it in the Lucene commit: a crash in between leaves
-    // the previous commit and its graph untouched.
-    private void commitChanges() throws IOException {
-        long start = System.nanoTime();
-        long generation = committed.graphGeneration();
-        if (keepsGraph) {
-            generation++;
-            GraphFiles.write(graph, graphDirectory, generation);
-        }
-        CommitData next = committed.withProgress(generation, nextOrdinal);
-        writer.setLiveCommitData(next.toUserData().entrySet());
-        writer.commit();
-        committed = next;
-        changed = false;
-        if (keepsGraph) {
-            GraphFiles.deleteStale(graphDirectory, generation);
-        }
-        telemetry.commitDuration(Duration.ofNanos(System.nanoTime() - start));
+        writer.close();
     }
 }

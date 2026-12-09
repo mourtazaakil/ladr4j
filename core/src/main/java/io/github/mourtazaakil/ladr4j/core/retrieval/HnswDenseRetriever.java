@@ -24,13 +24,11 @@ public final class HnswDenseRetriever implements Retriever {
     /** Name of this retriever in telemetry. */
     private static final String NAME = "dense-hnsw";
 
-    private final Corpus corpus;
     private final CorpusStore store;
     private final Config config;
 
-    private HnswDenseRetriever(Corpus corpus, Config config) {
-        this.corpus = corpus;
-        this.store = CorpusAccess.store(corpus);
+    private HnswDenseRetriever(CorpusStore store, Config config) {
+        this.store = store;
         this.config = config;
     }
 
@@ -57,7 +55,7 @@ public final class HnswDenseRetriever implements Retriever {
         Objects.requireNonNull(corpus, "corpus");
         Objects.requireNonNull(config, "config");
         Retrievals.requireVectorIndex(corpus, VectorIndex.HNSW, HnswDenseRetriever.class.getSimpleName());
-        return new HnswDenseRetriever(corpus, config);
+        return new HnswDenseRetriever(CorpusAccess.store(corpus), config);
     }
 
     @Override
@@ -68,7 +66,7 @@ public final class HnswDenseRetriever implements Retriever {
 
     private Response search(Request request) {
         long start = System.nanoTime();
-        float[] queryVector = corpus.config().encoder().encodeQuery(request.query());
+        float[] queryVector = store.config().encoder().encodeQuery(request.query());
         int count = Math.max(request.limit(), config.candidateCount());
         return store.read(snapshot -> {
             TopDocs top = Retrievals.hnsw(snapshot, queryVector, Retrievals.filterQuery(request), count);

@@ -84,12 +84,12 @@ public final class Retrievals {
     /**
      * Returns the BM25 query for a text, or {@code null} if the analyzer finds no term in it.
      *
-     * @param corpus the corpus, for its analyzer
+     * @param config the configuration of the corpus, for its analyzer
      * @param text the text to search
      * @return the query, or {@code null}
      */
-    public static @Nullable Query lexicalQuery(Corpus corpus, String text) {
-        return new QueryBuilder(corpus.config().analyzer()).createBooleanQuery(Fields.TEXT, text);
+    public static @Nullable Query lexicalQuery(Corpus.Config config, String text) {
+        return new QueryBuilder(config.analyzer()).createBooleanQuery(Fields.TEXT, text);
     }
 
     /**

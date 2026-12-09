@@ -31,13 +31,11 @@ public final class AdaptiveLadrRetriever implements Retriever {
 
     private static final int[] NO_SEEDS = new int[0];
 
-    private final Corpus corpus;
     private final CorpusStore store;
     private final Config config;
 
-    private AdaptiveLadrRetriever(Corpus corpus, Config config) {
-        this.corpus = corpus;
-        this.store = CorpusAccess.store(corpus);
+    private AdaptiveLadrRetriever(CorpusStore store, Config config) {
+        this.store = store;
         this.config = config;
     }
 
@@ -64,7 +62,7 @@ public final class AdaptiveLadrRetriever implements Retriever {
         Objects.requireNonNull(corpus, "corpus");
         Objects.requireNonNull(config, "config");
         Retrievals.requireVectorIndex(corpus, VectorIndex.NEIGHBOR_GRAPH, AdaptiveLadrRetriever.class.getSimpleName());
-        return new AdaptiveLadrRetriever(corpus, config);
+        return new AdaptiveLadrRetriever(CorpusAccess.store(corpus), config);
     }
 
     @Override
@@ -75,10 +73,10 @@ public final class AdaptiveLadrRetriever implements Retriever {
 
     private Response search(Request request) {
         long start = System.nanoTime();
-        Query lexicalQuery = Retrievals.lexicalQuery(corpus, request.query());
-        float[] queryVector = corpus.config().encoder().encodeQuery(request.query());
+        Query lexicalQuery = Retrievals.lexicalQuery(store.config(), request.query());
+        float[] queryVector = store.config().encoder().encodeQuery(request.query());
         Query filter = Retrievals.filterQuery(request);
-        boolean hnsw = corpus.config().vectorIndexes().contains(VectorIndex.HNSW);
+        boolean hnsw = store.config().vectorIndexes().contains(VectorIndex.HNSW);
         int capacity = Math.max(request.limit(), config.expansionWidth());
         return store.read(snapshot -> {
             var exploration = new GraphExploration(snapshot, queryVector, filter, capacity, hnsw);
