@@ -136,7 +136,7 @@ public final class BenchCommand implements Runnable {
                     "bench.encoded",
                     encoder.computedVectors(),
                     encoder.computingTime().toMillis() / MILLIS_PER_SECOND,
-                    requestedTexts(data, warmupQueries, encodedDocuments).size() - encoder.computedVectors(),
+                    requestedVectors(data, warmupQueries, encodedDocuments) - encoder.computedVectors(),
                     vectorsFile));
             runAndReport(data, warmupQueries, corpora, chosen, out);
         }
@@ -187,14 +187,18 @@ public final class BenchCommand implements Runnable {
                 kind.in(paths), graphOptions.applyTo(Corpus.Config.of(encoder)).withVectorIndexes(kind.index()));
     }
 
-    /** The distinct texts that the encoder was asked for: the queries, and the documents when corpora were built. */
-    private static Set<String> requestedTexts(BeirDataset data, List<String> warmupQueries, int encodedDocuments) {
-        Set<String> texts = new HashSet<>(data.queries().values());
-        texts.addAll(warmupQueries);
+    /**
+     * Counts the distinct vectors that the encoder was asked for: the queries, and the documents when corpora were built.
+     * The cache keeps a query and a passage of the same text apart, so the two kinds are counted apart.
+     */
+    static int requestedVectors(BeirDataset data, List<String> warmupQueries, int encodedDocuments) {
+        Set<String> queries = new HashSet<>(data.queries().values());
+        queries.addAll(warmupQueries);
+        Set<String> passages = new HashSet<>();
         if (encodedDocuments > 0) {
-            data.corpus().forEach(document -> texts.add(document.text()));
+            data.corpus().forEach(document -> passages.add(document.text()));
         }
-        return texts;
+        return queries.size() + passages.size();
     }
 
     private int prepareCorpora(
