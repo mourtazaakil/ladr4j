@@ -12,31 +12,11 @@ import java.time.Duration;
 import java.util.List;
 
 /**
- * Meters the resources a phase consumes: wall-clock time, process CPU time, peak heap and bytes written.
+ * Meters the wall-clock time, process CPU time, peak heap and bytes written of a phase, from start to {@link #stop()}.
  *
- * <p>Start a meter before the phase and call {@link #stop()} after it:
- *
- * <pre>{@code
- * ResourceMeter meter = ResourceMeter.start();
- * corpus.add(documents);
- * corpus.commit();
- * ResourceUsage usage = meter.stop();
- * }</pre>
- *
- * <p>The measures are process-wide, so run one metered phase at a time and expect other threads of the process to be
- * counted. Limits:
- *
- * <ul>
- *   <li>CPU time is that of the whole process, including garbage collection and JIT compilation; zero where the
- *       platform does not report it.
- *   <li>Peak heap is the sum of the peaks of the heap memory pools, reset when the meter starts. It includes garbage not
- *       yet collected, so it is an upper bound of the live data, and depends on the collector and the heap size.
- *   <li>Bytes written is the {@code write_bytes} counter of {@code /proc/self/io} (Linux): what the process asked the
- *       kernel to write, including Lucene merges and rewritten segments, whether or not the data reached the disk. On
- *       other platforms it is {@link ResourceUsage#UNAVAILABLE}.
- * </ul>
- *
- * <p>Instances are not thread-safe.
+ * <p>Measures are process-wide: run one metered phase at a time. CPU time includes the GC and the JIT; peak heap includes
+ * uncollected garbage; bytes written is Linux's {@code /proc/self/io} {@code write_bytes}, else
+ * {@link ResourceUsage#UNAVAILABLE}. Not thread-safe.
  */
 public final class ResourceMeter {
 

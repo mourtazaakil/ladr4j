@@ -51,16 +51,11 @@ final class BenchRetrievers {
     }
 
     /**
-     * Creates the retrievers of the sweep grid, in report order.
+     * Creates the retrievers of the sweep grid, in report order; candidate counts below the limit merge into the limit.
      *
-     * <p>The HNSW and RRF retrievers fetch {@code max(limit, candidateCount)} candidates, so a candidate count below
-     * the request limit behaves exactly like the limit. Such values are merged into one point at the limit instead of
-     * being measured several times under different labels.
-     *
-     * @param corpora the corpus each method runs on, see {@link BenchCorpus#of(RetrieverStrategy)}; it need only hold
-     *     the corpora of the chosen methods
+     * @param corpora the corpus of each chosen method, see {@link BenchCorpus#of(RetrieverStrategy)}
      * @param limit the number of hits requested per query
-     * @param methods the methods to run; the grid of any other method is left out
+     * @param methods the methods to run
      * @return the retrievers, by label
      */
     static Map<String, Retriever> sweep(Map<BenchCorpus, Corpus> corpora, int limit, Set<RetrieverStrategy> methods) {

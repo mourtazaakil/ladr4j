@@ -20,17 +20,10 @@ import java.util.OptionalLong;
 import java.util.stream.Collectors;
 
 /**
- * Runs retrievers over every query of a dataset, one query at a time, and measures their quality, latency and cost.
+ * Runs retrievers over the queries of a dataset, one at a time, and measures their quality, latency and cost.
  *
- * <p>Every retriever answers a few warm-up queries before any is measured, so that the JIT compiler is in the same state
- * for all and measuring one never favors the others still cold. The warm-up queries should not be measured ones: the
- * pages they read would be in the page cache when the same queries are measured, which hides the cost of reading an
- * index that does not fit in memory. {@link #run(BeirDataset, List, Map, List)} takes queries kept apart for that
- * purpose.
- *
- * <p>The retrievers also share the page cache, which is a bias when memory is limited: what one retriever read is then
- * evicted, or kept, to the benefit or the cost of the next. To compare methods on a machine whose memory is smaller
- * than the index, run one method per JVM, each with its own page cache.
+ * <p>Every retriever answers warm-up queries before any is measured, preferably queries that are not measured. The
+ * retrievers share the page cache; under a memory limit, run one method per JVM.
  */
 public final class Benchmark {
 
@@ -51,15 +44,13 @@ public final class Benchmark {
     }
 
     /**
-     * Runs retrievers over a dataset whose corpus they search, warming them up on the first queries of the dataset by
-     * id. Those are measured too; use {@link #run(BeirDataset, List, Map, List)} to warm up on other queries.
+     * Runs retrievers, warming them up on the first queries of the dataset by id, which are measured too.
      *
      * @param dataset the dataset: its queries and relevance judgments
      * @param retrievers the retrievers to compare, by name, in report order
      * @param metrics the quality metrics to compute
      * @return the report
-     * @throws NullPointerException if an argument is {@code null}
-     * @throws IllegalArgumentException if {@code metrics} is empty or a metric has a cutoff above the configured limit
+     * @see #run(BeirDataset, List, Map, List)
      */
     public BenchmarkReport run(BeirDataset dataset, Map<String, Retriever> retrievers, List<Metric> metrics) {
         return run(dataset, List.of(), retrievers, metrics);
@@ -69,12 +60,11 @@ public final class Benchmark {
      * Runs retrievers over a dataset whose corpus they search.
      *
      * @param dataset the dataset: its queries and relevance judgments
-     * @param spareQueries the texts of queries to warm up on, see {@link BeirDataset#spareQueries(BeirDataset)}; if
-     *     there are none, the first queries of the dataset by id are used
+     * @param spareQueries the queries to warm up on, see {@link BeirDataset#spareQueries(BeirDataset)}; if empty, the first
+     *     queries of the dataset by id
      * @param retrievers the retrievers to compare, by name, in report order
      * @param metrics the quality metrics to compute
      * @return the report
-     * @throws NullPointerException if an argument is {@code null}
      * @throws IllegalArgumentException if {@code metrics} is empty or a metric has a cutoff above the configured limit
      */
     public BenchmarkReport run(

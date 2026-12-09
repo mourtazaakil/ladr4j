@@ -33,14 +33,12 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * A dataset in the BEIR format: a corpus, queries and the relevance judgments of one split.
  *
- * <p>The text of a document is built as BEIR's own evaluation does: the title, a space and the text, stripped; a
- * document without title has its text alone. Documents whose text is blank after that are not loaded, because a
- * {@link Document} cannot be blank. Only the queries that have judgments in the chosen split are kept.
+ * <p>A document's text is its title, a space and its text, stripped, as in BEIR's evaluation; blank documents and
+ * queries without judgments in the split are not loaded.
  *
  * @param name the name of the dataset, not blank
- * @param corpus the documents, in the order of the corpus file; the list is copied and immutable
- * @param queries the text of each query, by query id; not empty; the map is copied, immutable and iterates in the
- *     order of the ids, so that a run measures the queries in the same order every time
+ * @param corpus the documents, in the order of the corpus file; immutable
+ * @param queries the text of each query, by query id, iterating in id order; not empty, immutable
  * @param qrels the relevance judgments of the queries; every judged query is one of {@code queries}
  */
 public record BeirDataset(String name, List<Document> corpus, Map<String, String> queries, Qrels qrels) {
@@ -91,14 +89,10 @@ public record BeirDataset(String name, List<Document> corpus, Map<String, String
     }
 
     /**
-     * Returns a copy of this dataset reduced to some of its queries, to keep a benchmark short on a large dataset.
+     * Returns a copy with only the first {@code count} queries by id, and the same corpus.
      *
-     * <p>The queries kept are the first ones in the order of their ids, so that the same count always selects the
-     * same queries. The corpus is unchanged.
-     *
-     * @param count the maximum number of queries kept, strictly positive
+     * @param count the maximum number of queries kept, positive
      * @return the reduced dataset, or this dataset if it has no more than {@code count} queries
-     * @throws IllegalArgumentException if {@code count} is not strictly positive
      */
     public BeirDataset withQueryLimit(int count) {
         if (count <= 0) {
@@ -129,20 +123,13 @@ public record BeirDataset(String name, List<Document> corpus, Map<String, String
     }
 
     /**
-     * Returns a copy of this dataset reduced to some of its documents, to iterate quickly on a large corpus.
+     * Returns a copy with every judged document plus distractors up to {@code count} documents, for quick iterations.
      *
-     * <p>Every document judged for a query of this dataset is kept, whatever its score (zero included). The other
-     * documents, the distractors, are then added up to {@code count} documents in a fixed pseudo-random order that
-     * depends only on the document ids, so that the same count always selects the same documents and a larger count
-     * selects a superset of a smaller one. A judged document is never dropped: the result may therefore exceed
-     * {@code count}; a judged document absent from the corpus does not count against it. The kept documents stay in the order of the corpus; the queries and the judgments are unchanged.
+     * <p>Distractors follow a fixed pseudo-random order of their ids, so a larger count selects a superset; the result may
+     * exceed {@code count}. A subset is easier than the full corpus: only compare methods on the same subset.
      *
-     * <p>Because the distractors are sampled, the corpus is easier than the full one: absolute scores on a subset are
-     * higher than on the full corpus, and only comparisons between methods on the same subset are meaningful.
-     *
-     * @param count the number of documents to keep, judged documents included, strictly positive
+     * @param count the number of documents to keep, judged documents included, positive
      * @return the reduced dataset, or this dataset if its corpus has no more than {@code count} documents
-     * @throws IllegalArgumentException if {@code count} is not strictly positive
      */
     public BeirDataset withCorpusLimit(int count) {
         if (count <= 0) {
@@ -185,15 +172,11 @@ public record BeirDataset(String name, List<Document> corpus, Map<String, String
     }
 
     /**
-     * Loads a dataset from a directory in the BEIR format.
+     * Loads the dataset of a directory holding {@code corpus.jsonl}, {@code queries.jsonl} and {@code qrels/<split>.tsv}.
      *
-     * <p>The directory holds {@code corpus.jsonl}, {@code queries.jsonl} and {@code qrels/<split>.tsv}. The name of
-     * the dataset is the name of the directory.
-     *
-     * @param directory the directory of the dataset
+     * @param directory the directory of the dataset, whose name is the dataset's
      * @param split the split whose judgments are loaded, for example {@code "test"}
      * @return the dataset
-     * @throws NullPointerException if an argument is {@code null}
      * @throws IllegalArgumentException if a file is malformed or no query has a judgment in the split
      * @throws UncheckedIOException if a file cannot be read
      */
@@ -217,17 +200,13 @@ public record BeirDataset(String name, List<Document> corpus, Map<String, String
     }
 
     /**
-     * Downloads a dataset from the BEIR download host into a cache directory, unless it is already there.
-     *
-     * <p>See {@link BeirDownloader} for the procedure and {@link BeirArchive} for the datasets whose archive is
-     * verified.
+     * Downloads a dataset from the BEIR host into a cache directory, unless it is already there; see {@link BeirDownloader}.
      *
      * @param name the BEIR name of the dataset, for example {@code "scifact"}
-     * @param cacheDirectory the directory that holds downloaded datasets; created if it does not exist
+     * @param cacheDirectory the directory that holds downloaded datasets; created if absent
      * @return the directory of the dataset, to pass to {@link #load(Path, String)}
-     * @throws NullPointerException if an argument is {@code null}
-     * @throws IllegalArgumentException if the name is not a plain dataset name, the checksum does not match or the
-     *     archive is malformed
+     * @throws IllegalArgumentException if the name is not a plain dataset name, the checksum differs or the archive is
+     *     malformed
      * @throws UncheckedIOException if the download or the extraction fails
      */
     public static Path download(String name, Path cacheDirectory) {
