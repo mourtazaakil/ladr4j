@@ -12,15 +12,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.locks.Lock;
-import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import org.apache.lucene.index.VectorSimilarityFunction;
@@ -49,20 +43,12 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
     private static final byte QUERY_KIND = 1;
 
     private final VectorFile vectors;
-    private final Supplier<? extends Encoder> opener;
-    private final boolean ownsDelegate;
-    // Read and written only with appendLock held, as the delegate is needed only to compute what the file lacks.
-    private @Nullable Encoder delegate;
-    private final Lock appendLock = new ReentrantLock();
-    private final AtomicLong computedVectors = new AtomicLong();
-    private final AtomicLong computingNanos = new AtomicLong();
+    private final MissComputer misses;
 
     private CachedEncoder(
             VectorFile vectors, Supplier<? extends Encoder> opener, boolean ownsDelegate, @Nullable Encoder delegate) {
         this.vectors = vectors;
-        this.opener = opener;
-        this.ownsDelegate = ownsDelegate;
-        this.delegate = delegate;
+        this.misses = new MissComputer(vectors, opener, ownsDelegate, delegate);
     }
 
     /**
@@ -191,7 +177,7 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
      * @return the count, zero when everything was served from the file
      */
     public long computedVectors() {
-        return computedVectors.get();
+        return misses.computedVectors();
     }
 
     /**
@@ -200,7 +186,7 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
      * @return the wall-clock time of the delegate calls, summed over threads
      */
     public Duration computingTime() {
-        return Duration.ofNanos(computingNanos.get());
+        return misses.computingTime();
     }
 
     /**
@@ -212,30 +198,8 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
      */
     @Override
     public void close() {
-        if (!vectors.isOpen()) {
-            return;
-        }
-        appendLock.lock();
-        try {
-            vectors.close();
-        } catch (IOException e) {
-            throw new UncheckedIOException("Cannot close the vector cache", e);
-        } finally {
-            try {
-                closeDelegate();
-            } finally {
-                appendLock.unlock();
-            }
-        }
-    }
-
-    private void closeDelegate() {
-        if (ownsDelegate && delegate instanceof AutoCloseable closeable) {
-            try {
-                closeable.close();
-            } catch (Exception e) {
-                throw new IllegalStateException("Cannot close the encoder of the vector cache", e);
-            }
+        if (vectors.isOpen()) {
+            misses.close();
         }
     }
 
@@ -253,88 +217,8 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
             }
         }
         if (!complete) {
-            computeMisses(texts, keys, found, computer);
+            misses.fill(texts, keys, found, computer);
         }
         return Arrays.asList(found);
-    }
-
-    // Serialized: a thread that waits finds, once it holds the lock, what the previous one has appended.
-    private void computeMisses(
-            List<String> texts,
-            CacheKey[] keys,
-            float[][] found,
-            BiFunction<Encoder, List<String>, List<float[]>> computer) {
-        appendLock.lock();
-        try {
-            Map<CacheKey, String> misses = new LinkedHashMap<>();
-            for (int i = 0; i < found.length; i++) {
-                if (found[i] == null) {
-                    int entry = vectors.find(keys[i]);
-                    if (entry >= 0) {
-                        found[i] = vectors.read(entry);
-                    } else {
-                        misses.putIfAbsent(keys[i], texts.get(i));
-                    }
-                }
-            }
-            if (misses.isEmpty()) {
-                return;
-            }
-            List<float[]> computed = compute(new ArrayList<>(misses.values()), computer);
-            Map<CacheKey, float[]> byKey = new LinkedHashMap<>();
-            int next = 0;
-            for (CacheKey key : misses.keySet()) {
-                byKey.put(key, computed.get(next++));
-            }
-            vectors.append(byKey);
-            for (int i = 0; i < found.length; i++) {
-                if (found[i] == null) {
-                    found[i] = Objects.requireNonNull(byKey.get(keys[i])).clone();
-                }
-            }
-        } finally {
-            appendLock.unlock();
-        }
-    }
-
-    private List<float[]> compute(List<String> missing, BiFunction<Encoder, List<String>, List<float[]>> computer) {
-        long start = System.nanoTime();
-        List<float[]> computed = computer.apply(delegate(), missing);
-        computingNanos.addAndGet(System.nanoTime() - start);
-        if (computed.size() != missing.size()) {
-            throw new IllegalStateException(
-                    "The encoder returned " + computed.size() + " vectors for " + missing.size() + " texts");
-        }
-        for (float[] vector : computed) {
-            if (vector.length != dimension()) {
-                throw new IllegalStateException(
-                        "The encoder returned a vector of " + vector.length + " components, expected " + dimension());
-            }
-        }
-        computedVectors.addAndGet(missing.size());
-        return computed;
-    }
-
-    // Opens the encoder the first time it is needed; the caller holds appendLock.
-    private Encoder delegate() {
-        Encoder open = delegate;
-        if (open == null) {
-            open = opener.get();
-            try {
-                vectors.requireMatch(open);
-            } catch (IllegalArgumentException e) {
-                // A model that does not match is never used again, so nothing else would release its memory.
-                if (open instanceof AutoCloseable closeable) {
-                    try {
-                        closeable.close();
-                    } catch (Exception suppressed) {
-                        e.addSuppressed(suppressed);
-                    }
-                }
-                throw e;
-            }
-            delegate = open;
-        }
-        return open;
     }
 }
