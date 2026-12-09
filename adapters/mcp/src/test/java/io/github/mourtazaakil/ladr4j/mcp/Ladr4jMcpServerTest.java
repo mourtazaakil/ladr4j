@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
 import io.github.mourtazaakil.ladr4j.core.corpus.Document;
 import io.github.mourtazaakil.ladr4j.core.retrieval.AdaptiveLadrRetriever;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
 import io.github.mourtazaakil.ladr4j.core.testing.HashingEncoder;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -25,16 +26,19 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.apache.lucene.index.VectorSimilarityFunction;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+@Timeout(30)
 class Ladr4jMcpServerTest {
 
     private static final int DIMENSION = 64;
@@ -44,6 +48,8 @@ class Ladr4jMcpServerTest {
     private static final String SOURCE = "geography.md";
     private static final String CAPITAL_QUERY = "capital of France";
     private static final int BUFFER_SIZE = 1 << 16;
+    private static final int READ_TIMEOUT_MILLIS = 10_000;
+    private static final int DEFAULT_LIMIT = 2;
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -51,6 +57,7 @@ class Ladr4jMcpServerTest {
     Path directory;
 
     private Corpus corpus;
+    private Retriever retriever;
     private Ladr4jMcpServer server;
     private Client client;
     private CompletableFuture<Void> serving;
@@ -64,7 +71,11 @@ class Ladr4jMcpServerTest {
                 Document.of("everest", "Mount Everest is the highest mountain on Earth"),
                 Document.of("python", "Python is a programming language")));
         corpus.commit();
-        server = Ladr4jMcpServer.of(AdaptiveLadrRetriever.of(corpus));
+        var adaptive = AdaptiveLadrRetriever.of(corpus);
+        retriever = adaptive;
+        server = Ladr4jMcpServer.of(
+                request -> retriever.retrieve(request),
+                Ladr4jMcpServer.Config.defaults().withDefaultLimit(DEFAULT_LIMIT));
         client = new Client();
         serving = CompletableFuture.runAsync(() -> server.serve(client.serverInput(), client.serverOutput()));
         client.initialize();
@@ -90,11 +101,11 @@ class Ladr4jMcpServerTest {
 
     @Test
     void returnsTheRelevantDocumentAsStructuredAndTextContent() {
-        JsonNode result = search(Map.of("query", CAPITAL_QUERY, "limit", 2));
+        JsonNode result = search(Map.of("query", CAPITAL_QUERY, "limit", 1));
 
         assertThat(result.path("isError").asBoolean()).isFalse();
         JsonNode hits = result.path("structuredContent").path("hits");
-        assertThat(hits.size()).isBetween(1, 2);
+        assertThat(hits).hasSize(1);
         assertThat(hits.get(0).path("id").asString()).isEqualTo("paris");
         assertThat(hits.get(0).path("text").asString()).contains("capital of France");
         assertThat(hits.get(0).path("metadata").path(SOURCE_KEY).asString()).isEqualTo(SOURCE);
@@ -107,8 +118,7 @@ class Ladr4jMcpServerTest {
     void usesTheDefaultLimitWhenTheAgentGivesNone() {
         JsonNode result = search(Map.of("query", "is"));
 
-        assertThat(result.path("structuredContent").path("hits").size())
-                .isBetween(1, Ladr4jMcpServer.Config.DEFAULT_LIMIT);
+        assertThat(result.path("structuredContent").path("hits")).hasSize(DEFAULT_LIMIT);
     }
 
     @ParameterizedTest
@@ -127,6 +137,21 @@ class Ladr4jMcpServerTest {
 
         assertThat(result.path("isError").asBoolean()).isTrue();
         assertThat(result.path("content").get(0).path("text").asString()).contains("query");
+    }
+
+    @Test
+    void reportsAFailingRetrieverAsAGenericToolError() {
+        retriever = request -> {
+            throw new IllegalStateException("secret detail");
+        };
+
+        JsonNode result = search(Map.of("query", CAPITAL_QUERY));
+
+        assertThat(result.path("isError").asBoolean()).isTrue();
+        assertThat(result.path("content").get(0).path("text").asString())
+                .isNotBlank()
+                .doesNotContain("secret detail")
+                .doesNotContain("IllegalStateException");
     }
 
     @Test
@@ -240,7 +265,7 @@ class Ladr4jMcpServerTest {
         private JsonNode readResult(int id) {
             try {
                 String line;
-                while ((line = fromServer.readLine()) != null) {
+                while ((line = readLine()) != null) {
                     JsonNode message = JSON.readTree(line);
                     if (message.path("id").asInt(-1) == id) {
                         return message.path("result");
@@ -250,6 +275,18 @@ class Ladr4jMcpServerTest {
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
+        }
+
+        /** Reads a line, failing instead of blocking forever when the server never answers. */
+        private String readLine() throws IOException {
+            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(READ_TIMEOUT_MILLIS);
+            while (!fromServer.ready()) {
+                if (System.nanoTime() > deadline) {
+                    throw new IllegalStateException("the server did not answer in time");
+                }
+                Thread.onSpinWait();
+            }
+            return fromServer.readLine();
         }
 
         void closeInput() {

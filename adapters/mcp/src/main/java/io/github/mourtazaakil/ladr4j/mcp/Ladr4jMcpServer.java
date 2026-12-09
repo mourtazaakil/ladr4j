@@ -228,43 +228,43 @@ public final class Ladr4jMcpServer implements AutoCloseable {
         }
 
         /**
-         * Returns a copy with another name.
+         * Returns a copy with another {@code name}.
          *
-         * @param newName the name the server announces to clients
-         * @return the new configuration
+         * @param name the new value
+         * @return the copy
          */
-        public Config withName(String newName) {
-            return new Config(newName, version, defaultLimit, maxLimit);
+        public Config withName(String name) {
+            return new Config(name, version, defaultLimit, maxLimit);
         }
 
         /**
-         * Returns a copy with another version.
+         * Returns a copy with another {@code version}.
          *
-         * @param newVersion the version the server announces to clients
-         * @return the new configuration
+         * @param version the new value
+         * @return the copy
          */
-        public Config withVersion(String newVersion) {
-            return new Config(name, newVersion, defaultLimit, maxLimit);
+        public Config withVersion(String version) {
+            return new Config(name, version, defaultLimit, maxLimit);
         }
 
         /**
-         * Returns a copy with another default limit.
+         * Returns a copy with another {@code defaultLimit}.
          *
-         * @param newDefaultLimit the number of passages returned when the agent gives no {@code limit}
-         * @return the new configuration
+         * @param defaultLimit the new value
+         * @return the copy
          */
-        public Config withDefaultLimit(int newDefaultLimit) {
-            return new Config(name, version, newDefaultLimit, maxLimit);
+        public Config withDefaultLimit(int defaultLimit) {
+            return new Config(name, version, defaultLimit, maxLimit);
         }
 
         /**
-         * Returns a copy with another maximum limit.
+         * Returns a copy with another {@code maxLimit}.
          *
-         * @param newMaxLimit the largest {@code limit} an agent may ask for
-         * @return the new configuration
+         * @param maxLimit the new value
+         * @return the copy
          */
-        public Config withMaxLimit(int newMaxLimit) {
-            return new Config(name, version, defaultLimit, newMaxLimit);
+        public Config withMaxLimit(int maxLimit) {
+            return new Config(name, version, defaultLimit, maxLimit);
         }
     }
 }

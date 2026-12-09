@@ -38,6 +38,8 @@ final class SearchTool {
     private static final String TITLE = Texts.of("title");
     private static final String DESCRIPTION = Texts.of("description");
     private static final String NO_HITS = Texts.of("no-hits");
+    private static final String SEARCH_FAILED = Texts.of("search-failed");
+    private static final String HIT_HEADER = Texts.of("hit-header");
     private static final String TEXT_INDENT = "   ";
     private static final String LINE_SEPARATOR = "\n";
     private static final String BLANK_LINE = "\n\n";
@@ -74,19 +76,21 @@ final class SearchTool {
      */
     CallToolResult call(CallToolRequest request) {
         Map<String, Object> arguments = request.arguments() == null ? Map.of() : request.arguments();
+        Request search;
         try {
-            List<Hit> hits = retriever
-                    .retrieve(Request.of(query(arguments), limit(arguments)))
-                    .hits();
+            search = Request.of(query(arguments), limit(arguments));
+        } catch (IllegalArgumentException e) {
+            return failure(Objects.toString(e.getMessage(), ""));
+        }
+        try {
+            List<Hit> hits = retriever.retrieve(search).hits();
             return CallToolResult.builder()
                     .structuredContent(structured(hits))
                     .addTextContent(render(hits))
                     .build();
-        } catch (IllegalArgumentException e) {
-            return failure(Objects.toString(e.getMessage(), ""));
         } catch (RuntimeException e) {
             LOGGER.warn("The search failed", e);
-            return failure(String.format(Locale.ROOT, "%s: %s", e.getClass().getSimpleName(), e.getMessage()));
+            return failure(SEARCH_FAILED);
         }
     }
 
@@ -94,8 +98,7 @@ final class SearchTool {
         if (arguments.get(QUERY) instanceof String query && !query.isBlank()) {
             return query;
         }
-        throw new IllegalArgumentException(
-                String.format(Locale.ROOT, "'%s' is required and must be a non-blank string", QUERY));
+        throw new IllegalArgumentException(Texts.of("query-invalid").formatted(QUERY));
     }
 
     private int limit(Map<String, Object> arguments) {
@@ -109,8 +112,7 @@ final class SearchTool {
                 && number.longValue() <= config.maxLimit()) {
             return number.intValue();
         }
-        throw new IllegalArgumentException(String.format(
-                Locale.ROOT, "'%s' must be an integer between 1 and %d, got %s", LIMIT, config.maxLimit(), value));
+        throw new IllegalArgumentException(Texts.of("limit-invalid").formatted(LIMIT, config.maxLimit(), value));
     }
 
     private static Map<String, Object> structured(List<Hit> hits) {
@@ -144,9 +146,8 @@ final class SearchTool {
     private static String renderHit(int rank, Hit hit) {
         Document document = hit.document();
         List<String> lines = new ArrayList<>();
-        lines.add(String.format(Locale.ROOT, "%d. %s (score %.4f)", rank, document.id(), hit.score()));
-        new TreeMap<>(document.metadata())
-                .forEach((key, value) -> lines.add(String.format(Locale.ROOT, "   %s: %s", key, value)));
+        lines.add(String.format(Locale.ROOT, HIT_HEADER, rank, document.id(), hit.score()));
+        new TreeMap<>(document.metadata()).forEach((key, value) -> lines.add(TEXT_INDENT + key + ": " + value));
         lines.add(TEXT_INDENT + document.text().replace(LINE_SEPARATOR, LINE_SEPARATOR + TEXT_INDENT));
         return String.join(LINE_SEPARATOR, lines);
     }
