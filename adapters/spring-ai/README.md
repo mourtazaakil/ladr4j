@@ -21,13 +21,15 @@ because Spring AI is not published as named modules; its automatic module name i
 
 ## Example with Spring Boot
 
-Set `ladr4j.corpus.path` in `application.yml` and define an `EmbeddingModel` bean (from a Spring AI model starter); the auto-configured `Corpus` and `Ladr4jDocumentRetriever` are injected:
+Set `ladr4j.corpus.path` in `application.yml` and define an `EmbeddingModel` bean (from a Spring AI model starter);
+the auto-configured `Corpus` and `Ladr4jDocumentRetriever` are injected:
 
 ```java
 @Bean
 ApplicationRunner demo(Corpus corpus, Ladr4jDocumentRetriever documentRetriever, ChatClient.Builder builder) {
     return arguments -> {
-        corpus.add(List.of(io.github.mourtazaakil.ladr4j.core.corpus.Document.of("paris", "Paris is the capital of France")));
+        corpus.add(List.of(
+                io.github.mourtazaakil.ladr4j.core.corpus.Document.of("paris", "Paris is the capital of France")));
         corpus.commit();
         ChatClient chatClient = builder.defaultAdvisors(RetrievalAugmentationAdvisor.builder()
                 .documentRetriever(documentRetriever).build()).build();
@@ -72,11 +74,7 @@ The application must define an `EmbeddingModel` bean or its own `Encoder` bean, 
 | `ladr4j.corpus.encoding-batch-size` | `32` | Documents encoded per call to the embedding model |
 | `ladr4j.retriever.strategy` | `ADAPTIVE_LADR` | `BM25`, `EXACT_DENSE`, `HNSW_DENSE`, `RRF_HYBRID`, `PROACTIVE_LADR` or `ADAPTIVE_LADR` |
 | `ladr4j.retriever.limit` | `4` | Documents returned per query by the `Ladr4jDocumentRetriever` |
-| `ladr4j.retriever.seed-count` | unset | BM25 results used as seeds (`PROACTIVE_LADR`, `ADAPTIVE_LADR`). Unset: the default of the chosen strategy (`100` for both) |
-| `ladr4j.retriever.expansion-width` | unset | Best documents whose neighbors are explored (`ADAPTIVE_LADR`). Unset: `32` |
-| `ladr4j.retriever.max-iterations` | unset | Maximum exploration rounds (`ADAPTIVE_LADR`). Unset: `16` |
-| `ladr4j.retriever.candidate-count` | unset | Candidates per search (`HNSW_DENSE`, `RRF_HYBRID`). Unset: the default of the chosen strategy (`100` for both) |
-| `ladr4j.retriever.rank-constant` | unset | Constant of the reciprocal rank fusion (`RRF_HYBRID`). Unset: `60` |
+| `ladr4j.retriever.<parameter>` | unset | A `Config` parameter of the chosen strategy in kebab case (`seed-count`, `expansion-width`, `max-iterations`, `candidate-count`, `rank-constant`); unset keeps the `Config.defaults()` value |
 
 Invalid values fail the startup. A retriever parameter that is unset keeps the default of the chosen strategy, as
 defined by the `Config.defaults()` of its `ladr4j-core` class; parameters of a strategy other than the chosen one are
@@ -90,4 +88,6 @@ only; their scale depends on the retriever, which is why there is no similarity 
 
 ## Limits
 
-`SpringAiEncoder.of(model)` compares vectors with cosine similarity, because Spring AI does not say whether a model normalizes its output; pass `VectorSimilarityFunction.DOT_PRODUCT` to `of(model, similarity)` when it does. The encoder embeds queries and passages the same way. The properties provide no IDE completion metadata. All classes are thread-safe if the wrapped retriever and embedding model are.
+`SpringAiEncoder.of(model)` compares vectors with cosine similarity, because Spring AI does not say whether a model
+normalizes its output; pass `VectorSimilarityFunction.DOT_PRODUCT` to `of(model, similarity)` when it does. Queries and
+passages are embedded the same way. All classes are thread-safe if the wrapped retriever and embedding model are.

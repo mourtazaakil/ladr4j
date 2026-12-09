@@ -124,12 +124,12 @@ One writer, many readers: writes are serialized by the corpus and retrievers are
 **snapshot**: a Lucene reader, its ordinal mapping and the graph as of that reader, acquired and released through a
 Lucene `ReferenceManager`. A neighbor list is immutable once published; an update replaces the whole list, so a
 concurrent search sees the old list or the new one, never a mix. Per-query structures are sized to the work, not to the
-corpus; a filter adds one bit per document. Hot paths use primitive arrays and loops.
+corpus; a filter adds one bit per document.
 
 ## Telemetry
 
-The libraries depend on the OpenTelemetry API only; without an SDK every call is a no-op. `Corpus.Config.withOpenTelemetry`
-takes an instance; the default is the global instance when one is registered (as the Java agent does) and a no-op
+The libraries depend on the OpenTelemetry API only; without an SDK every call is a no-op. `Corpus.Config.withOpenTelemetry` takes
+an instance; the default is the global instance when one is registered (as the Java agent does) and a no-op
 otherwise. `ladr4j` never registers a global instance. Names are in `internal.telemetry.TelemetryNames`; the
 instrumentation scope is `io.github.mourtazaakil.ladr4j`.
 

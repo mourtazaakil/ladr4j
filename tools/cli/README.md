@@ -71,7 +71,7 @@ queries are encoded before the measurement. Method, tables and memory-limit proc
 | `--methods` | all | Comma-separated methods to run; only their corpora are opened (one JVM per method for memory-limit runs). |
 | `--warmup` | 100 | Unmeasured queries per method before measuring. |
 | `--limit` | 100 | Hits per query; keep it at least 100 for Recall@100. |
-| `--sweep` | off | One row per configuration of each method's parameters, to read quality/latency curves. |
+| `--sweep` | off | One row per configuration instead of the defaults: HNSW `candidates` 10, 20, 50, 100, 200, 500; RRF `candidates` 50, 100, 200, 500; proactive `seeds` 10, 20, 50, 100, 200; adaptive `seeds` 10, 20, 50, 100 by `width` 8, 16, 32. BM25 and exact dense run once. HNSW and RRF fetch `max(limit, candidates)` hits. |
 | `--csv <file>` | none | Also write the results as CSV, with the columns and cells of the table. |
 
 ```shell

@@ -70,8 +70,11 @@ matches, so a file in the cache is always complete and verified.
 
 ## Native libraries
 
-Both native libraries ship inside the jars; nothing is downloaded for CPU inference. ONNX Runtime extracts its library to a temporary directory and the tokenizers library to `~/.djl.ai/tokenizers/` (`DJL_CACHE_DIR` changes it). Supported platforms are those of both libraries: Linux (x86-64, aarch64), macOS (aarch64) and Windows (x86-64, tokenizers side).
+Both native libraries ship inside the jars; nothing is downloaded for CPU inference. ONNX Runtime extracts its library
+to a temporary directory and the tokenizers library to `~/.djl.ai/tokenizers/` (`DJL_CACHE_DIR` changes it). Supported
+platforms are those of both libraries: Linux (x86-64, aarch64), macOS (aarch64) and Windows (x86-64, tokenizers side).
 
 ## Limits
 
-An encoder is safe for concurrent use; `close()` must not be called while another thread is encoding. Inference runs on the CPU only.
+An encoder is safe for concurrent use; `close()` must not be called while another thread is encoding. Inference runs
+on the CPU only.

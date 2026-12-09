@@ -170,7 +170,8 @@ ladr4j bench --dataset scifact
 * Dimension, similarity, graph degree and vector indexes are fixed when a corpus is created; opening it with other
   values fails.
 * LADR takes its seeds from BM25 on the rarest terms of the query. A query sharing no term with the corpus starts from
-  HNSW matches if the corpus has an HNSW index and from a fixed spread of documents otherwise, which does not depend on the query.
+  HNSW matches if the corpus has an HNSW index and from a fixed spread of documents otherwise, which does not depend
+  on the query.
 * A very selective metadata filter leaves LADR fewer graph paths; below seeds × degree accepted documents it scores them
   all, which is exact.
 * By default the adaptive variant uses 100 seeds, an expansion width of 32 and at most 16 rounds, and the graph has

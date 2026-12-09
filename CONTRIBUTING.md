@@ -61,10 +61,9 @@ Never commit secrets, corpora, datasets, models or benchmark outputs.
 
 ## Releases
 
-The `Release` workflow publishes to Maven Central (group `io.github.mourtazaakil`) when a GitHub release with the tag
-`v<version>` is published; the version is the tag without its `v`, and `version` in `gradle.properties` is set to it on
-`main` first. The workflow reads the repository secrets `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`,
-`SIGNING_IN_MEMORY_KEY` and `SIGNING_IN_MEMORY_KEY_PASSWORD`. Pull-request builds need none of them.
+The `Release` workflow publishes to Maven Central when a GitHub release `v<version>` is published; set `version` in
+`gradle.properties` to the tag without its `v` on `main` first. Repository secrets: `MAVEN_CENTRAL_USERNAME`,
+`MAVEN_CENTRAL_PASSWORD`, `SIGNING_IN_MEMORY_KEY`, `SIGNING_IN_MEMORY_KEY_PASSWORD`.
 
 ## Security
 

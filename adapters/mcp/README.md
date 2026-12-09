@@ -13,8 +13,8 @@ If you only want to query a corpus from an agent, use the command-line tool: `la
 implementation("io.github.mourtazaakil:ladr4j-mcp:<version>")
 ```
 
-Requires Java 21 and the [MCP Java SDK](https://github.com/modelcontextprotocol/java-sdk) 2.2 (`io.modelcontextprotocol.sdk:mcp`,
-with its Jackson 3 JSON support), which comes with the dependency. No SDK type appears in the API. The jar has no
+Requires Java 21 and the [MCP Java SDK](https://github.com/modelcontextprotocol/java-sdk) 2.2 (`io.modelcontextprotocol.sdk:mcp`, with
+its Jackson 3 JSON support), which comes with the dependency. No SDK type appears in the API. The jar has no
 `module-info` because the SDK jars are automatic modules; its automatic module name is
 `io.github.mourtazaakil.ladr4j.mcp`.
 
@@ -72,10 +72,7 @@ Code that captured standard output earlier (a console log appender configured fo
 `FileDescriptor.out`, native code) still writes to the channel: configure your loggers to write to standard error
 (SLF4J Simple does by default).
 
-## Using it from an agent
-
-Build the command-line tool (`./gradlew :ladr4j-cli:installDist`), index a corpus, then declare `ladr4j serve --corpus <path>` as a stdio server in the agent; the configuration examples are in [`ladr4j-cli`](../../tools/cli/README.md#commands).
-
 ## Limits
 
-`Ladr4jMcpServer` is thread-safe and serves once: after `serveStdio()` returned or `close()` was called, create another one.
+`Ladr4jMcpServer` is thread-safe and serves once: after `serveStdio()` returned or `close()` was called, create
+another one.

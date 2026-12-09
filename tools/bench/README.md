@@ -1,7 +1,8 @@
 # ladr4j-bench
 
 Evaluation tools for `ladr4j` retrievers: [BEIR](https://github.com/beir-cellar/beir) datasets, standard
-information-retrieval metrics, and a runner that measures quality and latency of several retrievers on the same queries, and meters the cost of building an index.
+information-retrieval metrics, and a runner that measures quality and latency of several retrievers on the same
+queries, and meters the cost of building an index.
 
 ## Dependency
 
@@ -9,7 +10,8 @@ information-retrieval metrics, and a runner that measures quality and latency of
 implementation("io.github.mourtazaakil:ladr4j-bench:<version>")
 ```
 
-Requires Java 21; the Maven coordinates follow the pattern of the [root README](../../README.md#installation). The quickest way to run a benchmark is the `ladr4j bench` command of [`ladr4j-cli`](../cli).
+Requires Java 21; the Maven coordinates follow the pattern of the [root README](../../README.md#installation). The
+quickest way to run a benchmark is the `ladr4j bench` command of [`ladr4j-cli`](../cli).
 
 ## Example
 
@@ -88,12 +90,9 @@ about 1.2 ms that every method pays.
 | LADR, adaptive (seeds=100, width=8) | 0.881 | 0.992 | 0.44 | 0.86 | 1.57 | 2.09 | 240 |
 | LADR, adaptive (seeds=100, width=32) | 0.882 | 0.993 | 0.61 | 1.09 | 1.75 | 2.31 | 719 |
 
-Adaptive LADR reaches the quality of exhaustive dense search, which HNSW does not reach even with 500 candidates.
-At equal quality it searches as fast as HNSW at nDCG@10 0.876, 1.8 times faster at 0.880 and 4 times faster at
-0.881, comparing 6 to 22 times fewer vectors. Its seeds come from a BM25 search over the rarest terms of the query
-only, so frequent terms do not make it walk long postings lists. That BM25 search still varies with the query:
-at the lowest quality target the 95th percentile of LADR is above that of HNSW (0.74 ms against 0.54 ms), while
-from nDCG@10 0.880 upwards LADR is ahead at both percentiles.
+Adaptive LADR matches the quality of exhaustive dense search (nDCG@10 0.882 at seeds=100, width=32); HNSW reaches
+0.881 with 500 candidates. At the lowest quality target the 95th percentile of LADR is above that of HNSW (0.74 ms
+against 0.54 ms); from nDCG@10 0.880 upwards LADR is ahead at both percentiles.
 
 Building, with vectors already encoded:
 
@@ -109,7 +108,7 @@ without scoring them, then explores the graph with its vector. The neighbor grap
 
 The same corpora, on the first 1,000 test queries, with each method alone in a JVM under a cgroup memory limit: a
 768 MiB heap, about 110 MiB of other JVM memory, and the rest of the limit for the page cache, which must hold the
-830 MiB index. The page cache was dropped before each run, 1,000 other queries warmed it up, and Lucene was told that
+830 MiB index. Before each run the page cache is dropped and 1,000 other queries warm it up; Lucene is told that
 reads are random (see [Measuring under a memory limit](#measuring-under-a-memory-limit)). Search
 latency, at the best quality of each method on these queries:
 
@@ -144,13 +143,17 @@ to one `Benchmark` run.
 
 ## Measuring under a memory limit
 
-**Why.** On a machine with enough memory, the whole index ends up in the operating system's page cache after the first
+### Why
+
+On a machine with enough memory, the whole index ends up in the operating system's page cache after the first
 queries, and every method is measured on memory-resident data. On a small machine the index may be larger than the
 memory left for the page cache. Lucene memory-maps its files, so queries then fault pages in from the disk and evict
 others, and a method that touches fewer pages, or touches them more locally, is faster for that reason alone. That is
 a property of the method and the hardware that a run with everything cached cannot show.
 
-**How.** Run `ladr4j bench` once per method, each in its own JVM under the limit, so that the page cache holds only
+### Procedure
+
+Run `ladr4j bench` once per method, each in its own JVM under the limit, so that the page cache holds only
 what that method reads:
 
 ```shell
@@ -181,7 +184,9 @@ done
 * Run every method under the same limit, heap and warm-up, and give them in the results. Between runs, drop the page
   cache (`echo 3 > /proc/sys/vm/drop_caches`, as root) so that each method starts from the same state.
 
-**What the disk reads column means.** `Disk reads (KiB/query)` is the mean number
+### Disk reads
+
+`Disk reads (KiB/query)` is the mean number
 of bytes the process read from storage per measured query: the growth of the `read_bytes` counter of `/proc/self/io`
 around that method's measured queries, divided by their number. It counts the page-cache misses, including those of
 memory-mapped files, which reads through the file API would not tell apart from hits. Near zero means the queries ran
@@ -195,7 +200,7 @@ that are not measured; `BeirDataset.spareQueries` returns those that `withQueryL
 
 ## Lifecycle cost
 
-A method that is fast to query but expensive to build must not look better than it is, so a build is metered too:
+A build is metered like a query:
 
 ```java
 ResourceMeter meter = ResourceMeter.start();

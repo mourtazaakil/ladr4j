@@ -70,8 +70,12 @@ retriever, which is why there is no minimum-score option.
 | `Langchain4jEncoder.of(model)` | compares vectors with `DEFAULT_SIMILARITY` (`COSINE`) |
 | `Langchain4jEncoder.of(model, similarity)` | compares vectors with `similarity` |
 
-LangChain4j does not say whether an embedding model returns unit-length vectors, so the encoder defaults to cosine similarity. Pass `VectorSimilarityFunction.DOT_PRODUCT` when the model normalizes its output: it is faster and ranks the same. The similarity is fixed when a corpus is created. The encoder embeds queries and passages the same way; for a model that expects prefixes (such as E5), implement `Encoder` or use `ladr4j-encoder-onnx`.
+LangChain4j does not say whether an embedding model returns unit-length vectors, so the encoder defaults to cosine
+similarity. Pass `VectorSimilarityFunction.DOT_PRODUCT` when the model normalizes its output: it is faster and ranks
+the same. The similarity is fixed when a corpus is created. The encoder embeds queries and passages the same way; for
+a model that expects prefixes (such as E5), implement `Encoder` or use `ladr4j-encoder-onnx`.
 
 ## Limits
 
-The corpus stays owned by the application: close it only when the application stops. Both classes are thread-safe if the wrapped retriever and embedding model are.
+The corpus stays owned by the application: close it only when the application stops. Both classes are thread-safe if
+the wrapped retriever and embedding model are.
