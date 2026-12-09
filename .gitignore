@@ -21,3 +21,6 @@ Thumbs.db
 # Local data: datasets, models and corpora are downloaded, never committed
 /data/
 *.onnx
+
+# Local assistant state
+.claude/
