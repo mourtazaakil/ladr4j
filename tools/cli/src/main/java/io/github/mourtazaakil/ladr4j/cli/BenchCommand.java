@@ -5,15 +5,15 @@
 package io.github.mourtazaakil.ladr4j.cli;
 
 import io.github.mourtazaakil.ladr4j.bench.beir.BeirDataset;
+import io.github.mourtazaakil.ladr4j.bench.encoder.CachedEncoder;
+import io.github.mourtazaakil.ladr4j.bench.encoder.PinnedQueryEncoder;
 import io.github.mourtazaakil.ladr4j.bench.metric.Metric;
 import io.github.mourtazaakil.ladr4j.bench.metric.NdcgMetric;
 import io.github.mourtazaakil.ladr4j.bench.metric.RecallMetric;
 import io.github.mourtazaakil.ladr4j.bench.run.Benchmark;
 import io.github.mourtazaakil.ladr4j.bench.run.BenchmarkReport;
-import io.github.mourtazaakil.ladr4j.bench.run.CachedEncoder;
 import io.github.mourtazaakil.ladr4j.bench.run.Environment;
 import io.github.mourtazaakil.ladr4j.bench.run.IndexingReport;
-import io.github.mourtazaakil.ladr4j.bench.run.PinnedQueryEncoder;
 import io.github.mourtazaakil.ladr4j.bench.run.ResourceMeter;
 import io.github.mourtazaakil.ladr4j.bench.run.ResourceUsage;
 import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;

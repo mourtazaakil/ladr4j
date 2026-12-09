@@ -46,7 +46,8 @@ of the entries does not favor any of them.
 |---|---|
 | `bench.beir` | `BeirDataset`: download (archives pinned by checksum) and load a dataset; `Qrels`: relevance judgments. |
 | `bench.metric` | `Metric` and its implementations `NdcgMetric`, `RecallMetric`, `MrrMetric`, each created with `at(k)`. |
-| `bench.run` | `CachedEncoder` keeps the vectors of another encoder in a file, so that a text is encoded once for all the runs; `Benchmark` runs every query against every retriever; `BenchmarkReport` holds the mean of each metric, the latency percentiles (p50, p95), both for the search alone and end to end, and the mean number of documents scored, and renders them as Markdown (`toMarkdown()`) or CSV (`toCsv()`, one line per retriever, to plot quality against latency); `ResourceMeter` meters a phase (wall time, process CPU time, peak heap, bytes written) into a `ResourceUsage`; `IndexingReport` renders the cost of a build (indexing, encoding, later phases such as a merge, index size on disk); `Environment` describes the JVM and the machine. |
+| `bench.encoder` | `CachedEncoder` keeps the vectors of another encoder in a file, so that a text is encoded once for all the runs; `PinnedQueryEncoder` holds the vectors of the queries in memory. |
+| `bench.run` | `Benchmark` runs every query against every retriever; `BenchmarkReport` holds the mean of each metric, the latency percentiles (p50, p95), both for the search alone and end to end, and the mean number of documents scored, and renders them as Markdown (`toMarkdown()`) or CSV (`toCsv()`, one line per retriever, to plot quality against latency); `ResourceMeter` meters a phase (wall time, process CPU time, peak heap, bytes written) into a `ResourceUsage`; `IndexingReport` renders the cost of a build (indexing, encoding, later phases such as a merge, index size on disk); `Environment` describes the JVM and the machine. |
 
 ## Configuration
 

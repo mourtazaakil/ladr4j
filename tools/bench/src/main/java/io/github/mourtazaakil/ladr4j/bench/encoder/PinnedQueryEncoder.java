@@ -2,7 +2,7 @@
  * Copyright 2026 mourtazaakil
  * SPDX-License-Identifier: Apache-2.0
  */
-package io.github.mourtazaakil.ladr4j.bench.run;
+package io.github.mourtazaakil.ladr4j.bench.encoder;
 
 import io.github.mourtazaakil.ladr4j.core.corpus.Encoder;
 import java.util.Collection;
