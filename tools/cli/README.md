@@ -22,7 +22,7 @@ line on standard error with a non-zero exit code. Help texts are in `ladr4j-cli.
 | `--cache` | `~/.cache/ladr4j` | Directory of models and, for `bench`, of datasets, corpora and vectors. |
 | `--corpus` | required | Corpus directory (`index`, `search`, `serve`). |
 | `--graph-degree` | 32 | Neighbors per document; fixed when the corpus is created, and repeated for `search` and `serve`. |
-| `--vector-indexes` | `NEIGHBOR_GRAPH,HNSW` | Indexes the corpus maintains: `NEIGHBOR_GRAPH` for the LADR strategies, `HNSW` for `HNSW_DENSE` and `RRF_HYBRID`; fixed when the corpus is created, and repeated for `search` and `serve`. `bench` ignores it. |
+| `--vector-indexes` | `NEIGHBOR_GRAPH,HNSW` | Indexes the corpus maintains: `NEIGHBOR_GRAPH` for the LADR strategies, `HNSW` for `HNSW_DENSE` and `RRF_HYBRID`; fixed when the corpus is created, and repeated for `search` and `serve` (`index`, `search`, `serve`; `bench` builds one corpus per index). |
 | `--retriever` | `ADAPTIVE_LADR` | `BM25`, `EXACT_DENSE`, `HNSW_DENSE`, `RRF_HYBRID`, `PROACTIVE_LADR` or `ADAPTIVE_LADR` (`search`, `serve`). |
 
 ## Commands
@@ -69,7 +69,7 @@ queries are encoded before the measurement. Method, tables and memory-limit proc
 | `--reindex` | off | Delete the corpora of this run (under the cache only) and build them again, to measure each build. |
 | `--merge` / `--no-merge` | `--merge` | Merge each corpus into one segment after building it, and report the merge. |
 | `--methods` | all | Comma-separated methods to run; only their corpora are opened (one JVM per method for memory-limit runs). |
-| `--warmup` | 100 | Unmeasured queries per method before measuring. |
+| `--warmup` | 100 | Queries per method before measuring: unmeasured ones when `--queries` leaves some out, else the first measured ones. |
 | `--limit` | 100 | Hits per query; keep it at least 100 for Recall@100. |
 | `--sweep` | off | One row per configuration instead of the defaults: HNSW `candidates` 10, 20, 50, 100, 200, 500; RRF `candidates` 50, 100, 200, 500; proactive `seeds` 10, 20, 50, 100, 200; adaptive `seeds` 10, 20, 50, 100 by `width` 8, 16, 32. BM25 and exact dense run once. HNSW and RRF fetch `max(limit, candidates)` hits. |
 | `--csv <file>` | none | Also write the results as CSV, with the columns and cells of the table. |

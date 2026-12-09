@@ -30,7 +30,8 @@ A corpus (`core.corpus.Corpus`) is a directory:
 Lucene stores the id, the text (indexed for BM25), the metadata (indexed for filters), the vector and an **ordinal** of
 each document. Vectors are memory-mapped and compared with SIMD through Lucene. Lucene document ids change when
 segments merge, so the graph is indexed by ordinal: a stable number assigned when a document is added, never reused,
-stored with the document. When a reader is opened, a two-way mapping between ordinals and Lucene ids is built.
+stored with the document. When a reader is opened, the snapshot maps ordinals and Lucene ids both ways and each
+Lucene id to its segment and vector.
 
 `Corpus.Config.vectorIndexes` selects the structures a corpus maintains, recorded at creation and checked on open:
 `NEIGHBOR_GRAPH` (the graph, explored by the LADR retrievers; the default) and `HNSW` (Lucene's HNSW graph, searched by
@@ -119,7 +120,7 @@ ladr4j modules that use it.
 |---|---|---|
 | Vectors | `n × dimension × 4` bytes, plus Lucene's HNSW graph if enabled | Lucene, memory-mapped, off-heap |
 | Neighbor graph | `n × degree × 4` bytes, plus `n × 4` for the cached worst scores | on-heap |
-| Ordinal mapping | about `n × 12` bytes | on-heap, per open snapshot |
+| Ordinal, segment and vector mappings | about `n × 16` bytes | on-heap, per open snapshot |
 
 One writer, many readers: writes are serialized by the corpus and retrievers are thread-safe. A search works on a
 **snapshot**: a Lucene reader, its ordinal mapping and the graph as of that reader, acquired and released through a
