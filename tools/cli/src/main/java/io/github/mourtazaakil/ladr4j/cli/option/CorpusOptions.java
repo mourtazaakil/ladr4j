@@ -2,7 +2,7 @@
  * Copyright 2026 mourtazaakil
  * SPDX-License-Identifier: Apache-2.0
  */
-package io.github.mourtazaakil.ladr4j.cli;
+package io.github.mourtazaakil.ladr4j.cli.option;
 
 import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
 import io.github.mourtazaakil.ladr4j.encoder.onnx.OnnxEncoder;
@@ -13,7 +13,10 @@ import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Option;
 
 /** The options that locate a corpus, shared by the commands that open one. */
-final class CorpusOptions {
+public final class CorpusOptions {
+
+    /** Creates the options; picocli fills them from the command line. */
+    public CorpusOptions() {}
 
     @Option(
             names = "--corpus",
@@ -34,7 +37,7 @@ final class CorpusOptions {
      * @param modelOptions where the encoder of the corpus comes from
      * @return the corpus and its encoder
      */
-    OpenedCorpus open(ModelOptions modelOptions) {
+    public OpenedCorpus open(ModelOptions modelOptions) {
         OnnxEncoder encoder = modelOptions.openEncoder();
         try {
             Corpus.Config config = Corpus.Config.of(encoder).withGraphDegree(graphOptions.graphDegree());
@@ -52,7 +55,7 @@ final class CorpusOptions {
      * @return the corpus and its encoder
      * @throws IllegalArgumentException if the directory does not exist
      */
-    OpenedCorpus openExisting(ModelOptions modelOptions) {
+    public OpenedCorpus openExisting(ModelOptions modelOptions) {
         if (!Files.isDirectory(corpus)) {
             throw new IllegalArgumentException(String.format(
                     Locale.ROOT, "there is no corpus at %s: create one with the 'index' command", corpus));
@@ -60,8 +63,12 @@ final class CorpusOptions {
         return open(modelOptions);
     }
 
-    /** Returns the directory of the corpus. */
-    Path path() {
+    /**
+     * Returns the directory of the corpus.
+     *
+     * @return the directory
+     */
+    public Path path() {
         return corpus;
     }
 }

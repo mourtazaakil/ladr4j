@@ -2,7 +2,7 @@
  * Copyright 2026 mourtazaakil
  * SPDX-License-Identifier: Apache-2.0
  */
-package io.github.mourtazaakil.ladr4j.cli;
+package io.github.mourtazaakil.ladr4j.cli.option;
 
 import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
 import io.github.mourtazaakil.ladr4j.encoder.onnx.OnnxEncoder;
@@ -13,7 +13,7 @@ import io.github.mourtazaakil.ladr4j.encoder.onnx.OnnxEncoder;
  * @param encoder the encoder, owned by this value
  * @param corpus the corpus, owned by this value
  */
-record OpenedCorpus(OnnxEncoder encoder, Corpus corpus) implements AutoCloseable {
+public record OpenedCorpus(OnnxEncoder encoder, Corpus corpus) implements AutoCloseable {
 
     /** Closes the corpus, then the encoder it uses. */
     @Override

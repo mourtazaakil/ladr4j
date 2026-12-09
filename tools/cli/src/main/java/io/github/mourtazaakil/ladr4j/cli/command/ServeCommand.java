@@ -2,8 +2,12 @@
  * Copyright 2026 mourtazaakil
  * SPDX-License-Identifier: Apache-2.0
  */
-package io.github.mourtazaakil.ladr4j.cli;
+package io.github.mourtazaakil.ladr4j.cli.command;
 
+import io.github.mourtazaakil.ladr4j.cli.option.CorpusOptions;
+import io.github.mourtazaakil.ladr4j.cli.option.ModelOptions;
+import io.github.mourtazaakil.ladr4j.cli.option.OpenedCorpus;
+import io.github.mourtazaakil.ladr4j.cli.option.RetrieverOptions;
 import io.github.mourtazaakil.ladr4j.mcp.Ladr4jMcpServer;
 import java.util.concurrent.Callable;
 import picocli.CommandLine.Command;
@@ -18,7 +22,9 @@ import picocli.CommandLine.Mixin;
         description = "Serve a corpus to MCP-capable agents over standard input and output.",
         mixinStandardHelpOptions = true,
         versionProvider = VersionProvider.class)
-final class ServeCommand implements Callable<Integer> {
+public final class ServeCommand implements Callable<Integer> {
+
+    ServeCommand() {}
 
     @Mixin
     private final CorpusOptions corpusOptions = new CorpusOptions();

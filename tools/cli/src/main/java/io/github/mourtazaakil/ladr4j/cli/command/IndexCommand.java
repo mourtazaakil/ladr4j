@@ -2,8 +2,11 @@
  * Copyright 2026 mourtazaakil
  * SPDX-License-Identifier: Apache-2.0
  */
-package io.github.mourtazaakil.ladr4j.cli;
+package io.github.mourtazaakil.ladr4j.cli.command;
 
+import io.github.mourtazaakil.ladr4j.cli.option.CorpusOptions;
+import io.github.mourtazaakil.ladr4j.cli.option.ModelOptions;
+import io.github.mourtazaakil.ladr4j.cli.option.OpenedCorpus;
 import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
 import io.github.mourtazaakil.ladr4j.core.corpus.Document;
 import java.io.BufferedReader;
@@ -39,7 +42,9 @@ import tools.jackson.databind.json.JsonMapper;
         description = "Add the documents of a JSON Lines file to a corpus, creating the corpus if needed.",
         mixinStandardHelpOptions = true,
         versionProvider = VersionProvider.class)
-final class IndexCommand implements Callable<Integer> {
+public final class IndexCommand implements Callable<Integer> {
+
+    IndexCommand() {}
 
     private static final ObjectMapper MAPPER = JsonMapper.builder().build();
 

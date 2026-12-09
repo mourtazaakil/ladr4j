@@ -2,7 +2,7 @@
  * Copyright 2026 mourtazaakil
  * SPDX-License-Identifier: Apache-2.0
  */
-package io.github.mourtazaakil.ladr4j.cli;
+package io.github.mourtazaakil.ladr4j.cli.option;
 
 import io.github.mourtazaakil.ladr4j.core.retrieval.Filter;
 import java.util.ArrayList;
@@ -16,7 +16,7 @@ import java.util.Optional;
  * Builds a metadata {@link Filter} from {@code key=value} specifications: several values for the same key accept a
  * document that has any of them, and different keys must all match.
  */
-final class FilterParser {
+public final class FilterParser {
 
     private static final String SEPARATOR = "=";
 
@@ -30,7 +30,7 @@ final class FilterParser {
      * @return the filter, or empty when there is no specification
      * @throws IllegalArgumentException if a specification has no {@code =}, or an empty key
      */
-    static Optional<Filter> parse(List<String> specifications) {
+    public static Optional<Filter> parse(List<String> specifications) {
         Map<String, List<String>> valuesByKey = new LinkedHashMap<>();
         for (String specification : specifications) {
             int separator = specification.indexOf(SEPARATOR);

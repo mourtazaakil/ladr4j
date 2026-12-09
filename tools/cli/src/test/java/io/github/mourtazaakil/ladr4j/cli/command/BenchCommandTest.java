@@ -2,11 +2,12 @@
  * Copyright 2026 mourtazaakil
  * SPDX-License-Identifier: Apache-2.0
  */
-package io.github.mourtazaakil.ladr4j.cli;
+package io.github.mourtazaakil.ladr4j.cli.command;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.mourtazaakil.ladr4j.cli.option.RetrieverStrategy;
 import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
 import io.github.mourtazaakil.ladr4j.core.corpus.Document;
 import io.github.mourtazaakil.ladr4j.core.corpus.Encoder;
@@ -35,7 +36,7 @@ class BenchCommandTest {
         Path corpus = Files.createDirectory(corpora.resolve("scifact-model-32"));
         Files.write(corpus.resolve("segment"), new byte[1]);
 
-        BenchCommand.deleteCorpus(corpora, corpus);
+        BenchCorpora.delete(corpora, corpus);
 
         assertThat(corpus).doesNotExist();
         assertThat(corpora).exists();
@@ -47,12 +48,9 @@ class BenchCommandTest {
         Path other = Files.createDirectory(cache.resolve("datasets"));
         Path nested = Files.createDirectories(corpora.resolve("a").resolve("b"));
 
-        assertThatThrownBy(() -> BenchCommand.deleteCorpus(corpora, other))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> BenchCommand.deleteCorpus(corpora, corpora))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> BenchCommand.deleteCorpus(corpora, nested))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> BenchCorpora.delete(corpora, other)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> BenchCorpora.delete(corpora, corpora)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> BenchCorpora.delete(corpora, nested)).isInstanceOf(IllegalArgumentException.class);
         assertThat(other).exists();
         assertThat(nested).exists();
     }
@@ -125,8 +123,8 @@ class BenchCommandTest {
                 corpora.put(kind, corpus);
             }
 
-            Map<String, Retriever> compared = BenchCommand.retrievers(corpora, List.of(RetrieverStrategy.values()));
-            Map<String, Retriever> sweep = SweepGrid.retrievers(corpora, 10, EnumSet.allOf(RetrieverStrategy.class));
+            Map<String, Retriever> compared = BenchRetrievers.defaults(corpora, List.of(RetrieverStrategy.values()));
+            Map<String, Retriever> sweep = BenchRetrievers.sweep(corpora, 10, EnumSet.allOf(RetrieverStrategy.class));
 
             assertThat(compared)
                     .containsOnlyKeys(Arrays.stream(RetrieverStrategy.values())
@@ -134,9 +132,9 @@ class BenchCommandTest {
                             .toArray(String[]::new));
             assertThat(sweep).containsKeys(RetrieverStrategy.BM25.label(), RetrieverStrategy.EXACT_DENSE.label());
             assertThat(sweep.keySet()).anyMatch(label -> label.startsWith(RetrieverStrategy.HNSW_DENSE.label()));
-            Map<String, Retriever> hnswOnly = BenchCommand.retrievers(corpora, List.of(RetrieverStrategy.HNSW_DENSE));
+            Map<String, Retriever> hnswOnly = BenchRetrievers.defaults(corpora, List.of(RetrieverStrategy.HNSW_DENSE));
             assertThat(hnswOnly).containsOnlyKeys(RetrieverStrategy.HNSW_DENSE.label());
-            assertThat(SweepGrid.retrievers(corpora, 10, EnumSet.of(RetrieverStrategy.BM25)))
+            assertThat(BenchRetrievers.sweep(corpora, 10, EnumSet.of(RetrieverStrategy.BM25)))
                     .containsOnlyKeys(RetrieverStrategy.BM25.label());
             // Each retriever must actually run on the corpus it was given (a wrong corpus fails or finds nothing).
             Request request = Request.of("paris", 1);

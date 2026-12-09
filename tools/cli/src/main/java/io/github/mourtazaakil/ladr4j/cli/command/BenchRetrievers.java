@@ -2,14 +2,17 @@
  * Copyright 2026 mourtazaakil
  * SPDX-License-Identifier: Apache-2.0
  */
-package io.github.mourtazaakil.ladr4j.cli;
+package io.github.mourtazaakil.ladr4j.cli.command;
 
+import io.github.mourtazaakil.ladr4j.cli.option.RetrieverStrategy;
 import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
 import io.github.mourtazaakil.ladr4j.core.retrieval.AdaptiveLadrRetriever;
 import io.github.mourtazaakil.ladr4j.core.retrieval.HnswDenseRetriever;
 import io.github.mourtazaakil.ladr4j.core.retrieval.ProactiveLadrRetriever;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
 import io.github.mourtazaakil.ladr4j.core.retrieval.RrfHybridRetriever;
+import java.util.Collection;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -17,12 +20,11 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The parameter grid of {@code bench --sweep}: each method is run over its own knobs, so that methods are compared as
- * quality/latency curves instead of one hand-picked point each.
- *
- * <p>BM25 and exact dense search have no knob and appear once.
+ * The retrievers {@code bench} compares: each method with its defaults, or with {@code --sweep} over its own knobs, so
+ * that methods are compared as quality/latency curves instead of one hand-picked point each. BM25 and exact dense
+ * search have no knob and appear once.
  */
-final class SweepGrid {
+final class BenchRetrievers {
 
     static final List<Integer> HNSW_CANDIDATE_COUNTS = List.of(10, 20, 50, 100, 200, 500);
     static final List<Integer> RRF_CANDIDATE_COUNTS = List.of(50, 100, 200, 500);
@@ -33,10 +35,20 @@ final class SweepGrid {
     private static final String CANDIDATES_LABEL = "%s (candidates=%d)";
     private static final String SEEDS_LABEL = "%s (seeds=%d)";
 
-    private SweepGrid() {}
+    private BenchRetrievers() {}
+
+    /** Creates the retrievers of the given strategies with their default parameters, each over the corpus it needs. */
+    static Map<String, Retriever> defaults(Map<BenchCorpus, Corpus> corpora, Collection<RetrieverStrategy> methods) {
+        Map<String, Retriever> retrievers = new LinkedHashMap<>();
+        for (RetrieverStrategy strategy : EnumSet.copyOf(methods)) {
+            retrievers.put(
+                    strategy.label(), strategy.create(BenchCorpus.of(strategy).in(corpora)));
+        }
+        return retrievers;
+    }
 
     /**
-     * Creates the retrievers of the grid, in report order.
+     * Creates the retrievers of the sweep grid, in report order.
      *
      * <p>The HNSW and RRF retrievers fetch {@code max(limit, candidateCount)} candidates, so a candidate count below
      * the request limit behaves exactly like the limit. Such values are merged into one point at the limit instead of
@@ -48,21 +60,10 @@ final class SweepGrid {
      * @param methods the methods to run; the grid of any other method is left out
      * @return the retrievers, by label
      */
-    static Map<String, Retriever> retrievers(
-            Map<BenchCorpus, Corpus> corpora, int limit, Set<RetrieverStrategy> methods) {
-        Map<String, Retriever> retrievers = new LinkedHashMap<>();
-        if (methods.contains(RetrieverStrategy.BM25)) {
-            retrievers.put(
-                    RetrieverStrategy.BM25.label(),
-                    RetrieverStrategy.BM25.create(
-                            BenchCorpus.of(RetrieverStrategy.BM25).in(corpora)));
-        }
-        if (methods.contains(RetrieverStrategy.EXACT_DENSE)) {
-            retrievers.put(
-                    RetrieverStrategy.EXACT_DENSE.label(),
-                    RetrieverStrategy.EXACT_DENSE.create(
-                            BenchCorpus.of(RetrieverStrategy.EXACT_DENSE).in(corpora)));
-        }
+    static Map<String, Retriever> sweep(Map<BenchCorpus, Corpus> corpora, int limit, Set<RetrieverStrategy> methods) {
+        Set<RetrieverStrategy> withoutKnob = EnumSet.of(RetrieverStrategy.BM25, RetrieverStrategy.EXACT_DENSE);
+        withoutKnob.retainAll(methods);
+        Map<String, Retriever> retrievers = defaults(corpora, withoutKnob);
         if (methods.contains(RetrieverStrategy.HNSW_DENSE)) {
             addHnsw(retrievers, BenchCorpus.of(RetrieverStrategy.HNSW_DENSE).in(corpora), limit);
         }

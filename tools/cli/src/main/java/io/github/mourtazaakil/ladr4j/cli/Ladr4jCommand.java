@@ -4,6 +4,11 @@
  */
 package io.github.mourtazaakil.ladr4j.cli;
 
+import io.github.mourtazaakil.ladr4j.cli.command.BenchCommand;
+import io.github.mourtazaakil.ladr4j.cli.command.IndexCommand;
+import io.github.mourtazaakil.ladr4j.cli.command.SearchCommand;
+import io.github.mourtazaakil.ladr4j.cli.command.ServeCommand;
+import io.github.mourtazaakil.ladr4j.cli.command.VersionProvider;
 import java.util.Objects;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;

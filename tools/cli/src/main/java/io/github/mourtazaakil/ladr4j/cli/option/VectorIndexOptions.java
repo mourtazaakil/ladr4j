@@ -2,7 +2,7 @@
  * Copyright 2026 mourtazaakil
  * SPDX-License-Identifier: Apache-2.0
  */
-package io.github.mourtazaakil.ladr4j.cli;
+package io.github.mourtazaakil.ladr4j.cli.option;
 
 import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
 import io.github.mourtazaakil.ladr4j.core.corpus.VectorIndex;
@@ -12,7 +12,7 @@ import java.util.Set;
 import picocli.CommandLine.Option;
 
 /** The option that chooses the vector indexes of a corpus, shared by the commands that open or create one. */
-final class VectorIndexOptions {
+public final class VectorIndexOptions {
 
     /**
      * Both indexes by default, so that every retriever of the command line works on a corpus it creates; a corpus that
@@ -31,12 +31,17 @@ final class VectorIndexOptions {
                             + " indexes it was created with (default: ${DEFAULT-VALUE}).")
     private Set<VectorIndex> vectorIndexes = EnumSet.allOf(VectorIndex.class);
 
+    /** Creates the options; picocli fills them from the command line. */
+    public VectorIndexOptions() {}
+
     /**
      * Returns a configuration that maintains the chosen indexes.
      *
+     * @param config the configuration to extend
+     * @return the extended configuration
      * @throws IllegalArgumentException if no index was chosen
      */
-    Corpus.Config applyTo(Corpus.Config config) {
+    public Corpus.Config applyTo(Corpus.Config config) {
         if (vectorIndexes.isEmpty()) {
             throw new IllegalArgumentException("--vector-indexes needs at least one index");
         }

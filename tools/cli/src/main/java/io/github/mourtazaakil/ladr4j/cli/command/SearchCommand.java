@@ -2,8 +2,13 @@
  * Copyright 2026 mourtazaakil
  * SPDX-License-Identifier: Apache-2.0
  */
-package io.github.mourtazaakil.ladr4j.cli;
+package io.github.mourtazaakil.ladr4j.cli.command;
 
+import io.github.mourtazaakil.ladr4j.cli.option.CorpusOptions;
+import io.github.mourtazaakil.ladr4j.cli.option.FilterParser;
+import io.github.mourtazaakil.ladr4j.cli.option.ModelOptions;
+import io.github.mourtazaakil.ladr4j.cli.option.OpenedCorpus;
+import io.github.mourtazaakil.ladr4j.cli.option.RetrieverOptions;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Filter;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Hit;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Request;
@@ -26,7 +31,9 @@ import picocli.CommandLine.Spec;
         description = "Search a corpus and print the best passages.",
         mixinStandardHelpOptions = true,
         versionProvider = VersionProvider.class)
-final class SearchCommand implements Callable<Integer> {
+public final class SearchCommand implements Callable<Integer> {
+
+    SearchCommand() {}
 
     private static final String WORD_SEPARATOR = " ";
     private static final int DEFAULT_LIMIT = 5;
