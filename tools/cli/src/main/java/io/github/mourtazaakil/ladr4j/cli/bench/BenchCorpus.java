@@ -4,6 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.cli.bench;
 
+import io.github.mourtazaakil.ladr4j.cli.Messages;
 import io.github.mourtazaakil.ladr4j.cli.option.RetrieverStrategy;
 import io.github.mourtazaakil.ladr4j.core.corpus.VectorIndex;
 import java.util.EnumSet;
@@ -71,7 +72,7 @@ enum BenchCorpus {
     <T> T in(Map<BenchCorpus, T> byCorpus) {
         T value = byCorpus.get(this);
         if (value == null) {
-            throw new IllegalStateException("nothing registered for the " + label);
+            throw new IllegalStateException(Messages.format("error.corpus-unregistered", label));
         }
         return value;
     }

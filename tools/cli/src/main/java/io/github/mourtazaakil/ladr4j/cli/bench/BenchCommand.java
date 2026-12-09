@@ -217,15 +217,14 @@ public final class BenchCommand implements Runnable {
         for (BenchCorpus kind : needed) {
             Corpus corpus = kind.in(corpora);
             Path path = kind.in(paths);
-            out.printf(Locale.ROOT, "== %s ==%n%n", kind.label());
+            out.print(Messages.format("bench.corpus-heading", kind.label()));
             if (corpus.size() != documents) {
                 out.print(Messages.format("bench.indexing", documents, path));
                 out.flush();
-                out.printf(
-                        Locale.ROOT,
-                        "%n%s%n",
+                out.print(Messages.format(
+                        "bench.indexing-report",
                         BenchIndexing.build(corpus, path, data, encoder, merge, out)
-                                .toMarkdown());
+                                .toMarkdown()));
             } else {
                 out.print(Messages.format(
                         "bench.reusing", path, corpus.size(), IndexingReport.sizeOnDisk(path) / BYTES_PER_MEBIBYTE));
