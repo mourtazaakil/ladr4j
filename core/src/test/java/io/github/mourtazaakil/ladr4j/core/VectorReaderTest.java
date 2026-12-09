@@ -6,6 +6,7 @@ package io.github.mourtazaakil.ladr4j.core;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.mourtazaakil.ladr4j.core.internal.corpus.CorpusAccess;
 import io.github.mourtazaakil.ladr4j.core.internal.index.VectorReader;
 import java.nio.file.Path;
 import java.util.List;
@@ -34,7 +35,7 @@ class VectorReaderTest {
             corpus.delete(List.of(Corpora.id(DELETED_POSITION)));
             int unknownOrdinal = documents.size() + 1;
 
-            corpus.read(snapshot -> {
+            CorpusAccess.store(corpus).read(snapshot -> {
                 VectorReader reader = snapshot.vectorReader();
                 float[] target = Objects.requireNonNull(reader.copy(SEGMENT_SIZE));
                 int[] ordinals = new int[snapshot.ordinalCount() + 1];

@@ -7,6 +7,7 @@ package io.github.mourtazaakil.ladr4j.core;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.mourtazaakil.ladr4j.core.Corpus.VectorIndex;
+import io.github.mourtazaakil.ladr4j.core.internal.corpus.CorpusAccess;
 import io.github.mourtazaakil.ladr4j.core.internal.lucene.Ladr4jFlatVectorsFormat;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -144,7 +145,7 @@ class FlatCorpusTest {
             corpus.add(documents);
             float[] query = ENCODER.encodeQuery(documents.get(0).text());
 
-            long hits = corpus.read(snapshot -> {
+            long hits = CorpusAccess.store(corpus).read(snapshot -> {
                 IndexSearcher searcher = snapshot.searcher();
                 return searcher.search(new KnnFloatVectorQuery(VECTOR_FIELD, query, LIMIT), LIMIT)
                         .totalHits
@@ -162,10 +163,11 @@ class FlatCorpusTest {
             corpus.add(documents);
             float[] query = ENCODER.encodeQuery(documents.get(0).text());
 
-            long hits = corpus.read(snapshot -> snapshot.searcher()
-                    .search(new KnnFloatVectorQuery(VECTOR_FIELD, query, LIMIT), LIMIT)
-                    .totalHits
-                    .value());
+            long hits = CorpusAccess.store(corpus)
+                    .read(snapshot -> snapshot.searcher()
+                            .search(new KnnFloatVectorQuery(VECTOR_FIELD, query, LIMIT), LIMIT)
+                            .totalHits
+                            .value());
 
             assertThat(hits).isPositive();
         }

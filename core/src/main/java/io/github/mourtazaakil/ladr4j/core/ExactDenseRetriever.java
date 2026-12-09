@@ -4,6 +4,8 @@
  */
 package io.github.mourtazaakil.ladr4j.core;
 
+import io.github.mourtazaakil.ladr4j.core.internal.corpus.CorpusAccess;
+import io.github.mourtazaakil.ladr4j.core.internal.corpus.CorpusStore;
 import io.github.mourtazaakil.ladr4j.core.internal.lucene.Fields;
 import io.github.mourtazaakil.ladr4j.core.internal.util.TopScores;
 import java.io.IOException;
@@ -29,9 +31,11 @@ public final class ExactDenseRetriever implements Retriever {
     private static final String NAME = "dense-exact";
 
     private final Corpus corpus;
+    private final CorpusStore store;
 
     private ExactDenseRetriever(Corpus corpus) {
         this.corpus = corpus;
+        this.store = CorpusAccess.store(corpus);
     }
 
     /**
@@ -47,14 +51,14 @@ public final class ExactDenseRetriever implements Retriever {
     @Override
     public Response retrieve(Request request) {
         Objects.requireNonNull(request, "request");
-        return corpus.telemetry().retrieve(NAME, request, () -> search(request));
+        return store.telemetry().retrieve(NAME, request, () -> search(request));
     }
 
     private Response search(Request request) {
         long start = System.nanoTime();
         float[] queryVector = corpus.config().encoder().encodeQuery(request.query());
         Query filter = Retrievals.filterQuery(request);
-        return corpus.read(snapshot -> {
+        return store.read(snapshot -> {
             Bits accepted = Retrievals.accepted(snapshot, filter);
             TopScores best = new TopScores(request.limit());
             int scored = 0;

@@ -4,6 +4,8 @@
  */
 package io.github.mourtazaakil.ladr4j.core;
 
+import io.github.mourtazaakil.ladr4j.core.internal.corpus.CorpusAccess;
+import io.github.mourtazaakil.ladr4j.core.internal.corpus.CorpusStore;
 import io.github.mourtazaakil.ladr4j.core.internal.util.Arguments;
 import io.github.mourtazaakil.ladr4j.core.internal.util.TopScores;
 import java.util.Objects;
@@ -26,10 +28,12 @@ public final class ProactiveLadrRetriever implements Retriever {
     private static final int[] NO_SEEDS = new int[0];
 
     private final Corpus corpus;
+    private final CorpusStore store;
     private final Config config;
 
     private ProactiveLadrRetriever(Corpus corpus, Config config) {
         this.corpus = corpus;
+        this.store = CorpusAccess.store(corpus);
         this.config = config;
     }
 
@@ -55,14 +59,15 @@ public final class ProactiveLadrRetriever implements Retriever {
     public static ProactiveLadrRetriever of(Corpus corpus, Config config) {
         Objects.requireNonNull(corpus, "corpus");
         Objects.requireNonNull(config, "config");
-        corpus.requireVectorIndex(Corpus.VectorIndex.NEIGHBOR_GRAPH, ProactiveLadrRetriever.class.getSimpleName());
+        Retrievals.requireVectorIndex(
+                corpus, Corpus.VectorIndex.NEIGHBOR_GRAPH, ProactiveLadrRetriever.class.getSimpleName());
         return new ProactiveLadrRetriever(corpus, config);
     }
 
     @Override
     public Response retrieve(Request request) {
         Objects.requireNonNull(request, "request");
-        return corpus.telemetry().retrieve(NAME, request, () -> search(request));
+        return store.telemetry().retrieve(NAME, request, () -> search(request));
     }
 
     private Response search(Request request) {
@@ -70,8 +75,8 @@ public final class ProactiveLadrRetriever implements Retriever {
         Query lexicalQuery = Retrievals.lexicalQuery(corpus, request.query());
         float[] queryVector = corpus.config().encoder().encodeQuery(request.query());
         Query filter = Retrievals.filterQuery(request);
-        boolean hnsw = corpus.hasVectorIndex(Corpus.VectorIndex.HNSW);
-        return corpus.read(snapshot -> {
+        boolean hnsw = corpus.config().vectorIndexes().contains(Corpus.VectorIndex.HNSW);
+        return store.read(snapshot -> {
             var exploration = new GraphExploration(snapshot, queryVector, filter, request.limit(), hnsw);
             int budget = config.seedCount() * snapshot.graph().degree();
             int[] seeds = NO_SEEDS;

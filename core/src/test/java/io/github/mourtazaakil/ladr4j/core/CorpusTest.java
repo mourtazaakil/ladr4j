@@ -7,6 +7,7 @@ package io.github.mourtazaakil.ladr4j.core;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
+import io.github.mourtazaakil.ladr4j.core.internal.corpus.CorpusAccess;
 import io.github.mourtazaakil.ladr4j.core.internal.index.Snapshot;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -71,7 +72,7 @@ class CorpusTest {
             corpus.add(List.of(Document.of("a", "second version")));
 
             assertThat(corpus.size()).isEqualTo(1);
-            Document stored = corpus.read(snapshot -> snapshot.documents(new int[] {0})[0]);
+            Document stored = CorpusAccess.store(corpus).read(snapshot -> snapshot.documents(new int[] {0})[0]);
             assertThat(stored.text()).isEqualTo("second version");
         }
     }
@@ -82,7 +83,7 @@ class CorpusTest {
             corpus.add(Corpora.randomDocuments(10, SEED));
 
             int[] requested = {7, 2, 9, 2, 0};
-            Document[] loaded = corpus.read(snapshot -> snapshot.documents(requested));
+            Document[] loaded = CorpusAccess.store(corpus).read(snapshot -> snapshot.documents(requested));
 
             assertThat(loaded)
                     .extracting(Document::id)
@@ -126,7 +127,7 @@ class CorpusTest {
                 corpus.add(documents.subList(start, start + count / 3));
             }
 
-            double recall = corpus.read(snapshot -> graphRecall(snapshot, vectors, degree));
+            double recall = CorpusAccess.store(corpus).read(snapshot -> graphRecall(snapshot, vectors, degree));
 
             assertThat(recall).isGreaterThan(MIN_GRAPH_RECALL);
         }
@@ -146,12 +147,14 @@ class CorpusTest {
         try (Corpus corpus = Corpus.open(path, Corpus.Config.of(ENCODER).withGraphDegree(degree))) {
             corpus.add(documents);
 
-            double recall = corpus.read(snapshot -> graphRecall(snapshot, vectors, count - lastCount, count, degree));
+            double recall = CorpusAccess.store(corpus)
+                    .read(snapshot -> graphRecall(snapshot, vectors, count - lastCount, count, degree));
             // The first documents were linked before the last ones existed, and must have been offered to them.
-            long linkedToLaterOnes = corpus.read(snapshot -> IntStream.range(0, firstSubBatchSize)
-                    .flatMap(ordinal -> IntStream.of(snapshot.graph().neighbors(ordinal)))
-                    .filter(neighbor -> neighbor >= count - firstSubBatchSize)
-                    .count());
+            long linkedToLaterOnes = CorpusAccess.store(corpus)
+                    .read(snapshot -> IntStream.range(0, firstSubBatchSize)
+                            .flatMap(ordinal -> IntStream.of(snapshot.graph().neighbors(ordinal)))
+                            .filter(neighbor -> neighbor >= count - firstSubBatchSize)
+                            .count());
 
             assertThat(recall).isGreaterThan(MIN_LATE_GRAPH_RECALL);
             assertThat(linkedToLaterOnes).isPositive();
@@ -171,7 +174,7 @@ class CorpusTest {
 
             corpus.rebuildGraph();
 
-            double recall = corpus.read(snapshot -> graphRecall(snapshot, vectors, degree));
+            double recall = CorpusAccess.store(corpus).read(snapshot -> graphRecall(snapshot, vectors, degree));
 
             assertThat(recall).isGreaterThan(MIN_GRAPH_RECALL);
         }
@@ -198,7 +201,8 @@ class CorpusTest {
             // Scores may differ in the last bit between layouts, which can swap neighbors in the ranking.
             assertThat(ids(ExactDenseRetriever.of(corpus).retrieve(request)))
                     .containsExactlyInAnyOrderElementsOf(before);
-            int segments = corpus.read(snapshot -> snapshot.reader().leaves().size());
+            int segments = CorpusAccess.store(corpus)
+                    .read(snapshot -> snapshot.reader().leaves().size());
             assertThat(segments).isEqualTo(1);
 
             corpus.delete(List.of(documents.get(0).id()));
@@ -227,10 +231,11 @@ class CorpusTest {
 
             corpus.rebuildGraph();
 
-            List<Integer> linked = corpus.read(snapshot -> IntStream.range(0, count)
-                    .flatMap(ordinal -> IntStream.of(snapshot.graph().neighbors(ordinal)))
-                    .boxed()
-                    .toList());
+            List<Integer> linked = CorpusAccess.store(corpus)
+                    .read(snapshot -> IntStream.range(0, count)
+                            .flatMap(ordinal -> IntStream.of(snapshot.graph().neighbors(ordinal)))
+                            .boxed()
+                            .toList());
             assertThat(linked)
                     .isNotEmpty()
                     .allSatisfy(neighbor -> assertThat(neighbor).isGreaterThanOrEqualTo(deletedCount));

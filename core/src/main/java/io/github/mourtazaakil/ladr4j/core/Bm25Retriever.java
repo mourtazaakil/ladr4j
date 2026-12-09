@@ -4,6 +4,8 @@
  */
 package io.github.mourtazaakil.ladr4j.core;
 
+import io.github.mourtazaakil.ladr4j.core.internal.corpus.CorpusAccess;
+import io.github.mourtazaakil.ladr4j.core.internal.corpus.CorpusStore;
 import java.util.List;
 import java.util.Objects;
 import org.apache.lucene.search.Query;
@@ -21,9 +23,11 @@ public final class Bm25Retriever implements Retriever {
     private static final String NAME = "bm25";
 
     private final Corpus corpus;
+    private final CorpusStore store;
 
     private Bm25Retriever(Corpus corpus) {
         this.corpus = corpus;
+        this.store = CorpusAccess.store(corpus);
     }
 
     /**
@@ -39,13 +43,13 @@ public final class Bm25Retriever implements Retriever {
     @Override
     public Response retrieve(Request request) {
         Objects.requireNonNull(request, "request");
-        return corpus.telemetry().retrieve(NAME, request, () -> search(request));
+        return store.telemetry().retrieve(NAME, request, () -> search(request));
     }
 
     private Response search(Request request) {
         long start = System.nanoTime();
         Query query = Retrievals.lexicalQuery(corpus, request.query());
-        return corpus.read(snapshot -> {
+        return store.read(snapshot -> {
             ScoreDoc[] top =
                     Retrievals.bm25(snapshot, query, Retrievals.filterQuery(request), request.limit()).scoreDocs;
             long searched = System.nanoTime();

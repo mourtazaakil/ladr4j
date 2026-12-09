@@ -39,6 +39,19 @@ final class Retrievals {
 
     private Retrievals() {}
 
+    /**
+     * Checks that the corpus maintains a vector index, for a retriever that cannot work without it.
+     *
+     * @throws IllegalArgumentException if the corpus does not maintain the index
+     */
+    static void requireVectorIndex(Corpus corpus, Corpus.VectorIndex index, String retriever) {
+        if (!corpus.config().vectorIndexes().contains(index)) {
+            throw new IllegalArgumentException(retriever + " needs the " + index + " vector index, but this corpus"
+                    + " maintains " + corpus.config().vectorIndexes() + "; create the corpus with"
+                    + " Corpus.Config.withVectorIndexes(...) including " + index);
+        }
+    }
+
     /** Returns the time elapsed since {@code startNanos}, a value of {@link System#nanoTime()}. */
     static Duration since(long startNanos) {
         return Duration.ofNanos(System.nanoTime() - startNanos);

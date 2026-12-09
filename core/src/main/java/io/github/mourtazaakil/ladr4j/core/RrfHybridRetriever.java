@@ -4,6 +4,8 @@
  */
 package io.github.mourtazaakil.ladr4j.core;
 
+import io.github.mourtazaakil.ladr4j.core.internal.corpus.CorpusAccess;
+import io.github.mourtazaakil.ladr4j.core.internal.corpus.CorpusStore;
 import io.github.mourtazaakil.ladr4j.core.internal.util.Arguments;
 import java.util.Objects;
 import org.apache.lucene.search.Query;
@@ -21,10 +23,12 @@ public final class RrfHybridRetriever implements Retriever {
     private static final String NAME = "hybrid-rrf";
 
     private final Corpus corpus;
+    private final CorpusStore store;
     private final Config config;
 
     private RrfHybridRetriever(Corpus corpus, Config config) {
         this.corpus = corpus;
+        this.store = CorpusAccess.store(corpus);
         this.config = config;
     }
 
@@ -50,14 +54,14 @@ public final class RrfHybridRetriever implements Retriever {
     public static RrfHybridRetriever of(Corpus corpus, Config config) {
         Objects.requireNonNull(corpus, "corpus");
         Objects.requireNonNull(config, "config");
-        corpus.requireVectorIndex(Corpus.VectorIndex.HNSW, RrfHybridRetriever.class.getSimpleName());
+        Retrievals.requireVectorIndex(corpus, Corpus.VectorIndex.HNSW, RrfHybridRetriever.class.getSimpleName());
         return new RrfHybridRetriever(corpus, config);
     }
 
     @Override
     public Response retrieve(Request request) {
         Objects.requireNonNull(request, "request");
-        return corpus.telemetry().retrieve(NAME, request, () -> search(request));
+        return store.telemetry().retrieve(NAME, request, () -> search(request));
     }
 
     private Response search(Request request) {
@@ -66,7 +70,7 @@ public final class RrfHybridRetriever implements Retriever {
         float[] queryVector = corpus.config().encoder().encodeQuery(request.query());
         Query filter = Retrievals.filterQuery(request);
         int count = Math.max(request.limit(), config.candidateCount());
-        return corpus.read(snapshot -> {
+        return store.read(snapshot -> {
             TopDocs lexical = Retrievals.bm25(snapshot, lexicalQuery, filter, count);
             TopDocs dense = Retrievals.hnsw(snapshot, queryVector, filter, count);
             TopDocs fused = TopDocs.rrf(request.limit(), config.rankConstant(), new TopDocs[] {lexical, dense});

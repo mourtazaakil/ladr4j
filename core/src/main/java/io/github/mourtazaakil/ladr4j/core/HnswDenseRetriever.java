@@ -4,6 +4,8 @@
  */
 package io.github.mourtazaakil.ladr4j.core;
 
+import io.github.mourtazaakil.ladr4j.core.internal.corpus.CorpusAccess;
+import io.github.mourtazaakil.ladr4j.core.internal.corpus.CorpusStore;
 import io.github.mourtazaakil.ladr4j.core.internal.util.Arguments;
 import java.util.Objects;
 import org.apache.lucene.search.TopDocs;
@@ -20,10 +22,12 @@ public final class HnswDenseRetriever implements Retriever {
     private static final String NAME = "dense-hnsw";
 
     private final Corpus corpus;
+    private final CorpusStore store;
     private final Config config;
 
     private HnswDenseRetriever(Corpus corpus, Config config) {
         this.corpus = corpus;
+        this.store = CorpusAccess.store(corpus);
         this.config = config;
     }
 
@@ -49,21 +53,21 @@ public final class HnswDenseRetriever implements Retriever {
     public static HnswDenseRetriever of(Corpus corpus, Config config) {
         Objects.requireNonNull(corpus, "corpus");
         Objects.requireNonNull(config, "config");
-        corpus.requireVectorIndex(Corpus.VectorIndex.HNSW, HnswDenseRetriever.class.getSimpleName());
+        Retrievals.requireVectorIndex(corpus, Corpus.VectorIndex.HNSW, HnswDenseRetriever.class.getSimpleName());
         return new HnswDenseRetriever(corpus, config);
     }
 
     @Override
     public Response retrieve(Request request) {
         Objects.requireNonNull(request, "request");
-        return corpus.telemetry().retrieve(NAME, request, () -> search(request));
+        return store.telemetry().retrieve(NAME, request, () -> search(request));
     }
 
     private Response search(Request request) {
         long start = System.nanoTime();
         float[] queryVector = corpus.config().encoder().encodeQuery(request.query());
         int count = Math.max(request.limit(), config.candidateCount());
-        return corpus.read(snapshot -> {
+        return store.read(snapshot -> {
             TopDocs top = Retrievals.hnsw(snapshot, queryVector, Retrievals.filterQuery(request), count);
             // Retrievals.hnsw reports the number of vectors compared to the query vector as the total hit count.
             int scored = Math.toIntExact(top.totalHits.value());

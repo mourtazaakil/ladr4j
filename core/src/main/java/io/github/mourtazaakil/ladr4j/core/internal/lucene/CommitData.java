@@ -5,6 +5,7 @@
 package io.github.mourtazaakil.ladr4j.core.internal.lucene;
 
 import io.github.mourtazaakil.ladr4j.core.Corpus.VectorIndex;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -130,6 +131,34 @@ public record CommitData(
     public CommitData withProgress(long newGraphGeneration, int newNextOrdinal) {
         return new CommitData(
                 formatVersion, newGraphGeneration, newNextOrdinal, dimension, similarity, degree, vectorIndexes);
+    }
+
+    /**
+     * Checks that a configuration can open the corpus this state describes.
+     *
+     * @param newDimension the vector dimension of the encoder
+     * @param newSimilarity the vector similarity of the encoder
+     * @param newDegree the graph degree of the configuration
+     * @param newVectorIndexes the vector indexes of the configuration
+     * @param path the directory of the corpus, for the message
+     * @throws IllegalStateException if the corpus was created with other values
+     */
+    public void requireCompatible(
+            int newDimension,
+            VectorSimilarityFunction newSimilarity,
+            int newDegree,
+            Set<VectorIndex> newVectorIndexes,
+            Path path) {
+        boolean sameDegree = !vectorIndexes.contains(VectorIndex.NEIGHBOR_GRAPH) || degree == newDegree;
+        if (dimension != newDimension
+                || similarity != newSimilarity
+                || !sameDegree
+                || !vectorIndexes.equals(newVectorIndexes)) {
+            throw new IllegalStateException("the corpus at " + path + " was created with dimension " + dimension
+                    + ", similarity " + similarity + ", graph degree " + degree + " and vector indexes "
+                    + vectorIndexes + ", but is opened with dimension " + newDimension + ", similarity "
+                    + newSimilarity + ", graph degree " + newDegree + " and vector indexes " + newVectorIndexes);
+        }
     }
 
     private static Set<VectorIndex> parseVectorIndexes(String value) {
