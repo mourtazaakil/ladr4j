@@ -8,7 +8,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.io.UncheckedIOException;
-import java.net.ProxySelector;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -22,7 +21,6 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.HexFormat;
 import java.util.Locale;
-import org.jspecify.annotations.Nullable;
 
 /** Downloads a file and publishes it only if its SHA-256 matches the expected value. */
 public final class Downloader {
@@ -31,6 +29,7 @@ public final class Downloader {
     private static final String TEMPORARY_SUFFIX = ".part";
     private static final String TEMPORARY_SEPARATOR = ".";
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(30);
+    private static final Duration REQUEST_TIMEOUT = Duration.ofMinutes(5);
     private static final int HTTP_OK = 200;
 
     private Downloader() {}
@@ -41,7 +40,8 @@ public final class Downloader {
      * <p>The content is written to a temporary file in the directory of {@code target}, hashed while it is written, and
      * moved atomically to {@code target} once the hash matches. On any failure the temporary file is deleted and
      * {@code target} is not created, so a file at {@code target} is always complete and verified. Redirects are followed
-     * and the JVM's default proxy selector is honored.
+     * and the JVM's default proxy selector is honored. The server must answer within a request timeout; a body that
+     * stalls after the headers is not covered by it.
      *
      * @param source the URL to download
      * @param target the file to create; its directory is created if absent
@@ -50,37 +50,43 @@ public final class Downloader {
      *     differs
      */
     public static void download(URI source, Path target, String expectedSha256) {
-        Path directory = target.toAbsolutePath().getParent();
-        Path temporary = null;
+        var request =
+                HttpRequest.newBuilder(source).timeout(REQUEST_TIMEOUT).GET().build();
         try (HttpClient client = HttpClient.newBuilder()
                 .followRedirects(HttpClient.Redirect.NORMAL)
                 .connectTimeout(CONNECT_TIMEOUT)
-                .proxy(ProxySelector.getDefault())
                 .build()) {
-            Files.createDirectories(directory);
-            temporary = Files.createTempFile(directory, target.getFileName() + TEMPORARY_SEPARATOR, TEMPORARY_SUFFIX);
-            HttpResponse<InputStream> response = client.send(
-                    HttpRequest.newBuilder(source).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
+            Files.createDirectories(target.toAbsolutePath().getParent());
+            HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
             try (InputStream body = response.body()) {
                 if (response.statusCode() != HTTP_OK) {
                     throw new IOException("GET " + source + " answered HTTP " + response.statusCode());
                 }
-                MessageDigest digest = newDigest();
-                try (InputStream hashed = new DigestInputStream(body, digest)) {
-                    Files.copy(hashed, temporary, StandardCopyOption.REPLACE_EXISTING);
-                }
-                String actual = HexFormat.of().formatHex(digest.digest());
-                if (!actual.equals(expectedSha256.toLowerCase(Locale.ROOT))) {
-                    throw new IOException(
-                            "checksum mismatch for " + source + ": expected " + expectedSha256 + " but was " + actual);
-                }
+                publish(body, source, target, expectedSha256);
             }
-            Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new UncheckedIOException(new InterruptedIOException("interrupted while downloading " + source));
+        }
+    }
+
+    /** Writes the body to a temporary file next to the target, then moves it there if its hash matches. */
+    private static void publish(InputStream body, URI source, Path target, String expectedSha256) throws IOException {
+        Path temporary = Files.createTempFile(
+                target.toAbsolutePath().getParent(), target.getFileName() + TEMPORARY_SEPARATOR, TEMPORARY_SUFFIX);
+        try {
+            MessageDigest digest = newDigest();
+            try (InputStream hashed = new DigestInputStream(body, digest)) {
+                Files.copy(hashed, temporary, StandardCopyOption.REPLACE_EXISTING);
+            }
+            String actual = HexFormat.of().formatHex(digest.digest());
+            if (!actual.equals(expectedSha256.toLowerCase(Locale.ROOT))) {
+                throw new IOException(
+                        "checksum mismatch for " + source + ": expected " + expectedSha256 + " but was " + actual);
+            }
+            Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
         } finally {
             deleteQuietly(temporary);
         }
@@ -94,10 +100,7 @@ public final class Downloader {
         }
     }
 
-    private static void deleteQuietly(@Nullable Path file) {
-        if (file == null) {
-            return;
-        }
+    private static void deleteQuietly(Path file) {
         try {
             Files.deleteIfExists(file);
         } catch (IOException ignored) {
