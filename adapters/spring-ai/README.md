@@ -115,8 +115,7 @@ model starters' auto-configurations), and silently running without retrieval wou
 
 Invalid values fail the startup. A retriever parameter that is unset keeps the default of the chosen strategy, as
 defined by the `Config.defaults()` of its `ladr4j-core` class; parameters of a strategy other than the chosen one are
-ignored. The properties do not ship configuration metadata for IDE completion: the Spring Boot
-configuration processor does not build under the project's `-Werror`.
+ignored. The properties provide no IDE completion metadata.
 
 ## Mapping
 
