@@ -22,6 +22,7 @@ import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.stream.IntStream;
 import org.apache.lucene.index.IndexWriter;
 import org.apache.lucene.index.Term;
 import org.apache.lucene.store.Directory;
@@ -92,15 +93,17 @@ final class CorpusWriter implements Closeable {
         write(() -> {
             int liveBefore = liveDocuments();
             int firstOrdinal = nextOrdinal;
+            // Converted first: a document that cannot be indexed must leave the index and the ordinals untouched.
+            List<org.apache.lucene.document.Document> converted = IntStream.range(0, documents.size())
+                    .mapToObj(index -> LuceneDocuments.toLucene(
+                            documents.get(index),
+                            firstOrdinal + index,
+                            vectors.get(index),
+                            config.encoder().similarity()))
+                    .toList();
+            changed = true;
             for (int index = 0; index < documents.size(); index++) {
-                Document document = documents.get(index);
-                writer.updateDocument(
-                        new Term(Fields.ID, document.id()),
-                        LuceneDocuments.toLucene(
-                                document,
-                                firstOrdinal + index,
-                                vectors.get(index),
-                                config.encoder().similarity()));
+                writer.updateDocument(new Term(Fields.ID, documents.get(index).id()), converted.get(index));
             }
             nextOrdinal = firstOrdinal + documents.size();
             if (keepsGraph) {
@@ -126,6 +129,7 @@ final class CorpusWriter implements Closeable {
         }
         Term[] terms = ids.stream().map(id -> new Term(Fields.ID, id)).toArray(Term[]::new);
         write(() -> {
+            changed = true;
             writer.deleteDocuments(terms);
             graph.forgetWorstScores();
             snapshots.maybeRefreshBlocking();
@@ -145,6 +149,7 @@ final class CorpusWriter implements Closeable {
                     "the corpus keeps no neighbor graph to rebuild: its vector indexes are " + config.vectorIndexes());
         }
         write(() -> {
+            changed = true;
             snapshots.maybeRefreshBlocking();
             Snapshot snapshot = snapshots.acquire();
             try {
@@ -163,7 +168,11 @@ final class CorpusWriter implements Closeable {
      * @throws UncheckedIOException if the corpus cannot be written
      */
     void commit() {
-        write(this::commitChanges);
+        write(() -> {
+            if (changed) {
+                commitChanges();
+            }
+        });
     }
 
     /**
@@ -238,7 +247,6 @@ final class CorpusWriter implements Closeable {
                 throw new IllegalStateException("the corpus is closed");
             }
             operation.run();
-            changed = true;
         } catch (IOException e) {
             throw new UncheckedIOException("cannot write the corpus", e);
         } finally {
@@ -253,11 +261,20 @@ final class CorpusWriter implements Closeable {
         long generation = committed.graphGeneration();
         if (keepsGraph) {
             generation++;
-            GraphFiles.write(graph, graphDirectory, generation);
         }
         CommitData next = committed.withProgress(generation, nextOrdinal);
-        writer.setLiveCommitData(next.toUserData().entrySet());
-        writer.commit();
+        try {
+            if (keepsGraph) {
+                GraphFiles.write(graph, graphDirectory, generation);
+            }
+            writer.setLiveCommitData(next.toUserData().entrySet());
+            writer.commit();
+        } catch (IOException | RuntimeException e) {
+            if (keepsGraph) {
+                GraphFiles.deleteStale(graphDirectory, committed.graphGeneration()); // Lets a retry write it again.
+            }
+            throw e;
+        }
         committed = next;
         changed = false;
         if (keepsGraph) {

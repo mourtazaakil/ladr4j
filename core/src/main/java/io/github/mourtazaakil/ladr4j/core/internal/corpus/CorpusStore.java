@@ -98,15 +98,16 @@ public final class CorpusStore implements Closeable {
                     config.vectorIndexes(),
                     path);
             NeighborGraph graph = GraphFiles.load(graphDirectory, committed);
-            if (committed.vectorIndexes().contains(VectorIndex.NEIGHBOR_GRAPH)) {
-                GraphFiles.deleteStale(graphDirectory, committed.graphGeneration());
-            }
             indexWriter = new IndexWriter(
                     luceneDirectory,
                     new IndexWriterConfig(config.analyzer())
                             .setCodec(new Ladr4jCodec(config.vectorIndexes().contains(VectorIndex.HNSW)))
                             .setOpenMode(IndexWriterConfig.OpenMode.CREATE_OR_APPEND)
                             .setCommitOnClose(false));
+            // Only the holder of the write lock may delete a graph generation it does not know.
+            if (committed.vectorIndexes().contains(VectorIndex.NEIGHBOR_GRAPH)) {
+                GraphFiles.deleteStale(graphDirectory, committed.graphGeneration());
+            }
             if (!exists) {
                 indexWriter.setLiveCommitData(committed.toUserData().entrySet());
                 indexWriter.commit();
