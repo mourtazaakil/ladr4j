@@ -89,4 +89,4 @@ immediately.
 ## Telemetry
 
 Each retrieval emits a `ladr4j.retrieve` span and duration and scored-documents histograms; the corpus counts added
-and deleted documents and times commits. See [the architecture](../docs/architecture.md#4-telemetry) for every name.
+and deleted documents and times commits. See [`docs/design.md`](../docs/design.md#telemetry) for every name.
