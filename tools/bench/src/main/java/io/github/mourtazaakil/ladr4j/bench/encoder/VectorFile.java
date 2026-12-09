@@ -86,7 +86,7 @@ final class VectorFile implements Closeable {
         try {
             readFully(channel, buffer, position);
         } catch (IOException e) {
-            throw new UncheckedIOException("Cannot read from the vector cache", e);
+            throw new UncheckedIOException("cannot read from the vector cache", e);
         }
         float[] vector = new float[dimension()];
         buffer.flip().asFloatBuffer().get(vector);
@@ -106,7 +106,7 @@ final class VectorFile implements Closeable {
         try {
             writeFully(channel, buffer, header.dataStart() + (long) index.size() * (KEY_BYTES + vectorBytes));
         } catch (IOException e) {
-            throw new UncheckedIOException("Cannot append to the vector cache", e);
+            throw new UncheckedIOException("cannot append to the vector cache", e);
         }
         indexLock.writeLock().lock();
         try {
@@ -153,7 +153,7 @@ final class VectorFile implements Closeable {
         while (buffer.hasRemaining()) {
             int read = channel.read(buffer, next);
             if (read < 0) {
-                throw new IOException("Unexpected end of the vector cache at offset " + next);
+                throw new IOException("unexpected end of the vector cache at offset " + next);
             }
             next += read;
         }

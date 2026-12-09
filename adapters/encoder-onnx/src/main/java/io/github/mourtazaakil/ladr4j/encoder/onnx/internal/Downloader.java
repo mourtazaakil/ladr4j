@@ -72,7 +72,7 @@ public final class Downloader {
                 String actual = HexFormat.of().formatHex(digest.digest());
                 if (!actual.equals(expectedSha256.toLowerCase(Locale.ROOT))) {
                     throw new IOException(
-                            "Checksum mismatch for " + source + ": expected " + expectedSha256 + " but was " + actual);
+                            "checksum mismatch for " + source + ": expected " + expectedSha256 + " but was " + actual);
                 }
             }
             Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
@@ -80,7 +80,7 @@ public final class Downloader {
             throw new UncheckedIOException(e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new UncheckedIOException(new InterruptedIOException("Interrupted while downloading " + source));
+            throw new UncheckedIOException(new InterruptedIOException("interrupted while downloading " + source));
         } finally {
             deleteQuietly(temporary);
         }

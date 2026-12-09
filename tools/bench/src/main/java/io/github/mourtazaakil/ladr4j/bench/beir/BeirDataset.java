@@ -192,7 +192,7 @@ public record BeirDataset(String name, List<Document> corpus, Map<String, String
                     .toString();
             return new BeirDataset(name, readCorpus(directory.resolve(CORPUS_FILE)), queries, new Qrels(judgments));
         } catch (IOException e) {
-            throw new UncheckedIOException("Cannot load dataset from " + directory, e);
+            throw new UncheckedIOException("cannot load dataset from " + directory, e);
         }
     }
 
@@ -254,7 +254,7 @@ public record BeirDataset(String name, List<Document> corpus, Map<String, String
                 }
                 var columns = line.split(QRELS_SEPARATOR, -1);
                 if (columns.length < QRELS_COLUMNS) {
-                    throw new IllegalArgumentException("Malformed judgment in " + file + ": " + line);
+                    throw new IllegalArgumentException("malformed judgment in " + file + ": " + line);
                 }
                 var queryId = columns[QUERY_COLUMN];
                 if (knownQueries.contains(queryId)) {
@@ -270,7 +270,7 @@ public record BeirDataset(String name, List<Document> corpus, Map<String, String
         try {
             return Integer.parseInt(score.strip());
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("Malformed relevance score in " + file + ": " + score, e);
+            throw new IllegalArgumentException("malformed relevance score in " + file + ": " + score, e);
         }
     }
 
@@ -286,7 +286,7 @@ public record BeirDataset(String name, List<Document> corpus, Map<String, String
                 try {
                     action.accept(MAPPER.readTree(line));
                 } catch (JacksonException e) {
-                    throw new IllegalArgumentException("Malformed JSON in " + file + " at line " + number, e);
+                    throw new IllegalArgumentException("malformed JSON in " + file + " at line " + number, e);
                 }
             }
         }

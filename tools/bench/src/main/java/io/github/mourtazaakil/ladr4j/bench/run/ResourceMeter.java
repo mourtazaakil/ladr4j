@@ -69,7 +69,7 @@ public final class ResourceMeter {
      */
     public ResourceUsage stop() {
         if (stopped) {
-            throw new IllegalStateException("The meter was already stopped");
+            throw new IllegalStateException("the meter was already stopped");
         }
         stopped = true;
         long wallNanos = System.nanoTime() - startNanos;

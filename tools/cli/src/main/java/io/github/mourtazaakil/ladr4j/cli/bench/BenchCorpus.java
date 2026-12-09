@@ -72,7 +72,7 @@ enum BenchCorpus {
     <T> T in(Map<BenchCorpus, T> byCorpus) {
         T value = byCorpus.get(this);
         if (value == null) {
-            throw new IllegalStateException("Nothing registered for the " + label);
+            throw new IllegalStateException("nothing registered for the " + label);
         }
         return value;
     }

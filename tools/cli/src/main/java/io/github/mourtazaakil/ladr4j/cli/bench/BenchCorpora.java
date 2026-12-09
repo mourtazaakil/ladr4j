@@ -60,7 +60,7 @@ final class BenchCorpora {
         Path parent = corpus.toAbsolutePath().normalize().getParent();
         if (parent == null || !parent.equals(corporaDirectory.toAbsolutePath().normalize())) {
             throw new IllegalArgumentException(
-                    "Refusing to delete " + corpus + ": not a corpus under " + corporaDirectory);
+                    "refusing to delete " + corpus + ": not a corpus under " + corporaDirectory);
         }
         if (!Files.exists(corpus)) {
             return;

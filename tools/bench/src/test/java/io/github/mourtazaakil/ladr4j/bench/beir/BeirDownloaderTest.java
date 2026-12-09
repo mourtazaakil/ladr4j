@@ -81,7 +81,7 @@ class BeirDownloaderTest {
 
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> downloader.download(DATASET, cache, md5("other".getBytes(StandardCharsets.UTF_8))))
-                .withMessageContaining("Checksum");
+                .withMessageContaining("checksum");
 
         assertThat(cacheContent()).isEmpty();
     }

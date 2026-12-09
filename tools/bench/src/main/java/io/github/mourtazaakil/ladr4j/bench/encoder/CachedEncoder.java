@@ -115,7 +115,7 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
                 throw e;
             }
         } catch (IOException e) {
-            throw new UncheckedIOException("Cannot open the vector cache " + file, e);
+            throw new UncheckedIOException("cannot open the vector cache " + file, e);
         }
     }
 

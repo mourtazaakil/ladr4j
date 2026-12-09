@@ -86,7 +86,7 @@ public final class Inference implements AutoCloseable {
             return new Inference(environment, session, tokenizer);
         } catch (OrtException e) {
             closeAfterFailure(session, tokenizer);
-            throw new IllegalStateException("Cannot load the ONNX model " + modelFile, e);
+            throw new IllegalStateException("cannot load the ONNX model " + modelFile, e);
         } catch (RuntimeException e) {
             closeAfterFailure(session, tokenizer);
             throw e;
@@ -111,7 +111,7 @@ public final class Inference implements AutoCloseable {
      */
     public TokenVectors run(String[] texts) {
         if (closed) {
-            throw new IllegalStateException("The encoder is closed");
+            throw new IllegalStateException("the encoder is closed");
         }
         Encoding[] encodings = tokenizer.batchEncode(texts);
         int batchSize = encodings.length;
@@ -146,7 +146,7 @@ public final class Inference implements AutoCloseable {
         try {
             session.close();
         } catch (OrtException e) {
-            throw new IllegalStateException("Cannot close the ONNX Runtime session", e);
+            throw new IllegalStateException("cannot close the ONNX Runtime session", e);
         }
     }
 
@@ -162,7 +162,7 @@ public final class Inference implements AutoCloseable {
             try (OrtSession.Result result = session.run(inputs)) {
                 OnnxValue output = result.get(0);
                 if (!(output instanceof OnnxTensor tensor)) {
-                    throw new IllegalStateException("The first model output is not a tensor: " + output);
+                    throw new IllegalStateException("the first model output is not a tensor: " + output);
                 }
                 FloatBuffer buffer = tensor.getFloatBuffer();
                 float[] hidden = new float[buffer.remaining()];
@@ -172,7 +172,7 @@ public final class Inference implements AutoCloseable {
                 if (hidden.length != batchSize * sequenceLength * outputDimension) {
                     throw new IllegalStateException(String.format(
                             Locale.ROOT,
-                            "The model output has %d values, expected %d texts x %d tokens x %d components",
+                            "the model output has %d values, expected %d texts x %d tokens x %d components",
                             hidden.length,
                             batchSize,
                             sequenceLength,
@@ -192,7 +192,7 @@ public final class Inference implements AutoCloseable {
                 || tensorInfo.type != OnnxJavaType.FLOAT
                 || tensorInfo.getShape().length != OUTPUT_RANK) {
             throw new IllegalArgumentException(
-                    "The model output must be a float [batch, tokens, dimension] tensor, but is "
+                    "the model output must be a float [batch, tokens, dimension] tensor, but is "
                             + outputInfo.getInfo());
         }
         long[] shape = tensorInfo.getShape();

@@ -49,7 +49,7 @@ record VectorFileHeader(int dimension, VectorSimilarityFunction similarity, long
         int version = fixed.getInt();
         if (version != FORMAT_VERSION) {
             throw new IllegalArgumentException(
-                    "The vector cache " + file + " has format version " + version + ", expected " + FORMAT_VERSION);
+                    "the vector cache " + file + " has format version " + version + ", expected " + FORMAT_VERSION);
         }
         int dimension = fixed.getInt();
         int similarityLength = fixed.getInt();
@@ -66,7 +66,7 @@ record VectorFileHeader(int dimension, VectorSimilarityFunction similarity, long
         position += idBytes;
         if (!id.equals(encoderId)) {
             throw new IllegalArgumentException(
-                    "The vector cache " + file + " was written by the encoder '" + id + "', not '" + encoderId + "'");
+                    "the vector cache " + file + " was written by the encoder '" + id + "', not '" + encoderId + "'");
         }
         if (dimension <= 0) {
             throw notACache(file);
@@ -81,11 +81,11 @@ record VectorFileHeader(int dimension, VectorSimilarityFunction similarity, long
     // Fails if the encoder does not produce the vectors the file holds.
     void requireMatch(Path file, Encoder encoder) {
         if (dimension != encoder.dimension()) {
-            throw new IllegalArgumentException("The vector cache " + file + " has dimension " + dimension
+            throw new IllegalArgumentException("the vector cache " + file + " has dimension " + dimension
                     + ", the encoder " + encoder.dimension());
         }
         if (similarity != encoder.similarity()) {
-            throw new IllegalArgumentException("The vector cache " + file + " was written for the similarity "
+            throw new IllegalArgumentException("the vector cache " + file + " was written for the similarity "
                     + similarity + ", but the encoder uses " + encoder.similarity());
         }
     }
@@ -101,6 +101,6 @@ record VectorFileHeader(int dimension, VectorSimilarityFunction similarity, long
     }
 
     private static IllegalArgumentException notACache(Path file) {
-        return new IllegalArgumentException("Not a vector cache, or its header is damaged: " + file);
+        return new IllegalArgumentException("not a vector cache, or its header is damaged: " + file);
     }
 }

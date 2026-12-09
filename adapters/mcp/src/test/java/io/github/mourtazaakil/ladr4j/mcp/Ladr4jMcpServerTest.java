@@ -246,7 +246,7 @@ class Ladr4jMcpServerTest {
                         return message.path("result");
                     }
                 }
-                throw new IllegalStateException("The server closed its output before answering");
+                throw new IllegalStateException("the server closed its output before answering");
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }

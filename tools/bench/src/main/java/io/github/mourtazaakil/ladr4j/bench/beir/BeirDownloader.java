@@ -73,7 +73,7 @@ final class BeirDownloader {
     Path download(String name, Path cacheDirectory, @Nullable String expectedMd5) {
         Objects.requireNonNull(cacheDirectory, "cacheDirectory");
         if (!DATASET_NAME.matcher(Objects.requireNonNull(name, "name")).matches()) {
-            throw new IllegalArgumentException("Not a dataset name: " + name);
+            throw new IllegalArgumentException("not a dataset name: " + name);
         }
         var target = cacheDirectory.resolve(name);
         try {
@@ -93,7 +93,7 @@ final class BeirDownloader {
             }
             return target;
         } catch (IOException e) {
-            throw new UncheckedIOException("Cannot download dataset " + name, e);
+            throw new UncheckedIOException("cannot download dataset " + name, e);
         }
     }
 
@@ -110,7 +110,7 @@ final class BeirDownloader {
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IOException("Interrupted while downloading " + uri, e);
+            throw new IOException("interrupted while downloading " + uri, e);
         }
     }
 
@@ -118,7 +118,7 @@ final class BeirDownloader {
         var actual = checksum(archive);
         if (!actual.equalsIgnoreCase(expectedMd5)) {
             throw new IllegalArgumentException(
-                    "Checksum mismatch: expected " + expectedMd5 + " but the archive has " + actual);
+                    "checksum mismatch: expected " + expectedMd5 + " but the archive has " + actual);
         }
     }
 
@@ -139,7 +139,7 @@ final class BeirDownloader {
             unzip(archive, staging);
             var extracted = staging.resolve(name);
             if (!Files.isDirectory(extracted)) {
-                throw new IllegalArgumentException("The archive has no top-level directory named " + name);
+                throw new IllegalArgumentException("the archive has no top-level directory named " + name);
             }
             Files.move(extracted, target, StandardCopyOption.ATOMIC_MOVE);
         } finally {
@@ -155,7 +155,7 @@ final class BeirDownloader {
                 var path = root.resolve(entry.getName()).normalize();
                 if (!path.startsWith(root)) {
                     throw new IllegalArgumentException(
-                            "Archive entry escapes the target directory: " + entry.getName());
+                            "archive entry escapes the target directory: " + entry.getName());
                 }
                 if (entry.isDirectory()) {
                     Files.createDirectories(path);

@@ -74,7 +74,7 @@ class DownloaderTest {
 
         assertThatThrownBy(() -> Downloader.download(uri, target, sha256(new byte[] {1})))
                 .isInstanceOf(UncheckedIOException.class)
-                .hasMessageContaining("Checksum");
+                .hasMessageContaining("checksum");
 
         try (var files = Files.list(directory)) {
             assertThat(files).isEmpty();
