@@ -41,7 +41,7 @@ final class SearchSchemas {
                 PROPERTIES,
                 Map.of(
                         SearchTool.QUERY,
-                        Map.of(TYPE, STRING, MIN_LENGTH, 1, DESCRIPTION, SearchText.of(SearchTool.QUERY)),
+                        Map.of(TYPE, STRING, MIN_LENGTH, 1, DESCRIPTION, Texts.of(SearchTool.QUERY)),
                         SearchTool.LIMIT,
                         Map.of(
                                 TYPE,
@@ -53,7 +53,7 @@ final class SearchSchemas {
                                 DEFAULT,
                                 config.defaultLimit(),
                                 DESCRIPTION,
-                                SearchText.of(SearchTool.LIMIT))),
+                                Texts.of(SearchTool.LIMIT))),
                 REQUIRED,
                 List.of(SearchTool.QUERY));
     }
@@ -70,11 +70,11 @@ final class SearchSchemas {
                 PROPERTIES,
                 Map.of(
                         SearchTool.ID,
-                        Map.of(TYPE, STRING, DESCRIPTION, SearchText.of(SearchTool.ID)),
+                        Map.of(TYPE, STRING, DESCRIPTION, Texts.of(SearchTool.ID)),
                         SearchTool.SCORE,
-                        Map.of(TYPE, NUMBER, DESCRIPTION, SearchText.of(SearchTool.SCORE)),
+                        Map.of(TYPE, NUMBER, DESCRIPTION, Texts.of(SearchTool.SCORE)),
                         SearchTool.TEXT,
-                        Map.of(TYPE, STRING, DESCRIPTION, SearchText.of(SearchTool.TEXT)),
+                        Map.of(TYPE, STRING, DESCRIPTION, Texts.of(SearchTool.TEXT)),
                         SearchTool.METADATA,
                         Map.of(
                                 TYPE,
@@ -82,14 +82,14 @@ final class SearchSchemas {
                                 ADDITIONAL_PROPERTIES,
                                 Map.of(TYPE, STRING),
                                 DESCRIPTION,
-                                SearchText.of(SearchTool.METADATA))),
+                                Texts.of(SearchTool.METADATA))),
                 REQUIRED,
                 List.of(SearchTool.ID, SearchTool.SCORE, SearchTool.TEXT, SearchTool.METADATA));
         return Map.of(
                 TYPE,
                 OBJECT,
                 PROPERTIES,
-                Map.of(SearchTool.HITS, Map.of(TYPE, ARRAY, ITEMS, hit, DESCRIPTION, SearchText.of(SearchTool.HITS))),
+                Map.of(SearchTool.HITS, Map.of(TYPE, ARRAY, ITEMS, hit, DESCRIPTION, Texts.of(SearchTool.HITS))),
                 REQUIRED,
                 List.of(SearchTool.HITS));
     }

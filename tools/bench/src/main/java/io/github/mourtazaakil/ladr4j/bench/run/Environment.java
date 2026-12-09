@@ -5,6 +5,7 @@
 package io.github.mourtazaakil.ladr4j.bench.run;
 
 import java.util.Locale;
+import java.util.ResourceBundle;
 
 /**
  * The environment a benchmark ran in, so that results can be compared fairly.
@@ -26,6 +27,7 @@ public record Environment(
         String osName,
         String osArchitecture) {
 
+    private static final ResourceBundle TEMPLATES = ResourceBundle.getBundle("ladr4j-bench", Locale.ROOT);
     private static final String VECTOR_MODULE_NAME = "jdk.incubator.vector";
     private static final double BYTES_PER_MEBIBYTE = 1024.0 * 1024.0;
 
@@ -54,7 +56,7 @@ public record Environment(
     public String toLine() {
         return String.format(
                 Locale.ROOT,
-                "Environment: Java %s (%s), %d processors, %.0f MiB max heap, %s, %s %s",
+                TEMPLATES.getString("environment"),
                 javaVersion,
                 javaVendor,
                 processors,

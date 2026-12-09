@@ -4,11 +4,11 @@
  */
 package io.github.mourtazaakil.ladr4j.cli.command;
 
+import io.github.mourtazaakil.ladr4j.cli.Messages;
 import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
 import io.github.mourtazaakil.ladr4j.core.corpus.Document;
 import java.io.PrintWriter;
 import java.util.List;
-import java.util.Locale;
 
 /** Adds documents to a corpus in fixed-size batches, reporting progress, for the commands that index in bulk. */
 public final class Batches {
@@ -35,7 +35,7 @@ public final class Batches {
             int end = Math.min(start + SIZE, total);
             corpus.add(documents.subList(start, end));
             if (end % REPORT_INTERVAL == 0 && end < total) {
-                out.printf(Locale.ROOT, "Indexed %d / %d documents%n", end, total);
+                out.print(Messages.format("index.progress", end, total));
                 out.flush();
             }
         }

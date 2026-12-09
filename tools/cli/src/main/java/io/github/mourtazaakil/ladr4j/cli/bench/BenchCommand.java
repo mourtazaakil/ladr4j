@@ -14,6 +14,7 @@ import io.github.mourtazaakil.ladr4j.bench.run.Benchmark;
 import io.github.mourtazaakil.ladr4j.bench.run.BenchmarkReport;
 import io.github.mourtazaakil.ladr4j.bench.run.Environment;
 import io.github.mourtazaakil.ladr4j.bench.run.IndexingReport;
+import io.github.mourtazaakil.ladr4j.cli.Messages;
 import io.github.mourtazaakil.ladr4j.cli.command.VersionProvider;
 import io.github.mourtazaakil.ladr4j.cli.option.GraphOptions;
 import io.github.mourtazaakil.ladr4j.cli.option.ModelOptions;
@@ -140,13 +141,12 @@ public final class BenchCommand implements Callable<Integer> {
                     + warmupQueries.size()
                     + prepareCorpora(needed, corpora, paths, data, encoder, out);
             pinQueries(queryEncoder, data, warmupQueries);
-            out.printf(
-                    Locale.ROOT,
-                    "Encoded %d vectors in %.1f s, %d cached in %s; encoding is not in the latencies.%n%n",
+            out.print(Messages.format(
+                    "bench.encoded",
                     encoder.computedVectors(),
                     encoder.computingTime().toMillis() / MILLIS_PER_SECOND,
                     requested - encoder.computedVectors(),
-                    vectorsFile);
+                    vectorsFile));
             runAndReport(data, warmupQueries, corpora, chosen, out);
         }
         return 0;
@@ -188,7 +188,7 @@ public final class BenchCommand implements Callable<Integer> {
             Path path = kind.in(paths);
             out.printf(Locale.ROOT, "== %s ==%n%n", kind.label());
             if (corpus.size() != documents) {
-                out.printf(Locale.ROOT, "Indexing %d documents into %s...%n", documents, path);
+                out.print(Messages.format("bench.indexing", documents, path));
                 out.flush();
                 out.printf(
                         Locale.ROOT,
@@ -196,12 +196,8 @@ public final class BenchCommand implements Callable<Integer> {
                         BenchIndexing.build(corpus, path, data, encoder, merge, out)
                                 .toMarkdown());
             } else {
-                out.printf(
-                        Locale.ROOT,
-                        "Reusing %s (%d documents, %.1f MiB); --reindex measures the build.%n%n",
-                        path,
-                        corpus.size(),
-                        IndexingReport.sizeOnDisk(path) / BYTES_PER_MEBIBYTE);
+                out.print(Messages.format(
+                        "bench.reusing", path, corpus.size(), IndexingReport.sizeOnDisk(path) / BYTES_PER_MEBIBYTE));
             }
         }
         return built ? documents : 0;

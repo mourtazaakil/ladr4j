@@ -9,6 +9,7 @@ import io.github.mourtazaakil.ladr4j.bench.encoder.CachedEncoder;
 import io.github.mourtazaakil.ladr4j.bench.run.IndexingReport;
 import io.github.mourtazaakil.ladr4j.bench.run.ResourceMeter;
 import io.github.mourtazaakil.ladr4j.bench.run.ResourceUsage;
+import io.github.mourtazaakil.ladr4j.cli.Messages;
 import io.github.mourtazaakil.ladr4j.cli.command.Batches;
 import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
 import io.github.mourtazaakil.ladr4j.core.corpus.Document;
@@ -16,7 +17,6 @@ import java.io.PrintWriter;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
-import java.util.Locale;
 
 /** The two steps that build the corpora of {@code bench}, each measured so that its cost can be reported. */
 final class BenchIndexing {
@@ -30,10 +30,7 @@ final class BenchIndexing {
      * wall time does not depend on which corpus is built first. Encoding is a cost of the data, not of an index.
      */
     static void encodeOnce(BeirDataset data, CachedEncoder encoder, PrintWriter out) {
-        out.printf(
-                Locale.ROOT,
-                "Encoding the %d documents once, for every corpus...%n%n",
-                data.corpus().size());
+        out.print(Messages.format("bench.encoding-once", data.corpus().size()));
         out.flush();
         List<Document> documents = data.corpus();
         for (int start = 0; start < documents.size(); start += Batches.SIZE) {
@@ -63,7 +60,7 @@ final class BenchIndexing {
     }
 
     private static IndexingReport.Phase mergePhase(Corpus corpus, PrintWriter out) {
-        out.printf(Locale.ROOT, "Merging the index into one segment...%n");
+        out.print(Messages.format("bench.merging"));
         out.flush();
         ResourceMeter meter = ResourceMeter.start();
         corpus.forceMerge();

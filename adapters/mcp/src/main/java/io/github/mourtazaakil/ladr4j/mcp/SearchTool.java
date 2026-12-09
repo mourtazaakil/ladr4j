@@ -49,9 +49,9 @@ final class SearchTool {
     /** Name of the hit field that holds the document metadata. */
     static final String METADATA = "metadata";
 
-    private static final String TITLE = SearchText.of("title");
-    private static final String DESCRIPTION = SearchText.of("description");
-    private static final String NO_HITS = SearchText.of("no-hits");
+    private static final String TITLE = Texts.of("title");
+    private static final String DESCRIPTION = Texts.of("description");
+    private static final String NO_HITS = Texts.of("no-hits");
     private static final String TEXT_INDENT = "   ";
     private static final String LINE_SEPARATOR = "\n";
     private static final String BLANK_LINE = "\n\n";

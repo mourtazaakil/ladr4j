@@ -4,6 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.cli.command;
 
+import io.github.mourtazaakil.ladr4j.cli.Messages;
 import io.github.mourtazaakil.ladr4j.cli.option.CorpusOptions;
 import io.github.mourtazaakil.ladr4j.cli.option.ModelOptions;
 import io.github.mourtazaakil.ladr4j.cli.option.OpenedCorpus;
@@ -90,12 +91,7 @@ public final class IndexCommand implements Callable<Integer> {
             Corpus corpus = opened.corpus();
             Batches.addAll(corpus, documents, out);
             corpus.commit();
-            out.printf(
-                    Locale.ROOT,
-                    "Indexed %d documents into %s (%d in the corpus).%n",
-                    documents.size(),
-                    corpusOptions.path(),
-                    corpus.size());
+            out.print(Messages.format("index.done", documents.size(), corpusOptions.path(), corpus.size()));
             out.flush();
         }
         return 0;

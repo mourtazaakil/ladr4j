@@ -41,6 +41,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class Ladr4jMcpServer implements AutoCloseable {
 
+    private static final String ALREADY_STARTED = "already-started";
+
     // The SDK's reader thread stays blocked on System.in after close(), so System.in can be served only once.
     private static final AtomicBoolean STDIN_SERVED = new AtomicBoolean();
 
@@ -100,7 +102,7 @@ public final class Ladr4jMcpServer implements AutoCloseable {
      */
     public void serveStdio() {
         if (started.get() || !STDIN_SERVED.compareAndSet(false, true)) {
-            throw new IllegalStateException(alreadyStarted());
+            throw new IllegalStateException(Texts.of(ALREADY_STARTED));
         }
         PrintStream channel = System.out;
         System.setOut(System.err);
@@ -113,7 +115,7 @@ public final class Ladr4jMcpServer implements AutoCloseable {
 
     void serve(InputStream input, OutputStream output) {
         if (!started.compareAndSet(false, true)) {
-            throw new IllegalStateException(alreadyStarted());
+            throw new IllegalStateException(Texts.of(ALREADY_STARTED));
         }
         McpSyncServer running = McpServer.sync(new StdioServerTransportProvider(
                         McpJsonDefaults.getMapper(), new EndOfInputStream(input, stopped::countDown), output))
@@ -141,10 +143,6 @@ public final class Ladr4jMcpServer implements AutoCloseable {
     public void close() {
         started.set(true);
         stopped.countDown();
-    }
-
-    private static String alreadyStarted() {
-        return "The server was already started or closed, or standard input is already served";
     }
 
     /**

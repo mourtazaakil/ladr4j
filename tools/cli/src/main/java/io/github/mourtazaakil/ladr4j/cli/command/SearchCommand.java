@@ -4,6 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.cli.command;
 
+import io.github.mourtazaakil.ladr4j.cli.Messages;
 import io.github.mourtazaakil.ladr4j.cli.option.CorpusOptions;
 import io.github.mourtazaakil.ladr4j.cli.option.FilterParser;
 import io.github.mourtazaakil.ladr4j.cli.option.ModelOptions;
@@ -33,7 +34,6 @@ public final class SearchCommand implements Callable<Integer> {
 
     private static final String WORD_SEPARATOR = " ";
     private static final int DEFAULT_LIMIT = 5;
-    private static final String NO_HITS = "No passage matches the query.";
 
     @Spec
     @SuppressWarnings("NullAway.Init") // Injected by picocli before call() runs.
@@ -68,7 +68,7 @@ public final class SearchCommand implements Callable<Integer> {
                     .retrieve(filter.map(request::withFilter).orElse(request))
                     .hits();
             if (hits.isEmpty()) {
-                out.println(NO_HITS);
+                out.println(Messages.format("search.no-hits"));
             }
             for (int index = 0; index < hits.size(); index++) {
                 Hit hit = hits.get(index);
