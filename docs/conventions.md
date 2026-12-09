@@ -36,7 +36,7 @@ If one method is `encodeQuery`, its counterpart is `encodePassages`.
 * A module's root package is the base package followed by `<name>`, with `-` replaced by `.`:
   `ladr4j-encoder-onnx` → `io.github.mourtazaakil.ladr4j.encoder.onnx`.
 * A package groups one concept and is named with a singular noun (`graph`, `telemetry`).
-  The public API of a module may live in its root package when it is small and cohesive, as in `ladr4j-core`.
+  A module exports sub-packages by concept (`core.corpus`, `core.retrieval`) rather than its root package.
 * The public API is the smallest set of types a user needs. Visibility is as narrow as possible:
   package-private by default, `public` only when another package or module needs the type.
 * Code that is not public API but must be shared across packages lives under an `internal` package

@@ -7,7 +7,7 @@ plugins {
 }
 
 // A module that cannot have a module-info (because a dependency is not a named module, so Gradle keeps it on the
-// classpath) still gets a stable module name for its consumers: the root package, as module-info would declare it.
+// classpath) still gets a stable module name for its consumers, derived from the Gradle project name.
 tasks.named<Jar>("jar") {
     // Lets a library report its own version at runtime (Package.getImplementationVersion).
     manifest.attributes("Implementation-Version" to project.version)
