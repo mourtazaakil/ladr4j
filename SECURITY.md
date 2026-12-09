@@ -1,14 +1,13 @@
-# Security policy
+# Security
 
 ## Supported versions
 
-Security fixes are released for the latest minor version of `ladr4j`. Older versions are not patched.
+The latest release and `main`. The project is pre-1.0.
 
 ## Reporting a vulnerability
 
-Please do not open a public issue for a vulnerability.
-Report it privately through GitHub Security Advisories:
-[Report a vulnerability](https://github.com/mourtazaakil/ladr4j/security/advisories/new).
+Report it privately through [GitHub Security Advisories](https://github.com/mourtazaakil/ladr4j/security/advisories/new). Do not open a public issue.
 
-Include the affected module and version, a description of the impact, and steps to reproduce.
-You will receive an acknowledgement, and the fix and its disclosure are coordinated with you through the advisory.
+## Scope
+
+The library modules and the CLI. Vulnerabilities in dependencies are reported upstream.

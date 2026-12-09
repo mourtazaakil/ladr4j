@@ -28,36 +28,21 @@ once into `~/.cache/ladr4j`.
 
 ## Conventions
 
-* Files stay under about 300 lines and a package holds 3 to 12 files. A function does one thing, a class has one reason
-  to change.
-* The public surface is minimal: only `core.corpus` and `core.retrieval` are exported; shared code lives in
-  `core.internal.*`, which `module-info.java` does not export. Visibility is package-private by default.
-* Every package is `@NullMarked` (JSpecify) in its `package-info.java`; NullAway and Error Prone run with
-  `-Xlint:all -Werror`. Spotless (palantir-java-format) formats the code. No wildcard imports, no Lombok.
-* No magic values: a named constant, with a comment saying why it has that value. Defaults live in `Config.defaults()`.
-* No prose in code: help texts and messages are in `.properties` resource bundles.
-* Names follow the JDK and Lucene: an implementation is named by what distinguishes it then the concept it implements
-  (`AdaptiveLadrRetriever`), acronyms are words (`Bm25Retriever`), accessors are nouns (`dimension()`), factories are
-  `of`, `open` or `create`, configuration is an immutable `Config` record nested in the type it configures.
-* Public API has Javadoc whose first sentence says, in the present tense and on one line, what the element does;
-  private helpers have one line. Every package has a `package-info.java`.
-* Errors fail early, with a message naming the input, the value and what was expected; messages start with a lowercase
-  letter. I/O failures surface as `UncheckedIOException`; `Optional` is a return type only.
-* Dependencies are mature and compatible with Apache 2.0, versions live in `gradle/libs.versions.toml`, and libraries
-  depend on APIs (`opentelemetry-api`, `slf4j-api`), never on implementations.
-* Tests (JUnit Jupiter, AssertJ) check behavior users rely on, on small real corpora, without mocking types the project
-  owns, exact floating-point scores or timings. Every fix comes with the test that would have caught it.
-* A change to the query or indexing path is compared with `ladr4j bench` before and after.
-* American English everywhere: `neighbor`, `behavior`.
+* Files stay under about 300 lines, folders hold 3 to 12 files, and a function does one thing.
+* The public surface is minimal: only what callers use is public; everything else is private to its module.
+* The first sentence of a Javadoc comment fits on one line and is in the present tense.
+* No magic values: a named constant, with a comment saying why it has that value.
+* No prose in code: help texts, messages and tool descriptions live in `.properties` resource bundles.
+* Errors fail early, with a message naming the input, the value and what was expected.
+* Tests cover behavior users rely on; every fix comes with the test that would have caught it.
+* Code, comments and docs are in American English.
+* Every package is `@NullMarked` (JSpecify) in its `package-info.java`; Error Prone and NullAway run with `-Xlint:all -Werror`.
+* Spotless (palantir-java-format) formats the code.
+* Only `core.corpus` and `core.retrieval` are exported; shared code lives in `core.internal.*`, which `module-info.java` does not export.
 
 ## Commits
 
-[Conventional Commits](https://www.conventionalcommits.org/): `type(scope): description`, with an imperative, lowercase
-description and a body that says why. Types: `feat`, `fix`, `refactor`, `perf`, `docs`, `test`, `build`, `chore`.
-Scopes: `core`, `onnx`, `langchain4j`, `spring-ai`, `mcp`, `bench`, `cli`. One concern per commit, each leaving the
-build green.
-
-Never commit secrets, corpora, datasets, models or benchmark outputs.
+[Conventional Commits](https://www.conventionalcommits.org/): `type(scope): description`, with the types `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci` and `chore`, the optional scopes `core`, `onnx`, `langchain4j`, `spring-ai`, `mcp`, `bench` and `cli`, and an imperative, lowercase description. One concern per commit.
 
 ## Releases
 
@@ -67,4 +52,4 @@ The `Release` workflow publishes to Maven Central when a GitHub release `v<versi
 
 ## Security
 
-Report vulnerabilities privately, as described in [`SECURITY.md`](SECURITY.md).
+Never commit secrets, corpora, datasets, models or benchmark outputs. Report vulnerabilities privately, as described in [`SECURITY.md`](SECURITY.md).
