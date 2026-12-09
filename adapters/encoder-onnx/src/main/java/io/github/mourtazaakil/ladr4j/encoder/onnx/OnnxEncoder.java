@@ -13,6 +13,8 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import org.apache.lucene.index.VectorSimilarityFunction;
@@ -241,7 +243,7 @@ public final class OnnxEncoder implements Encoder, AutoCloseable {
     @Override
     public float[] encodeQuery(String query) {
         Arguments.requireNonBlank(query, "query");
-        return encodeBatch(new String[] {config.queryPrefix() + query})[0];
+        return encodeBatch(List.of(query), config.queryPrefix()).getFirst();
     }
 
     /**
@@ -257,21 +259,17 @@ public final class OnnxEncoder implements Encoder, AutoCloseable {
     @Override
     public List<float[]> encodePassages(List<String> passages) {
         Objects.requireNonNull(passages, "passages");
-        int count = passages.size();
-        for (int i = 0; i < count; i++) {
-            Arguments.requireNonBlank(passages.get(i), "passages[" + i + "]");
+        int index = 0;
+        for (String passage : passages) {
+            Arguments.requireNonBlank(passage, "passages[" + index++ + "]");
         }
-        float[][] vectors = new float[count][];
+        int count = passages.size();
+        List<float[]> vectors = new ArrayList<>(count);
         for (int start = 0; start < count; start += config.batchSize()) {
             int end = Math.min(start + config.batchSize(), count);
-            String[] texts = new String[end - start];
-            for (int i = start; i < end; i++) {
-                texts[i - start] = config.passagePrefix() + passages.get(i);
-            }
-            float[][] batch = encodeBatch(texts);
-            System.arraycopy(batch, 0, vectors, start, batch.length);
+            vectors.addAll(encodeBatch(passages.subList(start, end), config.passagePrefix()));
         }
-        return List.of(vectors);
+        return List.copyOf(vectors);
     }
 
     /**
@@ -282,8 +280,8 @@ public final class OnnxEncoder implements Encoder, AutoCloseable {
         inference.close();
     }
 
-    private float[][] encodeBatch(String[] texts) {
-        float[][] vectors = inference.run(texts, config.pooling());
+    private List<float[]> encodeBatch(List<String> texts, String prefix) {
+        float[][] vectors = inference.run(texts.stream().map(prefix::concat).toArray(String[]::new), config.pooling());
         for (float[] vector : vectors) {
             if (vector.length != dimension) {
                 throw new IllegalStateException("the model produced vectors of " + vector.length + " components, but "
@@ -293,7 +291,7 @@ public final class OnnxEncoder implements Encoder, AutoCloseable {
                 Embeddings.normalize(vector);
             }
         }
-        return vectors;
+        return Arrays.asList(vectors);
     }
 
     private static Path requireFile(Path file) {
