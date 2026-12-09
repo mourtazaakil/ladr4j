@@ -36,7 +36,7 @@ If one method is `encodeQuery`, its counterpart is `encodePassages`.
 * A module's root package is the base package followed by `<name>`, with `-` replaced by `.`:
   `ladr4j-encoder-onnx` → `io.github.mourtazaakil.ladr4j.encoder.onnx`.
 * A package groups one concept and is named with a singular noun (`graph`, `telemetry`).
-  The public API of a module may live in its root package when it is small and cohesive, as in `ladr4j-core`.
+  A module exports sub-packages by concept (`core.corpus`, `core.retrieval`) rather than its root package.
 * The public API is the smallest set of types a user needs. Visibility is as narrow as possible:
   package-private by default, `public` only when another package or module needs the type.
 * Code that is not public API but must be shared across packages lives under an `internal` package
@@ -80,7 +80,6 @@ If one method is `encodeQuery`, its counterpart is `encodePassages`.
 * Javadoc documents the contract: units, ranges, thread-safety, nullness, complexity when it matters, and what happens on invalid input.
 * Every package has a `package-info.java` that explains the concept it holds.
 * Every module has a `README.md` with: purpose, dependency coordinates, a minimal working example, configuration reference.
-* Architectural decisions are recorded in `docs/adr/NNNN-title.md`.
 
 ## 5. Dependencies
 
@@ -92,14 +91,14 @@ and its license is compatible with Apache 2.0. Versions live in `gradle/libs.ver
 
 ## 6. Code style
 
-* Formatting is automatic (Spotless with palantir-java-format) and checked in CI. Nobody formats by hand.
+* Formatting is automatic (Spotless with palantir-java-format) and checked in CI.
 * Compilation runs with `-Xlint:all -Werror`, Error Prone and NullAway. A warning is a build failure.
 * Imports are explicit; no wildcard imports.
 * A method does one thing. A class has one reason to change.
 * Boilerplate is removed with the language and the tools the community recommends: records, static factories,
   `var` when the type is obvious, switch expressions, pattern matching, text blocks, try-with-resources. No Lombok and
   no code generators: modern Java makes them unnecessary.
-* Code is idiomatic modern Java, in the spirit of *Effective Java*: records for values, `sealed` types for closed
+* Code is idiomatic modern Java: records for values, `sealed` types for closed
   hierarchies, `AutoCloseable` and try-with-resources for every resource, static factories over public constructors,
   immutability by default, standard library types (`List.of`, `Map.copyOf`, `Duration`, `Path`) over custom ones.
 * Hot paths (scoring, graph traversal) use primitive arrays and loops, without streams, boxing or per-element allocation.
@@ -116,7 +115,6 @@ and its license is compatible with Apache 2.0. Versions live in `gradle/libs.ver
   no timings, no full error messages (a stable keyword at most). Prefer properties: "a relevant passage scores higher
   than an irrelevant one", "with a complete graph, LADR returns the exact results".
 * Fewer, robust tests are better than many fragile ones. `@ParameterizedTest` replaces copy-pasted variants.
-* Microbenchmarks use JMH and live in `src/jmh` of the module they measure.
 
 ## 8. Language
 

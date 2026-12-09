@@ -25,15 +25,17 @@ Two strategies explore the graph:
 
 ```
 ladr4j/
-├── build-logic/            Gradle convention plugins shared by every module
-├── ladr4j-bom/             Bill of materials: one version for every ladr4j artifact
-├── ladr4j-core/            Corpus, neighbor graph, retrievers, telemetry. Depends on Lucene only.
-├── ladr4j-encoder-onnx/    Encoder running a Hugging Face model locally with ONNX Runtime
-├── ladr4j-langchain4j/     Ladr4jContentRetriever and Langchain4jEncoder
-├── ladr4j-spring-ai/       Ladr4jDocumentRetriever, SpringAiEncoder and Spring Boot auto-configuration
-├── ladr4j-mcp/             MCP server exposing the corpus as tools to any agent
-├── ladr4j-bench/           BEIR datasets, IR metrics and a benchmark runner
-└── ladr4j-cli/             Single executable: index, search, serve (MCP), bench
+├── build-logic/                Gradle convention plugins shared by every module
+├── bom/                        ladr4j-bom: one version for every ladr4j artifact
+├── core/                       ladr4j-core: corpus, neighbor graph, retrievers, telemetry; depends on Lucene only
+├── adapters/
+│   ├── encoder-onnx/           ladr4j-encoder-onnx: Encoder running a Hugging Face model locally with ONNX Runtime
+│   ├── langchain4j/            ladr4j-langchain4j: Ladr4jContentRetriever and Langchain4jEncoder
+│   ├── spring-ai/              ladr4j-spring-ai: Ladr4jDocumentRetriever, SpringAiEncoder, Spring Boot auto-configuration
+│   └── mcp/                    ladr4j-mcp: MCP server exposing the corpus as a tool to any agent
+└── tools/
+    ├── bench/                  ladr4j-bench: BEIR datasets, IR metrics and a benchmark runner
+    └── cli/                    ladr4j-cli: single executable: index, search, serve (MCP), bench
 ```
 
 Dependency graph (arrows point to dependencies):
@@ -52,13 +54,14 @@ ladr4j-cli ──► ladr4j-mcp ─────┐
 
 ### 3.1 Public API
 
-The public API is the smallest set of types a user needs. It lives in one package,
-`io.github.mourtazaakil.ladr4j.core`, as Lucene's `search` package holds its queries and their results.
+The public API is the smallest set of types a user needs. It lives in two packages under
+`io.github.mourtazaakil.ladr4j.core`: `corpus` (`Corpus`, `VectorIndex`, `Document`, `Encoder`) and `retrieval` (the
+retrievers, `Request`, `Response`, `Hit`, `Filter`); `retrieval` depends on `corpus`, never the reverse.
 Everything else lives in `internal` packages, which `module-info.java` does not export.
 
 | Type | Responsibility |
 |---|---|
-| `Corpus`, `Corpus.Config`, `Corpus.VectorIndex` | Open a directory; add, update and delete documents; commit; merge into one segment; rebuild the graph. `Config.vectorIndexes` chooses which vector structures the corpus maintains. |
+| `Corpus`, `Corpus.Config`, `VectorIndex` | Open a directory; add, update and delete documents; commit; merge into one segment; rebuild the graph. `Config.vectorIndexes` chooses which vector structures the corpus maintains. |
 | `Document` | A passage to index: id, text, metadata. |
 | `Encoder` | Turns text into vectors: `encodeQuery(String)`, `encodePassages(List<String>)`, `dimension()`, `similarity()`. |
 | `Retriever` | Answers a `Request` (query, limit, filter) with a `Response` (hits and statistics). |
@@ -122,8 +125,7 @@ When a reader is opened, `ladr4j` builds the two-way mapping between ordinals an
 The graph file has a Lucene codec header (format name and version) and a checksum footer, verified on load.
 A commit is atomic: the graph of generation `<gen>` is written and synced first, then the Lucene commit records
 `<gen>`, the next ordinal and the corpus parameters (dimension, similarity, degree, vector indexes) in its commit user data.
-A corpus without `NEIGHBOR_GRAPH` writes no graph file. A commit that records no vector indexes was written before they
-became optional, and its corpus holds both.
+A corpus without `NEIGHBOR_GRAPH` writes no graph file.
 On open, `Corpus` loads the generation recorded by the last Lucene commit and deletes any other graph file,
 so a crash between the two steps leaves the previous, consistent state. Opening a corpus with parameters that differ
 from the stored ones fails immediately with a message naming the mismatch; the degree is ignored without a neighbor graph.
@@ -143,14 +145,11 @@ common fork-join pool:
    score is computed and no query is run. The order of the postings is good enough: the seeds only have to land in the
    right region of the vector space, since the exploration below ranks every candidate with the document's own vector,
    and a rare term is shared by documents about the same thing. The known bias is that postings are in index order, so
-   a term that is read only partly yields the oldest documents first. Replacing BM25 scoring (Lucene's
-   `MoreLikeThis`) by this walk cut the indexing of the Quora neighbor graph (50,000 documents) from 20.5 s to 13.1 s of
-   wall time, with the same LADR quality.
+   a term that is read only partly yields the oldest documents first.
    A document with no seed, because no term leads to a linked document, starts from sixteen already-linked documents
    evenly spread over the ordinals, so that every document gets neighbors. A query with no lexical seed meets the same
    case: the LADR retrievers then start from HNSW matches if the corpus has an HNSW index, and otherwise from the same kind of spread
-   (as many documents as seeds are requested), which does not depend on the query. It is a baseline, to be replaced by
-   entry points chosen from the vectors.
+   (as many documents as seeds are requested), which does not depend on the query.
 2. *Graph exploration* from the seeds with the document's own vector: the algorithm of `AdaptiveLadrRetriever`, with an
    expansion width equal to the graph degree and at most sixteen rounds. The code is shared with the retrievers
    (`GraphSearch`).
@@ -213,11 +212,7 @@ Per-query structures (visited set, heaps) are sized to the work, not to the corp
   term makes BM25 walk long postings lists without telling regions apart. If the narrowed query finds nothing, the
   search falls back to the whole query, then to HNSW or the spread. A query that is not a plain list of terms (a phrase
   or synonyms from a custom analyzer) is searched as a whole. `Bm25Retriever` and `RrfHybridRetriever` still score every
-  term. On the full Quora query set (10,000 queries, two interleaved runs), adaptive LADR (seeds=10, width=8) went from
-  nDCG@10 0.8756 to 0.8763 and Recall@100 from 0.9825 to 0.9837; the seed stage from 750 to 280 microseconds, the median
-  latency from 1.90 to 1.49 ms and the 95th percentile from 3.2 to 1.9 ms. Proactive LADR stayed within 0.0005 nDCG@10.
-  The price is paid by queries whose terms are all frequent: the seeds then come from the rarest of those terms alone,
-  which cost proactive LADR a little quality on 73 of the 10,000 queries. The 5% limit was chosen on Quora.
+  term.
 * Graph construction searches the neighbors of new documents in parallel; only the final update of the lists is sequential.
   An offer that cannot enter a full list is rejected from a cached score, without reading any vector.
 
@@ -259,10 +254,6 @@ retriever level (`ContentRetriever`, `DocumentRetriever`), not at the vector sto
 
 ## 6. Build and quality
 
-* Gradle (Kotlin DSL) with a version catalog and convention plugins in `build-logic`: a module's build file declares only its dependencies.
-* Java 21 bytecode (the Lucene 10 baseline), tested on Java 21 and 25.
-* Spotless (palantir-java-format), Error Prone, NullAway, `-Xlint:all -Werror`, `-Xdoclint:all`.
-* JUnit Jupiter, AssertJ, JaCoCo; BEIR datasets for end-to-end quality and latency (`ladr4j bench`).
-* `ladr4j bench` builds two corpora from the same vectors, a default one (flat vectors and neighbor graph: BM25, exact dense, LADR) and an HNSW one (no neighbor graph: dense HNSW, hybrid RRF), and runs each method on the corpus that has what it needs, so that no approach pays the build, merge and storage cost of an index it does not use. Its report gives one build block per corpus.
-* GitHub Actions: build, test and Javadoc on JDK 21 and 25 for every pull request; Dependabot for updates.
-* Releases to Maven Central (signed), published by a workflow when a GitHub release is created.
+The build tooling and its quality gates are described in [CONTRIBUTING.md](../CONTRIBUTING.md). Gradle builds with Java 21 bytecode (the Lucene 10 baseline), tested on Java 21 and 25.
+`ladr4j bench` runs each method on a corpus holding only the indexes it needs; see
+[Comparing methods that need different indexes](../tools/bench/README.md#comparing-methods-that-need-different-indexes).

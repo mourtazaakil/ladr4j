@@ -61,27 +61,27 @@ Run the JVM with `--add-modules jdk.incubator.vector` to let Lucene compare vect
 
 ```shell
 ./gradlew :ladr4j-cli:installDist
-export PATH="$PWD/ladr4j-cli/build/install/ladr4j/bin:$PATH"
+export PATH="$PWD/tools/cli/build/install/ladr4j/bin:$PATH"
 
 ladr4j index --corpus data/corpus --input passages.jsonl     # {"id": "...", "text": "...", "metadata": {...}} per line
 ladr4j search --corpus data/corpus "What is the capital of France?"
 ladr4j serve --corpus data/corpus                            # MCP server over standard input and output
 ```
 
-See [`ladr4j-cli`](ladr4j-cli) for every option, and [`ladr4j-mcp`](ladr4j-mcp) to declare the server in an agent.
+See [`ladr4j-cli`](tools/cli) for every option, and [`ladr4j-mcp`](adapters/mcp) to declare the server in an agent.
 
 ## Modules
 
 | Module | Purpose |
 |---|---|
-| [`ladr4j-core`](ladr4j-core) | Corpus, neighbor graph, the six retrievers, telemetry. Depends on Lucene only. |
-| [`ladr4j-encoder-onnx`](ladr4j-encoder-onnx) | `Encoder` running a Hugging Face model locally with ONNX Runtime. |
-| [`ladr4j-langchain4j`](ladr4j-langchain4j) | `Ladr4jContentRetriever` for LangChain4j RAG, `Langchain4jEncoder` to reuse a LangChain4j `EmbeddingModel`. |
-| [`ladr4j-spring-ai`](ladr4j-spring-ai) | `Ladr4jDocumentRetriever` for Spring AI RAG, `SpringAiEncoder`, and Spring Boot auto-configuration. |
-| [`ladr4j-mcp`](ladr4j-mcp) | `Ladr4jMcpServer`: a Model Context Protocol server that lets any MCP-capable agent search a corpus. |
-| [`ladr4j-bench`](ladr4j-bench) | BEIR datasets, IR metrics and a benchmark runner. |
-| [`ladr4j-cli`](ladr4j-cli) | Command-line tool: `ladr4j index`, `search`, `serve` (MCP) and `bench`. |
-| [`ladr4j-bom`](ladr4j-bom) | Bill of materials aligning the versions of every module. |
+| [`ladr4j-core`](core) | Corpus, neighbor graph, the six retrievers, telemetry. Depends on Lucene only. |
+| [`ladr4j-encoder-onnx`](adapters/encoder-onnx) | `Encoder` running a Hugging Face model locally with ONNX Runtime. |
+| [`ladr4j-langchain4j`](adapters/langchain4j) | `Ladr4jContentRetriever` for LangChain4j RAG, `Langchain4jEncoder` to reuse a LangChain4j `EmbeddingModel`. |
+| [`ladr4j-spring-ai`](adapters/spring-ai) | `Ladr4jDocumentRetriever` for Spring AI RAG, `SpringAiEncoder`, and Spring Boot auto-configuration. |
+| [`ladr4j-mcp`](adapters/mcp) | `Ladr4jMcpServer`: a Model Context Protocol server that lets any MCP-capable agent search a corpus. |
+| [`ladr4j-bench`](tools/bench) | BEIR datasets, IR metrics and a benchmark runner. |
+| [`ladr4j-cli`](tools/cli) | Command-line tool: `ladr4j index`, `search`, `serve` (MCP) and `bench`. |
+| [`ladr4j-bom`](bom) | Bill of materials aligning the versions of every module. |
 
 ## Benchmark
 
@@ -96,9 +96,9 @@ measurement, so latencies compare retrieval, not the embedding model.
 ### Results on Quora
 
 522,931 documents, all 10,000 test queries, `multilingual-e5-small` embeddings, 100 hits per query, one query at a
-time on a 4-vCPU cloud machine with JDK 21. Each method runs on a corpus holding only the index it needs, built from
-the same vectors and merged into one segment: LADR's neighbor graph (degree 32) over flat vectors for BM25, exact
-and LADR retrieval, Lucene's HNSW index for HNSW and hybrid retrieval. Latencies exclude query encoding. The search
+time on a 4-vCPU cloud machine with JDK 21. Each method runs on a corpus holding only the index it needs, merged into
+one segment (see [how methods are compared](tools/bench/README.md#comparing-methods-that-need-different-indexes));
+the neighbor graph has degree 32. Latencies exclude query encoding. The search
 latency stops once the hits are ranked; the end-to-end latency also loads the 100 hits from the index, a cost of
 about 1.2 ms that every method pays.
 
@@ -119,7 +119,7 @@ about 1.2 ms that every method pays.
 Adaptive LADR reaches the quality of exhaustive dense search, which HNSW does not reach even with 500 candidates.
 At equal quality it searches as fast as HNSW at nDCG@10 0.876, 1.8 times faster at 0.880 and 4 times faster at
 0.881, comparing 6 to 22 times fewer vectors. Its seeds come from a BM25 search over the rarest terms of the query
-only, so frequent terms no longer make it walk long postings lists. That BM25 search still varies with the query:
+only, so frequent terms do not make it walk long postings lists. That BM25 search still varies with the query:
 at the lowest quality target the 95th percentile of LADR is above that of HNSW (0.74 ms against 0.54 ms), while
 from nDCG@10 0.880 upwards LADR is ahead at both percentiles.
 
@@ -131,15 +131,14 @@ Building, with vectors already encoded:
 | HNSW | 121 s | 227 s | 348 s | 832 MiB |
 
 Linking a document into the neighbor graph starts from documents sharing its rarest terms, read from the postings
-without scoring them, then explores the graph with its vector. The HNSW corpus took 230 s in an earlier, quieter
-run; either way, the neighbor graph is now the cheaper index to build.
+without scoring them, then explores the graph with its vector. The neighbor graph is the cheaper index to build.
 
 ### Under a memory limit
 
 The same corpora, on the first 1,000 test queries, with each method alone in a JVM under a cgroup memory limit: a
 768 MiB heap, about 110 MiB of other JVM memory, and the rest of the limit for the page cache, which must hold the
 830 MiB index. The page cache was dropped before each run, 1,000 other queries warmed it up, and Lucene was told that
-reads are random (see [Measuring under a memory limit](ladr4j-bench/README.md#measuring-under-a-memory-limit)). Search
+reads are random (see [Measuring under a memory limit](tools/bench/README.md#measuring-under-a-memory-limit)). Search
 latency, at the best quality of each method on these queries:
 
 | Memory limit (page cache left) | HNSW (candidates=500), nDCG@10 0.867 | LADR adaptive (seeds=100, width=8), nDCG@10 0.868 | Disk reads per query |
