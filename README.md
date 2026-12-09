@@ -134,6 +134,30 @@ Linking a document into the neighbor graph starts from documents sharing its rar
 without scoring them, then explores the graph with its vector. The HNSW corpus took 230 s in an earlier, quieter
 run; either way, the neighbor graph is now the cheaper index to build.
 
+### Under a memory limit
+
+The same corpora, on the first 1,000 test queries, with each method alone in a JVM under a cgroup memory limit: a
+768 MiB heap, about 110 MiB of other JVM memory, and the rest of the limit for the page cache, which must hold the
+830 MiB index. The page cache was dropped before each run, 1,000 other queries warmed it up, and Lucene was told that
+reads are random (see [Measuring under a memory limit](ladr4j-bench/README.md#measuring-under-a-memory-limit)). Search
+latency, at the best quality of each method on these queries:
+
+| Memory limit (page cache left) | HNSW (candidates=500), nDCG@10 0.867 | LADR adaptive (seeds=100, width=8), nDCG@10 0.868 | Disk reads per query |
+| --- | --- | --- | --- |
+| none | 1.68 ms | 0.44 ms | 0 / 0 |
+| 1,650 MiB (about 770 MiB) | 12.2 ms | 0.63 ms | 0.9 MiB / 0.02 MiB |
+| 1,400 MiB (about 520 MiB) | 83.7 ms | 3.6 ms | 8.0 MiB / 0.32 MiB |
+| 1,200 MiB (about 320 MiB) | 155 ms | 6.6 ms | 14.4 MiB / 0.63 MiB |
+| 1,050 MiB (about 170 MiB) | 220 ms | 8.5 ms | 20.1 MiB / 0.90 MiB |
+
+Once the index no longer fits in memory, a query reads about one 4 KiB page from the disk per vector it compares, so
+latency follows the number of vectors compared rather than the computation. At this quality HNSW compares 5,150
+vectors and LADR 230, and the gap between them grows from 4 times with the index in memory to 26 times under the
+tightest limit. At equal cost per vector, the gap is only that of the vectors compared: with their default settings,
+which compare 1,314 vectors for HNSW (nDCG@10 0.862) and 690 for LADR (0.868), each run alone, LADR is about twice
+as fast under every limit (24 ms against 49 ms at 1,050 MiB). BM25 stays near 1 ms throughout, because its postings
+are small enough to stay cached, which is also what keeps the seed search of LADR cheap.
+
 Run `ladr4j bench --dataset quora --sweep` to reproduce it, with every configuration of each method, on your
 machine.
 
