@@ -194,6 +194,20 @@ class Ladr4jMcpServerTest {
     }
 
     @Test
+    void staysUnstartedWhenStandardInputWasAlreadyServed() {
+        Ladr4jMcpServer.STDIN_SERVED.set(true);
+        try (var other = Ladr4jMcpServer.of(retriever)) {
+            for (int attempt = 0; attempt < 2; attempt++) {
+                assertThatThrownBy(other::serveStdio)
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessage(Messages.get("stdin-served"));
+            }
+        } finally {
+            Ladr4jMcpServer.STDIN_SERVED.set(false);
+        }
+    }
+
+    @Test
     void rejectsAnInconsistentConfig() {
         var defaults = Ladr4jMcpServer.Config.defaults();
         assertThatThrownBy(() -> defaults.withDefaultLimit(0)).isInstanceOf(IllegalArgumentException.class);

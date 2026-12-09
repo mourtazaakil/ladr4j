@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class Ladr4jMcpServer implements AutoCloseable {
 
     // The SDK's reader thread stays blocked on System.in after close(), so System.in can be served only once.
-    private static final AtomicBoolean STDIN_SERVED = new AtomicBoolean();
+    static final AtomicBoolean STDIN_SERVED = new AtomicBoolean();
 
     private final SearchTool searchTool;
     private final Config config;
@@ -76,6 +76,8 @@ public final class Ladr4jMcpServer implements AutoCloseable {
     public void serveStdio() {
         claim();
         if (!STDIN_SERVED.compareAndSet(false, true)) {
+            // This server never started: it may still serve another stream, unless it was closed meanwhile.
+            state.compareAndSet(State.STARTED, State.NEW);
             throw new IllegalStateException(Messages.get("stdin-served"));
         }
         PrintStream channel = System.out;
