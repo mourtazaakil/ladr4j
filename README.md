@@ -54,8 +54,8 @@ corpus holding only the index it needs, in one segment:
 | LADR, adaptive (seeds=100, width=8) | 0.881 | 0.992 | 0.44 ms | 240 | 8.5 ms |
 
 The last column comes from a separate run on the first 1,000 queries, each method alone in a JVM under a cgroup
-memory limit that leaves about 170 MiB of page cache for the 830 MiB index. The full tables (every configuration,
-build cost, other limits) and the method are in [`tools/bench/README.md`](tools/bench/README.md).
+memory limit that leaves about 170 MiB of page cache for an index of 855 MiB (LADR) or 832 MiB (HNSW). The full tables
+(every configuration, build cost, other limits) and the method are in [`tools/bench/README.md`](tools/bench/README.md).
 
 ### Built With
 
@@ -145,7 +145,7 @@ ladr4j bench --dataset scifact
 
 | Module | Content |
 |---|---|
-| [`ladr4j-core`](core/README.md) | `Corpus`, neighbor graph, six retrievers, telemetry; depends on Lucene only |
+| [`ladr4j-core`](core/README.md) | `Corpus`, neighbor graph, six retrievers, telemetry; depends on Lucene, the OpenTelemetry API, the SLF4J API and JSpecify only |
 | [`ladr4j-encoder-onnx`](adapters/encoder-onnx/README.md) | `OnnxEncoder`, a Hugging Face model run locally with ONNX Runtime |
 | [`ladr4j-langchain4j`](adapters/langchain4j/README.md) | `Ladr4jContentRetriever`, `Langchain4jEncoder` |
 | [`ladr4j-spring-ai`](adapters/spring-ai/README.md) | `Ladr4jDocumentRetriever`, `SpringAiEncoder`, Spring Boot auto-configuration |
@@ -165,7 +165,7 @@ ladr4j bench --dataset scifact
 * Comparing methods is fair on one Lucene segment: call `Corpus.forceMerge()` after a bulk load.
 * Published results are measured on Quora only, with one embedding model on one machine class; `ladr4j bench` runs
   any BEIR dataset (`scifact` by default).
-* The neighbor graph and the ordinal mapping are on the heap, about `n × (degree × 4 + 16)` bytes for `n` documents;
+* The neighbor graph and the ordinal mapping are on the heap, about `n × (degree × 4 + 20)` bytes for `n` documents;
   vectors are stored as unquantized floats.
 * Dimension, similarity, graph degree and vector indexes are fixed when a corpus is created; opening it with other
   values fails.

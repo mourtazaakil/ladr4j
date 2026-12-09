@@ -75,7 +75,7 @@ paths: when few documents match, `ExactDenseRetriever` is as fast and exact.
 | `vectorIndexes` | `{NEIGHBOR_GRAPH}` | The structures the corpus maintains, set with `withVectorIndexes(first, others...)`: `NEIGHBOR_GRAPH` for the LADR retrievers, `HNSW` (Lucene's HNSW index) for `HnswDenseRetriever` and `RrfHybridRetriever`. Without `HNSW`, vectors are stored flat (raw floats, no graph), which makes indexing and merging much cheaper; without `NEIGHBOR_GRAPH`, no graph is built or written. Recorded at the first commit. |
 | `encodingBatchSize` | 32 | Documents per call to the encoder. |
 | `analyzer` | `StandardAnalyzer` | Analyzer of the BM25 index; use a language-specific one for non-English text. |
-| `openTelemetry` | `GlobalOpenTelemetry.get()` | Destination of spans and metrics; a no-op without an SDK. |
+| `openTelemetry` | `GlobalOpenTelemetry.getOrNoop()` | Destination of spans and metrics; a no-op without an SDK. |
 
 Opening an existing corpus with a different dimension, similarity, vector indexes or (with a neighbor graph) degree fails
 immediately.
