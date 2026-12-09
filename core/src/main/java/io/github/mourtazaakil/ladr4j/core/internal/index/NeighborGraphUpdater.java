@@ -132,7 +132,7 @@ public final class NeighborGraphUpdater {
         for (ForkJoinTask<?> task : tasks) {
             try {
                 task.join();
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | Error e) {
                 if (failure == null) {
                     failure = e;
                 } else {
@@ -154,10 +154,10 @@ public final class NeighborGraphUpdater {
                 return io;
             }
         }
-        if (failure instanceof RuntimeException runtime) {
-            throw runtime;
+        if (failure instanceof Error error) {
+            throw error;
         }
-        return new IOException(failure);
+        throw (RuntimeException) failure;
     }
 
     /**

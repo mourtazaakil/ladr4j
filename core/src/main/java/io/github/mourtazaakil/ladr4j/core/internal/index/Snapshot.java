@@ -75,17 +75,23 @@ public final class Snapshot {
     public static Snapshot of(
             DirectoryReader reader, NeighborGraph graph, VectorSimilarityFunction similarity, int ordinalCount)
             throws IOException {
-        int maxDoc = reader.maxDoc();
-        int[] docToOrdinal = filled(maxDoc);
-        int[] ordinalToDoc = filled(ordinalCount);
-        int[] docToVectorIndex = filled(maxDoc);
-        int[] docToLeaf = new int[maxDoc];
-        for (LeafReaderContext leaf : reader.leaves()) {
-            mapOrdinals(leaf, docToOrdinal, ordinalToDoc);
-            mapVectors(leaf, docToVectorIndex);
-            Arrays.fill(docToLeaf, leaf.docBase, leaf.docBase + leaf.reader().maxDoc(), leaf.ord);
+        try {
+            int maxDoc = reader.maxDoc();
+            int[] docToOrdinal = filled(maxDoc);
+            int[] ordinalToDoc = filled(ordinalCount);
+            int[] docToVectorIndex = filled(maxDoc);
+            int[] docToLeaf = new int[maxDoc];
+            for (LeafReaderContext leaf : reader.leaves()) {
+                mapOrdinals(leaf, docToOrdinal, ordinalToDoc);
+                mapVectors(leaf, docToVectorIndex);
+                Arrays.fill(
+                        docToLeaf, leaf.docBase, leaf.docBase + leaf.reader().maxDoc(), leaf.ord);
+            }
+            return new Snapshot(reader, graph, similarity, docToOrdinal, ordinalToDoc, docToVectorIndex, docToLeaf);
+        } catch (Throwable failure) {
+            reader.decRef(); // The snapshot owns the reference: nothing else would release it.
+            throw failure;
         }
-        return new Snapshot(reader, graph, similarity, docToOrdinal, ordinalToDoc, docToVectorIndex, docToLeaf);
     }
 
     /**
