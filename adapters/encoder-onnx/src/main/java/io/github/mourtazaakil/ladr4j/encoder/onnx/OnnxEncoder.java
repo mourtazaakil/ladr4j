@@ -4,34 +4,18 @@
  */
 package io.github.mourtazaakil.ladr4j.encoder.onnx;
 
-import ai.djl.huggingface.tokenizers.Encoding;
-import ai.djl.huggingface.tokenizers.HuggingFaceTokenizer;
-import ai.onnxruntime.NodeInfo;
-import ai.onnxruntime.OnnxJavaType;
-import ai.onnxruntime.OnnxTensor;
-import ai.onnxruntime.OnnxValue;
-import ai.onnxruntime.OrtEnvironment;
-import ai.onnxruntime.OrtException;
-import ai.onnxruntime.OrtSession;
-import ai.onnxruntime.TensorInfo;
 import io.github.mourtazaakil.ladr4j.core.corpus.Encoder;
 import io.github.mourtazaakil.ladr4j.encoder.onnx.internal.Arguments;
-import io.github.mourtazaakil.ladr4j.encoder.onnx.internal.Downloader;
 import io.github.mourtazaakil.ladr4j.encoder.onnx.internal.Embeddings;
-import io.github.mourtazaakil.ladr4j.encoder.onnx.internal.HuggingFaceHub;
-import java.io.IOException;
+import io.github.mourtazaakil.ladr4j.encoder.onnx.internal.Inference;
+import io.github.mourtazaakil.ladr4j.encoder.onnx.internal.ModelFiles;
 import java.io.UncheckedIOException;
-import java.nio.FloatBuffer;
-import java.nio.LongBuffer;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import org.apache.lucene.index.VectorSimilarityFunction;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Encodes text with a Hugging Face sentence-embedding model that runs locally, on the CPU, with ONNX Runtime.
@@ -67,41 +51,14 @@ public final class OnnxEncoder implements Encoder, AutoCloseable {
     /** Name of the tokenizer definition that {@link #open(Path, Config)} reads from the model directory. */
     public static final String TOKENIZER_FILE_NAME = "tokenizer.json";
 
-    private static final String INPUT_IDS = "input_ids";
-    private static final String ATTENTION_MASK = "attention_mask";
-    private static final String TOKEN_TYPE_IDS = "token_type_ids";
-    private static final int OUTPUT_RANK = 3;
-    private static final String PROBE_TEXT = "ladr4j";
-    private static final String TOKENIZER_TRUNCATION = "truncation";
-    private static final String TOKENIZER_PADDING = "padding";
-    private static final String TOKENIZER_MAX_LENGTH = "maxLength";
-    private static final String TOKENIZER_MODEL_MAX_LENGTH = "modelMaxLength";
-    private static final String DISABLED = "false";
-    private static final String ENABLED = "true";
-
-    private static final String[] DEFAULT_CACHE_SEGMENTS = {".cache", "ladr4j", "models"};
-    private static final String USER_HOME_PROPERTY = "user.home";
-
-    private final OrtEnvironment environment;
-    private final OrtSession session;
-    private final HuggingFaceTokenizer tokenizer;
+    private final Inference inference;
     private final Config config;
-    private final String outputName;
-    private final boolean tokenTypeIdsRequired;
     private final int dimension;
-    private volatile boolean closed;
 
-    private OnnxEncoder(OrtEnvironment environment, OrtSession session, HuggingFaceTokenizer tokenizer, Config config)
-            throws OrtException {
-        this.environment = environment;
-        this.session = session;
-        this.tokenizer = tokenizer;
+    private OnnxEncoder(Inference inference, Config config) {
+        this.inference = inference;
         this.config = config;
-        this.outputName = session.getOutputNames().iterator().next();
-        this.tokenTypeIdsRequired = session.getInputNames().contains(TOKEN_TYPE_IDS);
-        int declaredDimension =
-                declaredDimension(Objects.requireNonNull(session.getOutputInfo().get(outputName)));
-        this.dimension = declaredDimension > 0 ? declaredDimension : run(new String[] {PROBE_TEXT}).dimension;
+        this.dimension = inference.dimension();
     }
 
     /**
@@ -230,19 +187,7 @@ public final class OnnxEncoder implements Encoder, AutoCloseable {
         Objects.requireNonNull(config, "config");
         Path modelFile = requireFile(modelDirectory.resolve(MODEL_FILE_NAME));
         Path tokenizerFile = requireFile(modelDirectory.resolve(TOKENIZER_FILE_NAME));
-        HuggingFaceTokenizer tokenizer = newTokenizer(tokenizerFile, config);
-        OrtEnvironment environment = OrtEnvironment.getEnvironment();
-        @Nullable OrtSession session = null;
-        try (OrtSession.SessionOptions options = new OrtSession.SessionOptions()) {
-            session = environment.createSession(modelFile.toString(), options);
-            return new OnnxEncoder(environment, session, tokenizer, config);
-        } catch (OrtException e) {
-            closeAfterFailure(session, tokenizer);
-            throw new IllegalStateException("Cannot load the ONNX model " + modelFile, e);
-        } catch (RuntimeException e) {
-            closeAfterFailure(session, tokenizer);
-            throw e;
-        }
+        return new OnnxEncoder(Inference.open(modelFile, tokenizerFile, config.maxTokens()), config);
     }
 
     /**
@@ -258,7 +203,7 @@ public final class OnnxEncoder implements Encoder, AutoCloseable {
      * @see #open(Model, Path)
      */
     public static OnnxEncoder open(Model model) {
-        return open(model, defaultCacheDirectory());
+        return open(model, ModelFiles.defaultCacheDirectory());
     }
 
     /**
@@ -280,10 +225,7 @@ public final class OnnxEncoder implements Encoder, AutoCloseable {
     public static OnnxEncoder open(Model model, Path cacheDirectory) {
         Objects.requireNonNull(model, "model");
         Objects.requireNonNull(cacheDirectory, "cacheDirectory");
-        Path directory = cacheDirectory.resolve(model.repository()).resolve(model.revision());
-        fetch(model, model.modelPath(), model.modelSha256(), directory.resolve(MODEL_FILE_NAME));
-        fetch(model, model.tokenizerPath(), model.tokenizerSha256(), directory.resolve(TOKENIZER_FILE_NAME));
-        return open(directory, model.config());
+        return open(ModelFiles.directory(model, cacheDirectory), model.config());
     }
 
     @Override
@@ -347,28 +289,18 @@ public final class OnnxEncoder implements Encoder, AutoCloseable {
      */
     @Override
     public void close() {
-        if (closed) {
-            return;
-        }
-        closed = true;
-        tokenizer.close();
-        try {
-            session.close();
-        } catch (OrtException e) {
-            throw new IllegalStateException("Cannot close the ONNX Runtime session", e);
-        }
+        inference.close();
     }
 
     private float[][] encodeBatch(String[] texts) {
-        Batch batch = run(texts);
-        if (batch.dimension != dimension) {
-            throw new IllegalStateException("The model produced vectors of " + batch.dimension + " components, but "
+        Inference.TokenVectors tokens = inference.run(texts);
+        if (tokens.dimension() != dimension) {
+            throw new IllegalStateException("The model produced vectors of " + tokens.dimension() + " components, but "
                     + dimension + " were expected");
         }
         float[][] vectors = new float[texts.length][];
         for (int item = 0; item < vectors.length; item++) {
-            float[] vector =
-                    Embeddings.pool(config.pooling(), batch.hidden, batch.mask, item, batch.sequenceLength, dimension);
+            float[] vector = tokens.pool(config.pooling(), item);
             if (config.normalize()) {
                 Embeddings.normalize(vector);
             }
@@ -377,147 +309,10 @@ public final class OnnxEncoder implements Encoder, AutoCloseable {
         return vectors;
     }
 
-    /** Tokenizes, pads and runs one batch; the token vectors are pooled by the caller. */
-    private Batch run(String[] texts) {
-        if (closed) {
-            throw new IllegalStateException("The encoder is closed");
-        }
-        Encoding[] encodings = tokenizer.batchEncode(texts);
-        int batchSize = encodings.length;
-        int sequenceLength = 0;
-        for (Encoding encoding : encodings) {
-            sequenceLength = Math.max(sequenceLength, encoding.getIds().length);
-        }
-        // Padding is never read by the model: its attention mask is 0, so its id is irrelevant and left at 0.
-        long[] ids = new long[batchSize * sequenceLength];
-        long[] mask = new long[batchSize * sequenceLength];
-        long[] typeIds = new long[tokenTypeIdsRequired ? batchSize * sequenceLength : 0];
-        for (int item = 0; item < batchSize; item++) {
-            long[] itemIds = encodings[item].getIds();
-            long[] itemMask = encodings[item].getAttentionMask();
-            long[] itemTypeIds = encodings[item].getTypeIds();
-            int offset = item * sequenceLength;
-            System.arraycopy(itemIds, 0, ids, offset, itemIds.length);
-            System.arraycopy(itemMask, 0, mask, offset, itemIds.length);
-            if (tokenTypeIdsRequired) {
-                System.arraycopy(itemTypeIds, 0, typeIds, offset, itemIds.length);
-            }
-        }
-        return infer(ids, mask, typeIds, batchSize, sequenceLength);
-    }
-
-    private Batch infer(long[] ids, long[] mask, long[] typeIds, int batchSize, int sequenceLength) {
-        long[] shape = {batchSize, sequenceLength};
-        Map<String, OnnxTensor> inputs = new HashMap<>();
-        try {
-            inputs.put(INPUT_IDS, OnnxTensor.createTensor(environment, LongBuffer.wrap(ids), shape));
-            inputs.put(ATTENTION_MASK, OnnxTensor.createTensor(environment, LongBuffer.wrap(mask), shape));
-            if (tokenTypeIdsRequired) {
-                inputs.put(TOKEN_TYPE_IDS, OnnxTensor.createTensor(environment, LongBuffer.wrap(typeIds), shape));
-            }
-            try (OrtSession.Result result = session.run(inputs)) {
-                OnnxValue output = result.get(0);
-                if (!(output instanceof OnnxTensor tensor)) {
-                    throw new IllegalStateException("The first model output is not a tensor: " + output);
-                }
-                FloatBuffer buffer = tensor.getFloatBuffer();
-                float[] hidden = new float[buffer.remaining()];
-                buffer.get(hidden);
-                long[] outputShape = tensor.getInfo().getShape();
-                int outputDimension = Math.toIntExact(outputShape[OUTPUT_RANK - 1]);
-                if (hidden.length != batchSize * sequenceLength * outputDimension) {
-                    throw new IllegalStateException("The model output has " + hidden.length + " values, but "
-                            + batchSize + " texts of " + sequenceLength + " tokens of " + outputDimension
-                            + " components were expected");
-                }
-                return new Batch(hidden, mask, sequenceLength, outputDimension);
-            }
-        } catch (OrtException e) {
-            throw new IllegalStateException("ONNX Runtime inference failed", e);
-        } finally {
-            inputs.values().forEach(OnnxTensor::close);
-        }
-    }
-
-    /** The token vectors of a batch. Arrays are held as-is, without copies: the object never leaves this class. */
-    private static final class Batch {
-        /** The token vectors, flattened in the order batch item, token, component. */
-        private final float[] hidden;
-        /** The attention mask, flattened in the order batch item, token. */
-        private final long[] mask;
-        /** The number of tokens of every text, padding included. */
-        private final int sequenceLength;
-        /** The number of components of a token vector. */
-        private final int dimension;
-
-        private Batch(float[] hidden, long[] mask, int sequenceLength, int dimension) {
-            this.hidden = hidden;
-            this.mask = mask;
-            this.sequenceLength = sequenceLength;
-            this.dimension = dimension;
-        }
-    }
-
-    private static int declaredDimension(NodeInfo outputInfo) {
-        if (!(outputInfo.getInfo() instanceof TensorInfo tensorInfo)
-                || tensorInfo.type != OnnxJavaType.FLOAT
-                || tensorInfo.getShape().length != OUTPUT_RANK) {
-            throw new IllegalArgumentException(
-                    "The first model output must be a float tensor shaped [batch, tokens, dimension], but was "
-                            + outputInfo.getInfo());
-        }
-        long[] shape = tensorInfo.getShape();
-        return Math.toIntExact(Math.max(shape[OUTPUT_RANK - 1], 0));
-    }
-
-    private static HuggingFaceTokenizer newTokenizer(Path tokenizerFile, Config config) {
-        Map<String, String> options = Map.of(
-                TOKENIZER_TRUNCATION,
-                ENABLED,
-                TOKENIZER_PADDING,
-                DISABLED,
-                TOKENIZER_MAX_LENGTH,
-                Integer.toString(config.maxTokens()),
-                TOKENIZER_MODEL_MAX_LENGTH,
-                Integer.toString(config.maxTokens()));
-        try {
-            return HuggingFaceTokenizer.newInstance(tokenizerFile, options);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
-
     private static Path requireFile(Path file) {
         if (!Files.isRegularFile(file)) {
             throw new UncheckedIOException(new NoSuchFileException(file.toString()));
         }
         return file;
-    }
-
-    private static void fetch(Model model, String repositoryPath, String sha256, Path target) {
-        if (Files.isRegularFile(target)) {
-            return;
-        }
-        Downloader.download(
-                HuggingFaceHub.fileUri(model.repository(), model.revision(), repositoryPath), target, sha256);
-    }
-
-    private static Path defaultCacheDirectory() {
-        Path directory = Path.of(System.getProperty(USER_HOME_PROPERTY));
-        for (String segment : DEFAULT_CACHE_SEGMENTS) {
-            directory = directory.resolve(segment);
-        }
-        return directory;
-    }
-
-    private static void closeAfterFailure(@Nullable OrtSession session, HuggingFaceTokenizer tokenizer) {
-        tokenizer.close();
-        if (session != null) {
-            try {
-                session.close();
-            } catch (OrtException ignored) {
-                // The original failure matters more than a failure to release the half-opened session.
-            }
-        }
     }
 }
