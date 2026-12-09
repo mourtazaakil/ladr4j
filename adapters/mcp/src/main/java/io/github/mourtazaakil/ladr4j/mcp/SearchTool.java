@@ -8,7 +8,6 @@ import io.github.mourtazaakil.ladr4j.core.corpus.Document;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Hit;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Request;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
-import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.Tool;
@@ -25,28 +24,15 @@ import org.slf4j.LoggerFactory;
 /** The {@code search} tool: describes it to the client and answers its calls from a retriever. */
 final class SearchTool {
 
-    /** Name of the tool. */
     static final String NAME = "search";
 
-    /** Name of the argument that holds the query. */
+    // JSON field names of the search tool.
     static final String QUERY = "query";
-
-    /** Name of the argument that holds the maximum number of hits. */
     static final String LIMIT = "limit";
-
-    /** Name of the structured result field that holds the hits. */
     static final String HITS = "hits";
-
-    /** Name of the hit field that holds the document id. */
     static final String ID = "id";
-
-    /** Name of the hit field that holds the score. */
     static final String SCORE = "score";
-
-    /** Name of the hit field that holds the document text. */
     static final String TEXT = "text";
-
-    /** Name of the hit field that holds the document metadata. */
     static final String METADATA = "metadata";
 
     private static final String TITLE = Texts.of("title");
@@ -60,7 +46,6 @@ final class SearchTool {
 
     private final Retriever retriever;
     private final Ladr4jMcpServer.Config config;
-    // Calls that started and whose response is not yet written, and, among them, those that returned a result.
 
     SearchTool(Retriever retriever, Ladr4jMcpServer.Config config) {
         this.retriever = retriever;
@@ -87,11 +72,7 @@ final class SearchTool {
      * Answers a call. An invalid argument or a failing retriever is reported as a tool error, never thrown: the server
      * keeps serving.
      */
-    CallToolResult call(McpSyncServerExchange exchange, CallToolRequest request) {
-        return answer(request);
-    }
-
-    private CallToolResult answer(CallToolRequest request) {
+    CallToolResult call(CallToolRequest request) {
         Map<String, Object> arguments = request.arguments() == null ? Map.of() : request.arguments();
         try {
             List<Hit> hits = retriever

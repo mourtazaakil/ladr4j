@@ -16,6 +16,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * A Model Context Protocol server that lets an agent search a ladr4j corpus.
@@ -28,27 +29,19 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * <p>{@link #serveStdio()} speaks the protocol over standard input and output, which is how desktop agents and IDEs
  * launch a local server. The server does not own the retriever or its corpus: close them after the server.
  *
- * <p>The SDK reads the input on a non-daemon thread of its own, which stays blocked in a read of standard input after
- * {@link #close()}. That thread would swallow the input of a later server, so standard input can be served once per
- * process: a second {@link #serveStdio()} in the same JVM fails. A program that serves standard input should end with
- * {@code System.exit} once {@link #serveStdio()} returned or the server was closed.
- *
- * <p>When the input reaches its end, the server waits for the calls still being answered, for at most
- * 30 seconds, then stops. Answers still pending after that time are dropped.
+ * <p>Standard input can be served once per process, see {@link #serveStdio()}.
  *
  * <p>Instances are thread-safe. A server serves once: it cannot be started again after {@link #serveStdio()} returned
  * or {@link #close()} was called.
  */
 public final class Ladr4jMcpServer implements AutoCloseable {
 
-    private static final String ALREADY_STARTED = "already-started";
-
     // The SDK's reader thread stays blocked on System.in after close(), so System.in can be served only once.
     private static final AtomicBoolean STDIN_SERVED = new AtomicBoolean();
 
     private final SearchTool searchTool;
     private final Config config;
-    private final AtomicBoolean started = new AtomicBoolean();
+    private final AtomicReference<State> state = new AtomicReference<>(State.NEW);
     private final CountDownLatch stopped = new CountDownLatch(1);
 
     private Ladr4jMcpServer(Retriever retriever, Config config) {
@@ -91,37 +84,60 @@ public final class Ladr4jMcpServer implements AutoCloseable {
      * {@link java.io.FileDescriptor#out}, native code) still writes to the channel: configure loggers to write to
      * standard error. Standard input is read but never closed.
      *
-     * <p>When the input reaches its end, the server stops at once, without waiting for the answers still being computed:
-     * a client keeps its output open until it has received the answers it waits for, as MCP clients do.
+     * <p>When the input reaches its end, the server stops at once; what happens to the calls still being answered is
+     * left to the SDK's graceful close. A client should keep its output open until it has received the answers it
+     * waits for, as MCP clients do.
      *
-     * <p>Standard input can be served once per process, because the SDK's reader thread stays blocked on it after
-     * {@link #close()}: end the program with {@code System.exit} once this method returned.
+     * <p>Standard input can be served once per process: the SDK's reader thread stays blocked on it after
+     * {@link #close()} and would swallow the input of a later server. End the program with {@code System.exit} once
+     * this method returned.
      *
      * @throws IllegalStateException if the server was already started or closed, or if standard input was already
      *     served by a server of this process
      */
     public void serveStdio() {
-        if (started.get() || !STDIN_SERVED.compareAndSet(false, true)) {
-            throw new IllegalStateException(Texts.of(ALREADY_STARTED));
+        claim();
+        if (!STDIN_SERVED.compareAndSet(false, true)) {
+            throw new IllegalStateException(Texts.of("stdin-served"));
         }
         PrintStream channel = System.out;
         System.setOut(System.err);
         try {
-            serve(System.in, channel);
+            await(buildOnStdin(channel));
         } finally {
             System.setOut(channel);
         }
     }
 
     void serve(InputStream input, OutputStream output) {
-        if (!started.compareAndSet(false, true)) {
-            throw new IllegalStateException(Texts.of(ALREADY_STARTED));
+        claim();
+        await(build(input, output));
+    }
+
+    private void claim() {
+        if (!state.compareAndSet(State.NEW, State.STARTED)) {
+            throw new IllegalStateException(Texts.of(state.get() == State.CLOSED ? "closed" : "already-started"));
         }
-        McpSyncServer running = McpServer.sync(new StdioServerTransportProvider(
+    }
+
+    private McpSyncServer buildOnStdin(OutputStream channel) {
+        try {
+            return build(System.in, channel);
+        } catch (RuntimeException e) {
+            STDIN_SERVED.set(false);
+            throw e;
+        }
+    }
+
+    private McpSyncServer build(InputStream input, OutputStream output) {
+        return McpServer.sync(new StdioServerTransportProvider(
                         McpJsonDefaults.getMapper(), new EndOfInputStream(input, stopped::countDown), output))
                 .serverInfo(config.name(), config.version())
-                .toolCall(searchTool.definition(), searchTool::call)
+                .toolCall(searchTool.definition(), (exchange, request) -> searchTool.call(request))
                 .build();
+    }
+
+    private void await(McpSyncServer running) {
         try {
             stopped.await();
         } catch (InterruptedException e) {
@@ -133,16 +149,18 @@ public final class Ladr4jMcpServer implements AutoCloseable {
 
     /**
      * Stops the server: {@link #serveStdio()} returns. Closing a server that is not serving, or already closed, has no
-     * other effect than preventing it from starting.
-     *
-     * <p>Closing does not unblock the SDK's reader thread when the server served standard input: it stays blocked in a
-     * read, so standard input cannot be served again in this process, and the program should end with
-     * {@code System.exit}.
+     * other effect than preventing it from starting. The standard input caveat of {@link #serveStdio()} applies.
      */
     @Override
     public void close() {
-        started.set(true);
+        state.set(State.CLOSED);
         stopped.countDown();
+    }
+
+    private enum State {
+        NEW,
+        STARTED,
+        CLOSED
     }
 
     /**
