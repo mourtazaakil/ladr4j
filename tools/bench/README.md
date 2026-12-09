@@ -22,10 +22,11 @@ BeirDataset dataset = BeirDataset.load(directory, "test");
 corpus.add(dataset.corpus());
 corpus.commit();
 
-BenchmarkReport report = Benchmark.of(Benchmark.Config.defaults()).run(
-        dataset,
-        Map.of("BM25", Bm25Retriever.of(corpus), "LADR, adaptive", AdaptiveLadrRetriever.of(corpus)),
-        List.of(NdcgMetric.at(10), RecallMetric.at(100)));
+Map<String, Retriever> retrievers = new LinkedHashMap<>(); // the report keeps this order
+retrievers.put("BM25", Bm25Retriever.of(corpus));
+retrievers.put("LADR, adaptive", AdaptiveLadrRetriever.of(corpus));
+BenchmarkReport report = Benchmark.of(Benchmark.Config.defaults())
+        .run(dataset, retrievers, List.of(NdcgMetric.at(10), RecallMetric.at(100)));
 System.out.print(report.toMarkdown());
 Files.writeString(Path.of("results.csv"), report.toCsv());
 ```
@@ -38,7 +39,7 @@ of the entries does not favor any of them.
 
 | Package | Content |
 |---|---|
-| `bench.beir` | `BeirDataset`: download (archives pinned by checksum) and load a dataset; `Qrels`: relevance judgments. |
+| `bench.beir` | `BeirDataset`: download and load a dataset, verifying the archives of scifact, nfcorpus, fiqa, quora and trec-covid against a pinned MD5 (others are downloaded unverified); `Qrels`: relevance judgments. |
 | `bench.metric` | `Metric` and its implementations `NdcgMetric`, `RecallMetric`, `MrrMetric`, each created with `at(k)`. |
 | `bench.encoder` | `CachedEncoder` keeps the vectors of another encoder in a file, so that a text is encoded once for all the runs; `PinnedQueryEncoder` holds the vectors of the queries in memory. |
 | `bench.run` | `Benchmark` runs every query against every retriever; `BenchmarkReport` holds the mean of each metric, the latency percentiles (p50, p95), both for the search alone and end to end, and the mean number of documents scored, and renders them as Markdown (`toMarkdown()`) or CSV (`toCsv()`, one line per retriever, to plot quality against latency); `ResourceMeter` meters a phase (wall time, process CPU time, peak heap, bytes written) into a `ResourceUsage`; `IndexingReport` renders the cost of a build (indexing, encoding, later phases such as a merge, index size on disk); `Environment` describes the JVM and the machine. |
@@ -108,8 +109,8 @@ without scoring them, then explores the graph with its vector. The neighbor grap
 
 The same corpora, on the first 1,000 test queries, with each method alone in a JVM under a cgroup memory limit: a
 768 MiB heap, about 110 MiB of other JVM memory, and the rest of the limit for the page cache, which must hold the
-830 MiB index. Before each run the page cache is dropped and 1,000 other queries warm it up; Lucene is told that
-reads are random (see [Measuring under a memory limit](#measuring-under-a-memory-limit)). Search
+index: 855 MiB for LADR, 832 MiB for HNSW. Before each run the page cache is dropped and 1,000 other queries warm it
+up; Lucene is told that reads are random (see [Measuring under a memory limit](#measuring-under-a-memory-limit)). Search
 latency, at the best quality of each method on these queries:
 
 | Memory limit (page cache left) | HNSW (candidates=500), nDCG@10 0.867 | LADR adaptive (seeds=100, width=8), nDCG@10 0.868 | Disk reads per query |
