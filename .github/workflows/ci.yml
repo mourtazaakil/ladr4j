@@ -9,13 +9,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
-    name: Build on JDK ${{ matrix.java }}
+    name: Check on JDK ${{ matrix.java }}
     runs-on: ubuntu-latest
+    # Generous: the build downloads models and datasets.
     timeout-minutes: 45
     strategy:
       fail-fast: false
