@@ -8,25 +8,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.mourtazaakil.ladr4j.cli.option.RetrieverStrategy;
-import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
-import io.github.mourtazaakil.ladr4j.core.corpus.Document;
-import io.github.mourtazaakil.ladr4j.core.corpus.Encoder;
-import io.github.mourtazaakil.ladr4j.core.retrieval.Request;
-import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
-import java.util.EnumMap;
-import java.util.EnumSet;
-import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import org.apache.lucene.index.VectorSimilarityFunction;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-class BenchCommandTest {
+class BenchCorporaTest {
 
     @TempDir
     Path cache;
@@ -89,63 +78,5 @@ class BenchCommandTest {
         assertThat(BenchCorpus.needed(Set.of(RetrieverStrategy.BM25, RetrieverStrategy.RRF_HYBRID)))
                 .containsExactlyInAnyOrder(BenchCorpus.values());
         assertThat(BenchCorpus.needed(Set.of())).isEmpty();
-    }
-
-    @Test
-    void everyMethodIsComparedOnItsOwnCorpusAndAnswersTheSameQuery() {
-        Encoder encoder = new Encoder() {
-            @Override
-            public int dimension() {
-                return 1;
-            }
-
-            @Override
-            public VectorSimilarityFunction similarity() {
-                return VectorSimilarityFunction.DOT_PRODUCT;
-            }
-
-            @Override
-            public float[] encodeQuery(String query) {
-                return new float[] {1};
-            }
-
-            @Override
-            public List<float[]> encodePassages(List<String> passages) {
-                return passages.stream().map(passage -> new float[] {1}).toList();
-            }
-        };
-        Map<BenchCorpus, Corpus> corpora = new EnumMap<>(BenchCorpus.class);
-        try {
-            for (BenchCorpus kind : BenchCorpus.values()) {
-                Corpus corpus = Corpus.open(
-                        cache.resolve(kind.name()), Corpus.Config.of(encoder).withVectorIndexes(kind.index()));
-                corpus.add(List.of(Document.of("a", "paris capital france"), Document.of("b", "everest mountain")));
-                corpus.commit();
-                corpora.put(kind, corpus);
-            }
-
-            Map<String, Retriever> compared = BenchRetrievers.defaults(corpora, EnumSet.allOf(RetrieverStrategy.class));
-            Map<String, Retriever> sweep = BenchRetrievers.sweep(corpora, 10, EnumSet.allOf(RetrieverStrategy.class));
-
-            assertThat(compared)
-                    .containsOnlyKeys(Arrays.stream(RetrieverStrategy.values())
-                            .map(RetrieverStrategy::label)
-                            .toArray(String[]::new));
-            assertThat(sweep).containsKeys(RetrieverStrategy.BM25.label(), RetrieverStrategy.EXACT_DENSE.label());
-            assertThat(sweep.keySet()).anyMatch(label -> label.startsWith(RetrieverStrategy.HNSW_DENSE.label()));
-            Map<String, Retriever> hnswOnly =
-                    BenchRetrievers.defaults(corpora, EnumSet.of(RetrieverStrategy.HNSW_DENSE));
-            assertThat(hnswOnly).containsOnlyKeys(RetrieverStrategy.HNSW_DENSE.label());
-            assertThat(BenchRetrievers.sweep(corpora, 10, EnumSet.of(RetrieverStrategy.BM25)))
-                    .containsOnlyKeys(RetrieverStrategy.BM25.label());
-            // Each retriever must actually run on the corpus it was given (a wrong corpus fails or finds nothing).
-            Request request = Request.of("paris", 1);
-            compared.forEach((label, retriever) ->
-                    assertThat(retriever.retrieve(request).hits()).as(label).isNotEmpty());
-            sweep.forEach((label, retriever) ->
-                    assertThat(retriever.retrieve(request).hits()).as(label).isNotEmpty());
-        } finally {
-            corpora.values().forEach(Corpus::close);
-        }
     }
 }
