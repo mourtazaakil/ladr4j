@@ -54,7 +54,7 @@ final class ProcessIo {
                             Long.parseLong(line.substring(prefix.length()).trim()));
                 }
             }
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException | NumberFormatException e) {
             return OptionalLong.empty();
         }
         return OptionalLong.empty();

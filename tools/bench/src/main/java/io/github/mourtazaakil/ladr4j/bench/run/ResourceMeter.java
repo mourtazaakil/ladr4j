@@ -27,7 +27,8 @@ import java.util.List;
  * counted. Limits:
  *
  * <ul>
- *   <li>CPU time is that of the whole process, including garbage collection and JIT compilation.
+ *   <li>CPU time is that of the whole process, including garbage collection and JIT compilation; zero where the
+ *       platform does not report it.
  *   <li>Peak heap is the sum of the peaks of the heap memory pools, reset when the meter starts. It includes garbage not
  *       yet collected, so it is an upper bound of the live data, and depends on the collector and the heap size.
  *   <li>Bytes written is the {@code write_bytes} counter of {@code /proc/self/io} (Linux): what the process asked the
@@ -39,14 +40,17 @@ import java.util.List;
  */
 public final class ResourceMeter {
 
+    private static final List<MemoryPoolMXBean> HEAP_POOLS = ManagementFactory.getMemoryPoolMXBeans().stream()
+            .filter(pool -> pool.getType() == MemoryType.HEAP)
+            .toList();
+
     private final long startNanos;
     private final long startCpuNanos;
     private final long startBytesWritten;
     private boolean stopped;
 
     private ResourceMeter() {
-        List<MemoryPoolMXBean> heapPools = heapPools();
-        heapPools.forEach(MemoryPoolMXBean::resetPeakUsage);
+        HEAP_POOLS.forEach(MemoryPoolMXBean::resetPeakUsage);
         startBytesWritten = bytesWritten();
         startCpuNanos = processCpuNanos();
         startNanos = System.nanoTime();
@@ -75,7 +79,7 @@ public final class ResourceMeter {
         long wallNanos = System.nanoTime() - startNanos;
         long cpuNanos = processCpuNanos() - startCpuNanos;
         long written = bytesWritten();
-        long peakHeap = heapPools().stream()
+        long peakHeap = HEAP_POOLS.stream()
                 .mapToLong(pool -> pool.getPeakUsage().getUsed())
                 .sum();
         long bytes = startBytesWritten == ResourceUsage.UNAVAILABLE || written == ResourceUsage.UNAVAILABLE
@@ -84,14 +88,11 @@ public final class ResourceMeter {
         return new ResourceUsage(Duration.ofNanos(wallNanos), Duration.ofNanos(cpuNanos), peakHeap, bytes);
     }
 
-    private static List<MemoryPoolMXBean> heapPools() {
-        return ManagementFactory.getMemoryPoolMXBeans().stream()
-                .filter(pool -> pool.getType() == MemoryType.HEAP)
-                .toList();
-    }
-
+    /** The CPU time of the process, zero where the platform does not report it. */
     private static long processCpuNanos() {
-        return ((OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean()).getProcessCpuTime();
+        return ManagementFactory.getOperatingSystemMXBean() instanceof OperatingSystemMXBean os
+                ? Math.max(0, os.getProcessCpuTime())
+                : 0;
     }
 
     private static long bytesWritten() {
