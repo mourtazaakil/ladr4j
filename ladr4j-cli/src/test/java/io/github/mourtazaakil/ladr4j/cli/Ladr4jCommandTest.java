@@ -90,6 +90,14 @@ class Ladr4jCommandTest {
                 input.toString());
     }
 
+    @Test
+    void benchRejectsANegativeWarmupBeforeAnyWork() {
+        Run run = Run.of("bench", "--dataset", "scifact", "--warmup", "-1");
+
+        assertThat(run.exitCode()).isNotZero();
+        assertThat(run.err()).contains("--warmup must not be negative");
+    }
+
     /** The outcome of one run of the command line: its exit code and what it printed. */
     record Run(int exitCode, String out, String err) {
 

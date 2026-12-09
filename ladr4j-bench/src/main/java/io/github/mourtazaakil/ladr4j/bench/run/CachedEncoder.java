@@ -27,8 +27,10 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
-import java.util.function.Function;
+import java.util.function.BiFunction;
+import java.util.function.Supplier;
 import org.apache.lucene.index.VectorSimilarityFunction;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Persists the vectors of another encoder in a file, so that a text is encoded once for all the runs that use the file.
@@ -56,6 +58,9 @@ import org.apache.lucene.index.VectorSimilarityFunction;
  * <p>Only the keys and the offsets of the entries are held in memory, about 40 bytes per vector; a vector is read from
  * the file when needed. Instances are thread-safe: lookups run concurrently, and the texts that are not in the cache
  * are encoded and appended one batch at a time.
+ *
+ * <p>A cache can open its encoder lazily, see {@link #openLazily(Supplier, Path, String)}: a model costs hundreds of
+ * mebibytes of native memory, which a run that finds every vector in the file never needs to pay.
  */
 public final class CachedEncoder implements Encoder, AutoCloseable {
 
@@ -71,7 +76,13 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
     private static final int INITIAL_INDEX_CAPACITY = 1 << 10;
     private static final int MAX_LOAD_DENOMINATOR = 2;
 
-    private final Encoder delegate;
+    private final int dimension;
+    private final VectorSimilarityFunction similarity;
+    private final Path file;
+    private final Supplier<? extends Encoder> opener;
+    private final boolean ownsDelegate;
+    // Read and written only with appendLock held, as the delegate is needed only to compute what the file lacks.
+    private @Nullable Encoder delegate;
     private final FileChannel channel;
     private final int vectorBytes;
     private final long dataStart;
@@ -81,11 +92,22 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
     private final AtomicLong computedVectors = new AtomicLong();
     private final AtomicLong computingNanos = new AtomicLong();
 
-    private CachedEncoder(Encoder delegate, FileChannel channel, long dataStart) {
+    private CachedEncoder(
+            Path file,
+            Header header,
+            Supplier<? extends Encoder> opener,
+            boolean ownsDelegate,
+            @Nullable Encoder delegate,
+            FileChannel channel) {
+        this.dimension = header.dimension();
+        this.similarity = header.similarity();
+        this.file = file;
+        this.opener = opener;
+        this.ownsDelegate = ownsDelegate;
         this.delegate = delegate;
         this.channel = channel;
-        this.dataStart = dataStart;
-        this.vectorBytes = Math.multiplyExact(delegate.dimension(), Float.BYTES);
+        this.dataStart = header.dataStart();
+        this.vectorBytes = Math.multiplyExact(dimension, Float.BYTES);
     }
 
     /**
@@ -105,6 +127,33 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
      */
     public static CachedEncoder open(Encoder delegate, Path file, String encoderId) {
         Objects.requireNonNull(delegate, "delegate");
+        return open(() -> delegate, false, file, encoderId);
+    }
+
+    /**
+     * Opens the cache stored in a file, creating the file if it does not exist, and opens the encoder only when a
+     * vector is missing from the file.
+     *
+     * <p>The dimension and the similarity function are read from the file, so a run that finds every vector in it never
+     * opens the encoder. A new file is written for the dimension and the similarity function of the encoder, which is
+     * therefore opened at once. The encoder, once opened, is checked against the file as in {@link #open(Encoder, Path,
+     * String)}, and is closed with this cache if it is {@link AutoCloseable}.
+     *
+     * @param opener opens the encoder that computes the vectors that are not in the file; called at most once
+     * @param file the cache file; its parent directories are created
+     * @param encoderId identifies the model of the encoder, for example its name; vectors of another identifier are
+     *     never mixed with these
+     * @return the open cache, to close when done
+     * @throws IllegalArgumentException if the file is not a cache, or was written for another encoder identifier
+     * @throws UncheckedIOException if the file cannot be read or written
+     */
+    public static CachedEncoder openLazily(Supplier<? extends Encoder> opener, Path file, String encoderId) {
+        Objects.requireNonNull(opener, "opener");
+        return open(opener, true, file, encoderId);
+    }
+
+    private static CachedEncoder open(
+            Supplier<? extends Encoder> opener, boolean ownsDelegate, Path file, String encoderId) {
         Objects.requireNonNull(file, "file");
         Objects.requireNonNull(encoderId, "encoderId");
         try {
@@ -115,7 +164,7 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
             FileChannel channel = FileChannel.open(
                     file, StandardOpenOption.CREATE, StandardOpenOption.READ, StandardOpenOption.WRITE);
             try {
-                return load(delegate, channel, file, encoderId);
+                return load(opener, ownsDelegate, channel, file, encoderId);
             } catch (IOException | RuntimeException e) {
                 closeQuietly(channel);
                 throw e;
@@ -125,29 +174,36 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
         }
     }
 
-    private static CachedEncoder load(Encoder delegate, FileChannel channel, Path file, String encoderId)
+    private static CachedEncoder load(
+            Supplier<? extends Encoder> opener, boolean ownsDelegate, FileChannel channel, Path file, String encoderId)
             throws IOException {
-        byte[] header = header(delegate, encoderId);
-        long dataStart;
+        CachedEncoder encoder;
         if (channel.size() == 0) {
-            writeFully(channel, ByteBuffer.wrap(header), 0);
-            dataStart = header.length;
+            Encoder delegate = opener.get();
+            byte[] bytes = header(delegate, encoderId);
+            writeFully(channel, ByteBuffer.wrap(bytes), 0);
+            Header header = new Header(delegate.dimension(), delegate.similarity(), bytes.length);
+            encoder = new CachedEncoder(file, header, opener, ownsDelegate, delegate, channel);
         } else {
-            dataStart = validateHeader(channel, file, delegate, encoderId);
+            Header header = readHeader(channel, file, encoderId);
+            Encoder delegate = ownsDelegate ? null : opener.get();
+            if (delegate != null) {
+                header.requireMatch(file, delegate);
+            }
+            encoder = new CachedEncoder(file, header, opener, ownsDelegate, delegate, channel);
         }
-        CachedEncoder encoder = new CachedEncoder(delegate, channel, dataStart);
         encoder.scanEntries();
         return encoder;
     }
 
     @Override
     public int dimension() {
-        return delegate.dimension();
+        return dimension;
     }
 
     @Override
     public VectorSimilarityFunction similarity() {
-        return delegate.similarity();
+        return similarity;
     }
 
     /**
@@ -159,7 +215,7 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
     @Override
     public float[] encodeQuery(String query) {
         Objects.requireNonNull(query, "query");
-        return lookup(QUERY_KIND, List.of(query), misses -> List.of(delegate.encodeQuery(misses.get(0))))
+        return lookup(QUERY_KIND, List.of(query), (encoder, misses) -> List.of(encoder.encodeQuery(misses.get(0))))
                 .get(0);
     }
 
@@ -173,7 +229,7 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
     @Override
     public List<float[]> encodePassages(List<String> passages) {
         Objects.requireNonNull(passages, "passages");
-        return lookup(PASSAGE_KIND, passages, delegate::encodePassages);
+        return lookup(PASSAGE_KIND, passages, Encoder::encodePassages);
     }
 
     /**
@@ -195,23 +251,43 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
     }
 
     /**
-     * Forces the vectors to disk and closes the file. The delegate is not closed: its owner closes it.
+     * Forces the vectors to disk and closes the file. The encoder given to {@link #open(Encoder, Path, String)} is not
+     * closed: its owner closes it. The encoder opened by {@link #openLazily(Supplier, Path, String)} is closed if it
+     * was opened.
      *
-     * @throws UncheckedIOException if the data cannot be forced to disk
+     * @throws UncheckedIOException if the data cannot be forced to disk, or the encoder cannot be closed
      */
     @Override
     public void close() {
         if (!channel.isOpen()) {
             return;
         }
+        appendLock.lock();
         try (channel) {
             channel.force(true);
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot close the vector cache", e);
+        } finally {
+            try {
+                closeDelegate();
+            } finally {
+                appendLock.unlock();
+            }
         }
     }
 
-    private List<float[]> lookup(byte kind, List<String> texts, Function<List<String>, List<float[]>> computer) {
+    private void closeDelegate() {
+        if (ownsDelegate && delegate instanceof AutoCloseable closeable) {
+            try {
+                closeable.close();
+            } catch (Exception e) {
+                throw new IllegalStateException("Cannot close the encoder of the vector cache", e);
+            }
+        }
+    }
+
+    private List<float[]> lookup(
+            byte kind, List<String> texts, BiFunction<Encoder, List<String>, List<float[]>> computer) {
         long[] keys = new long[texts.size() * 2];
         int[] entries = new int[texts.size()];
         indexLock.readLock().lock();
@@ -240,7 +316,10 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
 
     // Serialized: a thread that waits finds, once it holds the lock, what the previous one has appended.
     private void computeMisses(
-            List<String> texts, long[] keys, float[][] vectors, Function<List<String>, List<float[]>> computer) {
+            List<String> texts,
+            long[] keys,
+            float[][] vectors,
+            BiFunction<Encoder, List<String>, List<float[]>> computer) {
         appendLock.lock();
         try {
             Map<Key, String> misses = new LinkedHashMap<>();
@@ -280,22 +359,45 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
         }
     }
 
-    private List<float[]> compute(List<String> missing, Function<List<String>, List<float[]>> computer) {
+    private List<float[]> compute(List<String> missing, BiFunction<Encoder, List<String>, List<float[]>> computer) {
         long start = System.nanoTime();
-        List<float[]> computed = computer.apply(missing);
+        List<float[]> computed = computer.apply(delegate(), missing);
         computingNanos.addAndGet(System.nanoTime() - start);
         if (computed.size() != missing.size()) {
             throw new IllegalStateException(
                     "The encoder returned " + computed.size() + " vectors for " + missing.size() + " texts");
         }
         for (float[] vector : computed) {
-            if (vector.length != delegate.dimension()) {
-                throw new IllegalStateException("The encoder returned a vector of " + vector.length
-                        + " components, expected " + delegate.dimension());
+            if (vector.length != dimension) {
+                throw new IllegalStateException(
+                        "The encoder returned a vector of " + vector.length + " components, expected " + dimension);
             }
         }
         computedVectors.addAndGet(missing.size());
         return computed;
+    }
+
+    // Opens the encoder the first time it is needed; the caller holds appendLock.
+    private Encoder delegate() {
+        Encoder open = delegate;
+        if (open == null) {
+            open = opener.get();
+            try {
+                new Header(dimension, similarity, dataStart).requireMatch(file, open);
+            } catch (IllegalArgumentException e) {
+                // A model that does not match is never used again, so nothing else would release its memory.
+                if (open instanceof AutoCloseable closeable) {
+                    try {
+                        closeable.close();
+                    } catch (Exception suppressed) {
+                        e.addSuppressed(suppressed);
+                    }
+                }
+                throw e;
+            }
+            delegate = open;
+        }
+        return open;
     }
 
     private void append(Map<Key, float[]> entries) {
@@ -329,7 +431,7 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot read from the vector cache", e);
         }
-        float[] vector = new float[delegate.dimension()];
+        float[] vector = new float[dimension];
         buffer.flip().asFloatBuffer().get(vector);
         return vector;
     }
@@ -370,9 +472,8 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
                 .array();
     }
 
-    // Returns the offset of the first entry.
-    private static long validateHeader(FileChannel channel, Path file, Encoder delegate, String encoderId)
-            throws IOException {
+    // Reads the header of an existing file and checks it was written for the encoder identifier.
+    private static Header readHeader(FileChannel channel, Path file, String encoderId) throws IOException {
         long size = channel.size();
         ByteBuffer fixed = ByteBuffer.allocate(FIXED_HEADER_BYTES);
         if (size < FIXED_HEADER_BYTES) {
@@ -390,7 +491,7 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
         }
         int dimension = fixed.getInt();
         int similarityLength = fixed.getInt();
-        String similarity = readName(channel, file, FIXED_HEADER_BYTES, similarityLength, size);
+        String similarityName = readName(channel, file, FIXED_HEADER_BYTES, similarityLength, size);
         long position = FIXED_HEADER_BYTES + (long) similarityLength;
         ByteBuffer idLength = ByteBuffer.allocate(Integer.BYTES);
         if (position + Integer.BYTES > size) {
@@ -401,20 +502,18 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
         int idBytes = idLength.flip().getInt();
         String id = readName(channel, file, position, idBytes, size);
         position += idBytes;
-        if (dimension != delegate.dimension()) {
-            throw new IllegalArgumentException("The vector cache " + file + " holds vectors of dimension " + dimension
-                    + ", but the encoder produces " + delegate.dimension());
-        }
-        if (!similarity.equals(delegate.similarity().name())) {
-            throw new IllegalArgumentException(
-                    "The vector cache " + file + " was written for the similarity " + similarity
-                            + ", but the encoder uses " + delegate.similarity().name());
-        }
         if (!id.equals(encoderId)) {
             throw new IllegalArgumentException(
                     "The vector cache " + file + " was written by the encoder '" + id + "', not '" + encoderId + "'");
         }
-        return position;
+        if (dimension <= 0) {
+            throw notACache(file);
+        }
+        try {
+            return new Header(dimension, VectorSimilarityFunction.valueOf(similarityName), position);
+        } catch (IllegalArgumentException e) {
+            throw notACache(file);
+        }
     }
 
     private static String readName(FileChannel channel, Path file, long position, int length, long size)
@@ -470,6 +569,22 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
     }
 
     private record Key(long high, long low) {}
+
+    /** What the file declares about its vectors, and where its entries start. */
+    private record Header(int dimension, VectorSimilarityFunction similarity, long dataStart) {
+
+        // Fails if the encoder does not produce the vectors the file holds.
+        void requireMatch(Path file, Encoder encoder) {
+            if (dimension != encoder.dimension()) {
+                throw new IllegalArgumentException("The vector cache " + file + " holds vectors of dimension "
+                        + dimension + ", but the encoder produces " + encoder.dimension());
+            }
+            if (similarity != encoder.similarity()) {
+                throw new IllegalArgumentException("The vector cache " + file + " was written for the similarity "
+                        + similarity + ", but the encoder uses " + encoder.similarity());
+            }
+        }
+    }
 
     /** Open-addressing map from a 128-bit key to the position of its entry in the file; the first key wins. */
     private static final class KeyIndex {

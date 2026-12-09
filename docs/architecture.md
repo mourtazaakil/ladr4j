@@ -80,7 +80,8 @@ Each implementation has a static factory, `of(Corpus)`, and, when it has paramet
 Each retriever needs a vector index of the corpus (see 3.2): `HnswDenseRetriever` and `RrfHybridRetriever` need
 `HNSW`, the two LADR retrievers need `NEIGHBOR_GRAPH`, and its `of` factory throws `IllegalArgumentException` for a
 corpus that lacks it. All six implement the same interface, so the benchmark compares them on equal terms (each on a corpus that maintains only the indexes it needs, see 6) and an application swaps them by configuration.
-`Response` carries statistics (seeds, candidates scored, iterations, duration):
+`Response` carries statistics (seeds, candidates scored, iterations, duration, and the search duration, which stops
+before the stored documents of the hits are loaded; each retriever takes both measures at the same two points):
 the benchmark and the telemetry read them from the same source.
 
 ### 3.2 What Lucene stores, what ladr4j adds
@@ -205,6 +206,18 @@ Per-query structures (visited set, heaps) are sized to the work, not to the corp
   (one bit per document) and check each candidate in constant time. When a filter accepts fewer documents than LADR
   would score anyway (seeds × degree), LADR scores them all: the result is exact, and cheaper than exploring a graph
   whose paths mostly cross rejected documents.
+* Query seeds come from the rarest terms of the query. `AdaptiveLadrRetriever` and `ProactiveLadrRetriever` run their
+  BM25 seed search on the terms found in at most 5% of the documents, the ten rarest at most, and always the rarest
+  term, so that a query made only of frequent terms still has seeds. A frequent term behaves like a stopword here: the
+  exploration ranks candidates with the query vector, so seeds only have to land in the right region, and a frequent
+  term makes BM25 walk long postings lists without telling regions apart. If the narrowed query finds nothing, the
+  search falls back to the whole query, then to HNSW or the spread. A query that is not a plain list of terms (a phrase
+  or synonyms from a custom analyzer) is searched as a whole. `Bm25Retriever` and `RrfHybridRetriever` still score every
+  term. On the full Quora query set (10,000 queries, two interleaved runs), adaptive LADR (seeds=10, width=8) went from
+  nDCG@10 0.8756 to 0.8763 and Recall@100 from 0.9825 to 0.9837; the seed stage from 750 to 280 microseconds, the median
+  latency from 1.90 to 1.49 ms and the 95th percentile from 3.2 to 1.9 ms. Proactive LADR stayed within 0.0005 nDCG@10.
+  The price is paid by queries whose terms are all frequent: the seeds then come from the rarest of those terms alone,
+  which cost proactive LADR a little quality on 73 of the 10,000 queries. The 5% limit was chosen on Quora.
 * Graph construction searches the neighbors of new documents in parallel; only the final update of the lists is sequential.
   An offer that cannot enter a full list is rejected from a cached score, without reading any vector.
 

@@ -13,12 +13,13 @@ import io.github.mourtazaakil.ladr4j.bench.run.BenchmarkReport;
 import io.github.mourtazaakil.ladr4j.bench.run.CachedEncoder;
 import io.github.mourtazaakil.ladr4j.bench.run.Environment;
 import io.github.mourtazaakil.ladr4j.bench.run.IndexingReport;
+import io.github.mourtazaakil.ladr4j.bench.run.PinnedQueryEncoder;
 import io.github.mourtazaakil.ladr4j.bench.run.ResourceMeter;
 import io.github.mourtazaakil.ladr4j.bench.run.ResourceUsage;
 import io.github.mourtazaakil.ladr4j.core.Corpus;
 import io.github.mourtazaakil.ladr4j.core.Document;
+import io.github.mourtazaakil.ladr4j.core.Encoder;
 import io.github.mourtazaakil.ladr4j.core.Retriever;
-import io.github.mourtazaakil.ladr4j.encoder.onnx.OnnxEncoder;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.UncheckedIOException;
@@ -26,12 +27,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -39,12 +43,13 @@ import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
+import picocli.CommandLine.ParameterException;
 import picocli.CommandLine.Spec;
 
 /**
- * Compares the retrievers on a BEIR dataset: indexes the dataset into two corpora built from the same vectors (see
- * {@link BenchCorpus}), then reports the cost of building each, and the quality, latency and number of documents scored
- * by each retriever, run on the corpus it needs.
+ * Compares the retrievers on a BEIR dataset: indexes the dataset into the corpora, built from the same vectors, that the
+ * chosen methods need (see {@link BenchCorpus}), then reports the cost of building each, and the quality, latency and
+ * number of documents scored by each retriever, run on the corpus it needs.
  */
 @Command(
         name = "bench",
@@ -102,7 +107,7 @@ final class BenchCommand implements Callable<Integer> {
     @Option(
             names = "--reindex",
             description =
-                    "Delete the indexed corpora (only the two of this run, under the cache) and build them again, to"
+                    "Delete the indexed corpora (only those of this run, under the cache) and build them again, to"
                             + " measure the cost of each build.")
     private boolean reindex;
 
@@ -124,16 +129,37 @@ final class BenchCommand implements Callable<Integer> {
     private int limit = Benchmark.Config.DEFAULT_LIMIT;
 
     @Option(
+            names = "--warmup",
+            defaultValue = "" + Benchmark.Config.DEFAULT_WARMUP_QUERIES,
+            description = "Queries each method answers before any is measured (default: ${DEFAULT-VALUE}). They are"
+                    + " queries that are not measured when --queries leaves some out, the first measured ones"
+                    + " otherwise. Raise it to bring the page cache to a steady state when the index does not fit in"
+                    + " memory.")
+    private int warmup = Benchmark.Config.DEFAULT_WARMUP_QUERIES;
+
+    @Option(
             names = "--sweep",
             description = "Run each method over a grid of its own parameters (HNSW and RRF candidate count, LADR seed"
                     + " count and expansion width) instead of its defaults, to compare quality/latency curves.")
     private boolean sweep;
+
+    @Option(
+            names = "--methods",
+            split = ",",
+            paramLabel = "<method>",
+            description = "Run only these methods, comma-separated, among ${COMPLETION-CANDIDATES} (default: all)."
+                    + " Only the corpora they need are opened, so each method can be measured in its own JVM, with its"
+                    + " own page cache.")
+    private @Nullable List<RetrieverStrategy> methods;
 
     @Option(names = "--csv", paramLabel = "<file>", description = "Also write the results to this CSV file.")
     private @Nullable Path csvFile;
 
     @Override
     public Integer call() {
+        if (warmup < 0) {
+            throw new ParameterException(spec.commandLine(), "--warmup must not be negative, but was " + warmup);
+        }
         PrintWriter out = spec.commandLine().getOut();
         BeirDataset loaded = BeirDataset.load(
                 BeirDataset.download(dataset, modelOptions.cache().resolve(DATASETS_DIRECTORY)), split);
@@ -152,26 +178,32 @@ final class BenchCommand implements Callable<Integer> {
                 .resolve(dataset + CORPUS_NAME_SEPARATOR + modelName + VECTORS_EXTENSION);
         out.println(Environment.current().toLine());
         out.println();
+        List<RetrieverStrategy> chosen = methods == null ? List.of(RetrieverStrategy.values()) : methods;
+        Set<BenchCorpus> needed = BenchCorpus.needed(chosen);
         if (reindex) {
-            corpusPaths.values().forEach(path -> deleteCorpus(corporaPath, path));
+            needed.forEach(kind -> deleteCorpus(corporaPath, kind.in(corpusPaths)));
         }
         // Each method runs on the corpus that holds what it needs and nothing else, so that the lifecycle cost of an
         // approach (build, merge, size) is not charged with an index it does not use.
-        try (OnnxEncoder onnxEncoder = modelOptions.openEncoder();
-                CachedEncoder encoder = CachedEncoder.open(onnxEncoder, vectorsPath, modelName);
-                Corpus graphCorpus = open(BenchCorpus.DEFAULT, corpusPaths, encoder);
-                Corpus hnswCorpus = open(BenchCorpus.HNSW, corpusPaths, encoder)) {
-            Map<BenchCorpus, Corpus> corpora = new EnumMap<>(BenchCorpus.class);
-            corpora.put(BenchCorpus.DEFAULT, graphCorpus);
-            corpora.put(BenchCorpus.HNSW, hnswCorpus);
-            int requested = data.queries().size();
+        // The model is opened only if a vector is missing from the cache: it takes hundreds of mebibytes of native
+        // memory, which a run that finds every vector cached must not spend, least of all under a memory limit.
+        try (CachedEncoder encoder = CachedEncoder.openLazily(modelOptions::openEncoder, vectorsPath, modelName);
+                // The retrievers ask for the vector of every query they answer: they get it from memory, so that no
+                // read of the vector file lands in the disk reads measured per method.
+                PinnedQueryEncoder queryEncoder = new PinnedQueryEncoder(encoder);
+                OpenedCorpora opened = OpenedCorpora.open(needed, kind -> open(kind, corpusPaths, queryEncoder))) {
+            Map<BenchCorpus, Corpus> corpora = opened.byKind();
+            // The queries to warm up on are encoded here too: encoding must not happen during the warm-up.
+            List<String> warmupQueries =
+                    loaded.spareQueries(data).stream().limit(warmup).toList();
+            int requested = data.queries().size() + warmupQueries.size();
             boolean built = corpora.values().stream()
                     .anyMatch(corpus -> corpus.size() != data.corpus().size());
             if (built) {
                 encodeOnce(data, encoder, out);
                 requested += data.corpus().size();
             }
-            for (BenchCorpus kind : BenchCorpus.values()) {
+            for (BenchCorpus kind : needed) {
                 Corpus corpus = kind.in(corpora);
                 Path corpusPath = kind.in(corpusPaths);
                 out.printf(Locale.ROOT, "== %s ==%n%n", kind.label());
@@ -195,7 +227,8 @@ final class BenchCommand implements Callable<Integer> {
                 }
             }
             // Encoding every query now keeps the encoder out of the latencies measured below.
-            data.queries().values().forEach(encoder::encodeQuery);
+            queryEncoder.pin(data.queries().values());
+            queryEncoder.pin(warmupQueries);
             out.printf(
                     Locale.ROOT,
                     "Encoded %d vectors in %.1f s; %d served from the cache %s. Encoding is excluded from the"
@@ -204,9 +237,10 @@ final class BenchCommand implements Callable<Integer> {
                     encoder.computingTime().toMillis() / MILLIS_PER_SECOND,
                     requested - encoder.computedVectors(),
                     vectorsPath);
-            Map<String, Retriever> compared = sweep ? SweepGrid.retrievers(corpora, limit) : retrievers(corpora);
-            Benchmark.Config config = new Benchmark.Config(limit, Benchmark.Config.DEFAULT_WARMUP_QUERIES);
-            BenchmarkReport report = Benchmark.of(config).run(data, compared, metrics());
+            Map<String, Retriever> compared =
+                    sweep ? SweepGrid.retrievers(corpora, limit, EnumSet.copyOf(chosen)) : retrievers(corpora, chosen);
+            Benchmark.Config config = new Benchmark.Config(limit, warmup);
+            BenchmarkReport report = Benchmark.of(config).run(data, warmupQueries, compared, metrics());
             out.print(report.toMarkdown());
             if (csvFile != null) {
                 writeCsv(csvFile, report);
@@ -217,7 +251,7 @@ final class BenchCommand implements Callable<Integer> {
         return 0;
     }
 
-    private Corpus open(BenchCorpus kind, Map<BenchCorpus, Path> paths, CachedEncoder encoder) {
+    private Corpus open(BenchCorpus kind, Map<BenchCorpus, Path> paths, Encoder encoder) {
         return Corpus.open(
                 kind.in(paths),
                 Corpus.Config.of(encoder)
@@ -313,10 +347,10 @@ final class BenchCommand implements Callable<Integer> {
         }
     }
 
-    /** Creates the retrievers with their default parameters, each over the corpus it needs. */
-    static Map<String, Retriever> retrievers(Map<BenchCorpus, Corpus> corpora) {
+    /** Creates the retrievers of the given strategies with their default parameters, each over the corpus it needs. */
+    static Map<String, Retriever> retrievers(Map<BenchCorpus, Corpus> corpora, Collection<RetrieverStrategy> methods) {
         Map<String, Retriever> retrievers = new LinkedHashMap<>();
-        for (RetrieverStrategy strategy : RetrieverStrategy.values()) {
+        for (RetrieverStrategy strategy : EnumSet.copyOf(methods)) {
             retrievers.put(
                     strategy.label(), strategy.create(BenchCorpus.of(strategy).in(corpora)));
         }

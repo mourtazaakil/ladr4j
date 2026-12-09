@@ -7,6 +7,7 @@ package io.github.mourtazaakil.ladr4j.core;
 import java.util.List;
 import java.util.Objects;
 import org.apache.lucene.search.Query;
+import org.apache.lucene.search.ScoreDoc;
 
 /**
  * Retrieves documents by lexical matching with BM25, without vectors.
@@ -44,10 +45,14 @@ public final class Bm25Retriever implements Retriever {
     private Response search(Request request) {
         long start = System.nanoTime();
         Query query = Retrievals.lexicalQuery(corpus, request.query());
-        List<Hit> hits = corpus.read(snapshot -> Retrievals.hits(
-                snapshot,
-                Retrievals.bm25(snapshot, query, Retrievals.filterQuery(request), request.limit()).scoreDocs,
-                request.limit()));
-        return new Response(hits, new Response.Statistics(0, 0, 0, Retrievals.since(start)));
+        return corpus.read(snapshot -> {
+            ScoreDoc[] top =
+                    Retrievals.bm25(snapshot, query, Retrievals.filterQuery(request), request.limit()).scoreDocs;
+            long searched = System.nanoTime();
+            List<Hit> hits = Retrievals.hits(snapshot, top, request.limit());
+            return new Response(
+                    hits,
+                    new Response.Statistics(0, 0, 0, Retrievals.since(start), Retrievals.between(start, searched)));
+        });
     }
 }

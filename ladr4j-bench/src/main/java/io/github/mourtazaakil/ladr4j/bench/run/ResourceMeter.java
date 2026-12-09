@@ -5,12 +5,9 @@
 package io.github.mourtazaakil.ladr4j.bench.run;
 
 import com.sun.management.OperatingSystemMXBean;
-import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryPoolMXBean;
 import java.lang.management.MemoryType;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 
@@ -41,9 +38,6 @@ import java.util.List;
  * <p>Instances are not thread-safe.
  */
 public final class ResourceMeter {
-
-    private static final Path PROCESS_IO = Path.of("/proc/self/io");
-    private static final String WRITE_BYTES_PREFIX = "write_bytes:";
 
     private final long startNanos;
     private final long startCpuNanos;
@@ -100,18 +94,7 @@ public final class ResourceMeter {
         return ((OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean()).getProcessCpuTime();
     }
 
-    /** Reads {@code write_bytes} from the process I/O counters, or returns {@link ResourceUsage#UNAVAILABLE}. */
     private static long bytesWritten() {
-        try {
-            for (String line : Files.readAllLines(PROCESS_IO)) {
-                if (line.startsWith(WRITE_BYTES_PREFIX)) {
-                    return Long.parseLong(
-                            line.substring(WRITE_BYTES_PREFIX.length()).trim());
-                }
-            }
-        } catch (IOException | RuntimeException e) {
-            return ResourceUsage.UNAVAILABLE;
-        }
-        return ResourceUsage.UNAVAILABLE;
+        return ProcessIo.writeBytes().orElse(ResourceUsage.UNAVAILABLE);
     }
 }

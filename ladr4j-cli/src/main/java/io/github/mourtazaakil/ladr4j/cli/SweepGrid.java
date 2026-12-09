@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The parameter grid of {@code bench --sweep}: each method is run over its own knobs, so that methods are compared as
@@ -41,28 +42,63 @@ final class SweepGrid {
      * the request limit behaves exactly like the limit. Such values are merged into one point at the limit instead of
      * being measured several times under different labels.
      *
-     * @param corpora the corpus each method runs on, see {@link BenchCorpus#of(RetrieverStrategy)}
+     * @param corpora the corpus each method runs on, see {@link BenchCorpus#of(RetrieverStrategy)}; it need only hold
+     *     the corpora of the chosen methods
      * @param limit the number of hits requested per query
+     * @param methods the methods to run; the grid of any other method is left out
      * @return the retrievers, by label
      */
-    static Map<String, Retriever> retrievers(Map<BenchCorpus, Corpus> corpora, int limit) {
-        Corpus graphCorpus = BenchCorpus.of(RetrieverStrategy.ADAPTIVE_LADR).in(corpora);
-        Corpus hnswCorpus = BenchCorpus.of(RetrieverStrategy.HNSW_DENSE).in(corpora);
+    static Map<String, Retriever> retrievers(
+            Map<BenchCorpus, Corpus> corpora, int limit, Set<RetrieverStrategy> methods) {
         Map<String, Retriever> retrievers = new LinkedHashMap<>();
-        retrievers.put(RetrieverStrategy.BM25.label(), RetrieverStrategy.BM25.create(graphCorpus));
-        retrievers.put(RetrieverStrategy.EXACT_DENSE.label(), RetrieverStrategy.EXACT_DENSE.create(graphCorpus));
+        if (methods.contains(RetrieverStrategy.BM25)) {
+            retrievers.put(
+                    RetrieverStrategy.BM25.label(),
+                    RetrieverStrategy.BM25.create(
+                            BenchCorpus.of(RetrieverStrategy.BM25).in(corpora)));
+        }
+        if (methods.contains(RetrieverStrategy.EXACT_DENSE)) {
+            retrievers.put(
+                    RetrieverStrategy.EXACT_DENSE.label(),
+                    RetrieverStrategy.EXACT_DENSE.create(
+                            BenchCorpus.of(RetrieverStrategy.EXACT_DENSE).in(corpora)));
+        }
+        if (methods.contains(RetrieverStrategy.HNSW_DENSE)) {
+            addHnsw(retrievers, BenchCorpus.of(RetrieverStrategy.HNSW_DENSE).in(corpora), limit);
+        }
+        if (methods.contains(RetrieverStrategy.RRF_HYBRID)) {
+            addRrf(retrievers, BenchCorpus.of(RetrieverStrategy.RRF_HYBRID).in(corpora), limit);
+        }
+        if (methods.contains(RetrieverStrategy.PROACTIVE_LADR)) {
+            addProactive(
+                    retrievers, BenchCorpus.of(RetrieverStrategy.PROACTIVE_LADR).in(corpora));
+        }
+        if (methods.contains(RetrieverStrategy.ADAPTIVE_LADR)) {
+            addAdaptive(
+                    retrievers, BenchCorpus.of(RetrieverStrategy.ADAPTIVE_LADR).in(corpora));
+        }
+        return retrievers;
+    }
+
+    private static void addHnsw(Map<String, Retriever> retrievers, Corpus hnswCorpus, int limit) {
         for (int count : effective(HNSW_CANDIDATE_COUNTS, limit)) {
             retrievers.put(
                     label(CANDIDATES_LABEL, RetrieverStrategy.HNSW_DENSE, count),
                     HnswDenseRetriever.of(
                             hnswCorpus, HnswDenseRetriever.Config.defaults().withCandidateCount(count)));
         }
+    }
+
+    private static void addRrf(Map<String, Retriever> retrievers, Corpus hnswCorpus, int limit) {
         for (int count : effective(RRF_CANDIDATE_COUNTS, limit)) {
             retrievers.put(
                     label(CANDIDATES_LABEL, RetrieverStrategy.RRF_HYBRID, count),
                     RrfHybridRetriever.of(
                             hnswCorpus, RrfHybridRetriever.Config.defaults().withCandidateCount(count)));
         }
+    }
+
+    private static void addProactive(Map<String, Retriever> retrievers, Corpus graphCorpus) {
         for (int seeds : PROACTIVE_SEED_COUNTS) {
             retrievers.put(
                     label(SEEDS_LABEL, RetrieverStrategy.PROACTIVE_LADR, seeds),
@@ -70,6 +106,9 @@ final class SweepGrid {
                             graphCorpus,
                             ProactiveLadrRetriever.Config.defaults().withSeedCount(seeds)));
         }
+    }
+
+    private static void addAdaptive(Map<String, Retriever> retrievers, Corpus graphCorpus) {
         for (int seeds : ADAPTIVE_SEED_COUNTS) {
             for (int width : ADAPTIVE_EXPANSION_WIDTHS) {
                 retrievers.put(
@@ -86,7 +125,6 @@ final class SweepGrid {
                                         .withExpansionWidth(width)));
             }
         }
-        return retrievers;
     }
 
     /** The distinct values of a grid, each raised to the limit when below it, in ascending order. */

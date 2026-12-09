@@ -17,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import org.apache.lucene.index.VectorSimilarityFunction;
@@ -81,6 +82,17 @@ class BenchCommandTest {
     }
 
     @Test
+    void aSelectionOfMethodsNeedsOnlyTheCorporaOfThoseMethods() {
+        assertThat(BenchCorpus.needed(List.of(RetrieverStrategy.HNSW_DENSE, RetrieverStrategy.RRF_HYBRID)))
+                .containsExactly(BenchCorpus.HNSW);
+        assertThat(BenchCorpus.needed(List.of(RetrieverStrategy.BM25, RetrieverStrategy.ADAPTIVE_LADR)))
+                .containsExactly(BenchCorpus.DEFAULT);
+        assertThat(BenchCorpus.needed(List.of(RetrieverStrategy.BM25, RetrieverStrategy.RRF_HYBRID)))
+                .containsExactlyInAnyOrder(BenchCorpus.values());
+        assertThat(BenchCorpus.needed(List.of())).isEmpty();
+    }
+
+    @Test
     void everyMethodIsComparedOnItsOwnCorpusAndAnswersTheSameQuery() {
         Encoder encoder = new Encoder() {
             @Override
@@ -113,8 +125,8 @@ class BenchCommandTest {
                 corpora.put(kind, corpus);
             }
 
-            Map<String, Retriever> compared = BenchCommand.retrievers(corpora);
-            Map<String, Retriever> sweep = SweepGrid.retrievers(corpora, 10);
+            Map<String, Retriever> compared = BenchCommand.retrievers(corpora, List.of(RetrieverStrategy.values()));
+            Map<String, Retriever> sweep = SweepGrid.retrievers(corpora, 10, EnumSet.allOf(RetrieverStrategy.class));
 
             assertThat(compared)
                     .containsOnlyKeys(Arrays.stream(RetrieverStrategy.values())
@@ -122,6 +134,10 @@ class BenchCommandTest {
                             .toArray(String[]::new));
             assertThat(sweep).containsKeys(RetrieverStrategy.BM25.label(), RetrieverStrategy.EXACT_DENSE.label());
             assertThat(sweep.keySet()).anyMatch(label -> label.startsWith(RetrieverStrategy.HNSW_DENSE.label()));
+            Map<String, Retriever> hnswOnly = BenchCommand.retrievers(corpora, List.of(RetrieverStrategy.HNSW_DENSE));
+            assertThat(hnswOnly).containsOnlyKeys(RetrieverStrategy.HNSW_DENSE.label());
+            assertThat(SweepGrid.retrievers(corpora, 10, EnumSet.of(RetrieverStrategy.BM25)))
+                    .containsOnlyKeys(RetrieverStrategy.BM25.label());
             // Each retriever must actually run on the corpus it was given (a wrong corpus fails or finds nothing).
             Request request = Request.of("paris", 1);
             compared.forEach((label, retriever) ->

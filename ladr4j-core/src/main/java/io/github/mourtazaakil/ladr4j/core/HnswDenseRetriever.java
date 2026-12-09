@@ -67,9 +67,11 @@ public final class HnswDenseRetriever implements Retriever {
             TopDocs top = Retrievals.hnsw(snapshot, queryVector, Retrievals.filterQuery(request), count);
             // Retrievals.hnsw reports the number of vectors compared to the query vector as the total hit count.
             int scored = Math.toIntExact(top.totalHits.value());
+            long searched = System.nanoTime();
             return new Response(
                     Retrievals.hits(snapshot, top.scoreDocs, request.limit()),
-                    new Response.Statistics(0, scored, 0, Retrievals.since(start)));
+                    new Response.Statistics(
+                            0, scored, 0, Retrievals.since(start), Retrievals.between(start, searched)));
         });
     }
 

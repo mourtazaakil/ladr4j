@@ -101,6 +101,21 @@ public record BeirDataset(String name, List<Document> corpus, Map<String, String
     }
 
     /**
+     * Returns the text of the queries of this dataset that a reduced copy of it does not keep, the last ones by id
+     * first. A benchmark can warm up on them without touching what it measures.
+     *
+     * @param evaluated a dataset made from this one by {@link #withQueryLimit(int)}, or this dataset itself
+     * @return the texts of the other queries, in descending order of id; empty if {@code evaluated} keeps every query
+     */
+    public List<String> spareQueries(BeirDataset evaluated) {
+        return queries.entrySet().stream()
+                .filter(query -> !evaluated.queries().containsKey(query.getKey()))
+                .sorted(Map.Entry.<String, String>comparingByKey().reversed())
+                .map(Map.Entry::getValue)
+                .toList();
+    }
+
+    /**
      * Returns a copy of this dataset reduced to some of its documents, to iterate quickly on a large corpus.
      *
      * <p>Every document judged for a query of this dataset is kept, whatever its score (zero included). The other

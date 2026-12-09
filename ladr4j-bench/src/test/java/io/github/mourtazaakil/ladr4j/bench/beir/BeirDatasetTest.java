@@ -88,6 +88,17 @@ class BeirDatasetTest {
         assertThatIllegalArgumentException().isThrownBy(() -> sample().withCorpusLimit(0));
     }
 
+    @Test
+    void spareQueriesAreThoseTheLimitLeavesOutLastIdFirst() {
+        var queries = Map.of("q1", "one", "q2", "two", "q3", "three", "q4", "four");
+        var judgments =
+                Map.of("q1", Map.of("d1", 1), "q2", Map.of("d1", 1), "q3", Map.of("d1", 1), "q4", Map.of("d1", 1));
+        var all = new BeirDataset("sample", List.of(Document.of("d1", "text")), queries, new Qrels(judgments));
+
+        assertThat(all.spareQueries(all.withQueryLimit(2))).containsExactly("four", "three");
+        assertThat(all.spareQueries(all)).isEmpty();
+    }
+
     private static BeirDataset sample() {
         var corpus = IntStream.range(0, CORPUS_SIZE)
                 .mapToObj(i -> Document.of(String.format(Locale.ROOT, "d%03d", i), "text " + i))
