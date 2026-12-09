@@ -49,11 +49,9 @@ public final class Corpus implements AutoCloseable {
         CorpusAccess.install(corpus -> corpus.store);
     }
 
-    private final Config config;
     private final CorpusStore store;
 
-    private Corpus(Config config, CorpusStore store) {
-        this.config = config;
+    private Corpus(CorpusStore store) {
         this.store = store;
     }
 
@@ -71,7 +69,7 @@ public final class Corpus implements AutoCloseable {
     public static Corpus open(Path path, Config config) {
         Objects.requireNonNull(path, "path");
         Objects.requireNonNull(config, "config");
-        return new Corpus(config, CorpusStore.open(path, config));
+        return new Corpus(CorpusStore.open(path, config));
     }
 
     /**
@@ -80,7 +78,7 @@ public final class Corpus implements AutoCloseable {
      * @return the configuration
      */
     public Config config() {
-        return config;
+        return store.config();
     }
 
     /**
@@ -146,16 +144,13 @@ public final class Corpus implements AutoCloseable {
     /**
      * Merges the index into a single segment and commits, which includes every change since the last commit.
      *
-     * <p>Searching one segment is faster than searching several, notably with the HNSW retrievers, which search each
-     * segment's graph in turn. The merge is <b>expensive</b>: it rewrites the whole index, and temporarily needs disk
-     * space for a second copy of the index. It rebuilds the HNSW graph of the merged segment, which is most of its cost,
-     * only if {@link VectorIndex#HNSW} is enabled; vectors stored flat are copied. It also drops deleted documents. Use
-     * it on a corpus that is mostly read, for example after a bulk import, not after every update.
+     * <p>Searching one segment is faster than searching several, notably with the HNSW retrievers. The merge is
+     * <b>expensive</b>: it rewrites the whole index, needs disk space for a second copy, rebuilds the HNSW graph if
+     * {@link VectorIndex#HNSW} is enabled, and drops deleted documents. Use it on a mostly-read corpus, for example
+     * after a bulk import, not after every update.
      *
-     * <p>Document ordinals and the neighbor graph are not affected: ordinals are stored with each document, not derived
-     * from its position in the index. Retrievals running meanwhile keep using the segments they started with, and see
-     * the merged index once it is ready. Merging an index that already has one segment and no deleted document only
-     * commits. Writes wait for the merge to finish, like for any other write.
+     * <p>Ordinals and the neighbor graph are not affected. Retrievals running meanwhile keep their segments and see the
+     * merged index once it is ready; writes wait for the merge.
      *
      * @throws UncheckedIOException if the index cannot be rewritten or the corpus cannot be written
      */
