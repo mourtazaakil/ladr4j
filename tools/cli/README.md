@@ -123,9 +123,7 @@ one that holds what it needs, with the same queries, limit and machine:
 
 This is a fair comparison of the lifecycle: LADR does not pay for HNSW, and HNSW does not pay for the neighbor graph.
 The build report has one labeled block per corpus (indexing, merge, size on disk), so the cost of each approach is
-visible side by side. The directory names include the index, so the corpora never collide with each other or with
-corpora built before the indexes became optional (named `<dataset>-<model>-<degree>`), which are left alone.
-Every text is encoded once: the vectors are kept in `<cache>/vectors/<dataset>-<model>.vectors`, so indexing the dataset
+visible side by side. Every text is encoded once: the vectors are kept in `<cache>/vectors/<dataset>-<model>.vectors`, so indexing the dataset
 again, or a subset of it with `--queries`, never encodes a text again. The command reports how many vectors it encoded,
 in how much time, and how many came from that file. Queries are encoded before the measurement: latencies are those of
 retrieval only.

@@ -12,7 +12,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.apache.lucene.index.VectorSimilarityFunction;
-import org.jspecify.annotations.Nullable;
 
 /**
  * The corpus state recorded in each Lucene commit, next to the documents it describes.
@@ -43,13 +42,6 @@ public record CommitData(
 
     /** Graph generation of a corpus that has never been committed with a graph. */
     public static final long NO_GRAPH = -1;
-
-    /**
-     * The indexes of a corpus committed before the vector indexes became optional, which has no record of them: such a
-     * corpus always maintained both. The format version is not bumped for this, since the absence of the key says it all.
-     */
-    private static final Set<VectorIndex> LEGACY_VECTOR_INDEXES =
-            Collections.unmodifiableSet(EnumSet.of(VectorIndex.NEIGHBOR_GRAPH, VectorIndex.HNSW));
 
     private static final String INDEX_SEPARATOR = ",";
 
@@ -108,7 +100,7 @@ public record CommitData(
                 Integer.parseInt(required(userData, DIMENSION)),
                 VectorSimilarityFunction.valueOf(required(userData, SIMILARITY)),
                 Integer.parseInt(required(userData, DEGREE)),
-                parseVectorIndexes(userData.get(VECTOR_INDEXES)));
+                parseVectorIndexes(required(userData, VECTOR_INDEXES)));
     }
 
     /**
@@ -140,10 +132,7 @@ public record CommitData(
                 formatVersion, newGraphGeneration, newNextOrdinal, dimension, similarity, degree, vectorIndexes);
     }
 
-    private static Set<VectorIndex> parseVectorIndexes(@Nullable String value) {
-        if (value == null) {
-            return LEGACY_VECTOR_INDEXES;
-        }
+    private static Set<VectorIndex> parseVectorIndexes(String value) {
         try {
             return Arrays.stream(value.split(INDEX_SEPARATOR))
                     .map(VectorIndex::valueOf)

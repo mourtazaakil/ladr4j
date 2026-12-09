@@ -39,16 +39,6 @@ class CommitDataTest {
     }
 
     @Test
-    void readsACommitWrittenBeforeVectorIndexesWereRecordedAsHoldingBoth() {
-        Map<String, String> legacy =
-                new HashMap<>(initial(Set.of(VectorIndex.HNSW)).toUserData());
-        legacy.remove(VECTOR_INDEXES_KEY);
-
-        assertThat(CommitData.fromUserData(legacy).vectorIndexes())
-                .containsExactlyInAnyOrder(VectorIndex.NEIGHBOR_GRAPH, VectorIndex.HNSW);
-    }
-
-    @Test
     void refusesVectorIndexesThisReleaseDoesNotKnow() {
         Map<String, String> userData =
                 new HashMap<>(initial(Set.of(VectorIndex.HNSW)).toUserData());

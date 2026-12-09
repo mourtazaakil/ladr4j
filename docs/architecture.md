@@ -124,8 +124,7 @@ When a reader is opened, `ladr4j` builds the two-way mapping between ordinals an
 The graph file has a Lucene codec header (format name and version) and a checksum footer, verified on load.
 A commit is atomic: the graph of generation `<gen>` is written and synced first, then the Lucene commit records
 `<gen>`, the next ordinal and the corpus parameters (dimension, similarity, degree, vector indexes) in its commit user data.
-A corpus without `NEIGHBOR_GRAPH` writes no graph file. A commit that records no vector indexes was written before they
-became optional, and its corpus holds both.
+A corpus without `NEIGHBOR_GRAPH` writes no graph file.
 On open, `Corpus` loads the generation recorded by the last Lucene commit and deletes any other graph file,
 so a crash between the two steps leaves the previous, consistent state. Opening a corpus with parameters that differ
 from the stored ones fails immediately with a message naming the mismatch; the degree is ignored without a neighbor graph.

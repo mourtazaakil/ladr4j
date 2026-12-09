@@ -52,7 +52,7 @@ enum BenchCorpus {
 
     /**
      * Returns the directory name of this corpus, built from the name of what it indexes so that the two corpora of a run
-     * and the corpora built before the indexes became optional never collide.
+     * never collide.
      *
      * @param stem what the content depends on, such as the dataset and the model
      * @param graphDegree the neighbors per document, which only the corpus with a neighbor graph depends on

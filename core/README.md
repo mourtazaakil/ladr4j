@@ -84,7 +84,7 @@ paths: when few documents match, `ExactDenseRetriever` is as fast and exact.
 | `openTelemetry` | `GlobalOpenTelemetry.get()` | Destination of spans and metrics; a no-op without an SDK. |
 
 Opening an existing corpus with a different dimension, similarity, vector indexes or (with a neighbor graph) degree fails
-immediately. A corpus created before the vector indexes became optional holds both.
+immediately.
 
 ## Telemetry
 
