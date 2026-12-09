@@ -20,9 +20,17 @@ public final class HashingEncoder implements Encoder {
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
 
     private final int dimension;
+    private final VectorSimilarityFunction similarity;
 
+    /** Creates an encoder of {@code dimension} components compared by dot product, which suits normalized vectors. */
     public HashingEncoder(int dimension) {
+        this(dimension, VectorSimilarityFunction.DOT_PRODUCT);
+    }
+
+    /** Creates an encoder of {@code dimension} components compared with {@code similarity}. */
+    public HashingEncoder(int dimension, VectorSimilarityFunction similarity) {
         this.dimension = dimension;
+        this.similarity = similarity;
     }
 
     @Override
@@ -32,7 +40,7 @@ public final class HashingEncoder implements Encoder {
 
     @Override
     public VectorSimilarityFunction similarity() {
-        return VectorSimilarityFunction.DOT_PRODUCT;
+        return similarity;
     }
 
     @Override

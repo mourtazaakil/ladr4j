@@ -13,4 +13,5 @@ dependencies {
     compileOnly(libs.jackson.annotations)
 
     testImplementation(libs.jackson.databind)
+    testImplementation(testFixtures(project(":ladr4j-core")))
 }

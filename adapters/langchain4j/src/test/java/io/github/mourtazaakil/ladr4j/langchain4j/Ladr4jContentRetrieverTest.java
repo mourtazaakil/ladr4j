@@ -13,6 +13,7 @@ import dev.langchain4j.rag.query.Query;
 import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
 import io.github.mourtazaakil.ladr4j.core.corpus.Document;
 import io.github.mourtazaakil.ladr4j.core.retrieval.AdaptiveLadrRetriever;
+import io.github.mourtazaakil.ladr4j.core.testing.HashingEncoder;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;

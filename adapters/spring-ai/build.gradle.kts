@@ -18,4 +18,5 @@ dependencies {
     testImplementation(libs.spring.boot.autoconfigure)
     testImplementation(libs.spring.boot.test)
     testImplementation(libs.opentelemetry.sdk.testing)
+    testImplementation(testFixtures(project(":ladr4j-core")))
 }

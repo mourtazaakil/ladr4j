@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
 import io.github.mourtazaakil.ladr4j.core.corpus.Document;
 import io.github.mourtazaakil.ladr4j.core.retrieval.AdaptiveLadrRetriever;
+import io.github.mourtazaakil.ladr4j.core.testing.HashingEncoder;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;

@@ -8,4 +8,5 @@ dependencies {
     api(project(":ladr4j-core"))
     api(platform(libs.langchain4j.bom))
     api(libs.langchain4j.core)
+    testImplementation(testFixtures(project(":ladr4j-core")))
 }

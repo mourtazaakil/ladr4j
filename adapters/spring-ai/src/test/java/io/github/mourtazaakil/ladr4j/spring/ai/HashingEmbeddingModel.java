@@ -4,6 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.spring.ai;
 
+import io.github.mourtazaakil.ladr4j.core.testing.HashingEncoder;
 import java.util.List;
 import java.util.stream.IntStream;
 import org.apache.lucene.index.VectorSimilarityFunction;

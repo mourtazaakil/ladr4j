@@ -14,6 +14,7 @@ import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
 import io.github.mourtazaakil.ladr4j.core.corpus.Document;
 import io.github.mourtazaakil.ladr4j.core.retrieval.AdaptiveLadrRetriever;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Request;
+import io.github.mourtazaakil.ladr4j.core.testing.HashingEncoder;
 import java.nio.file.Path;
 import java.util.List;
 import org.apache.lucene.index.VectorSimilarityFunction;
