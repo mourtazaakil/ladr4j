@@ -25,22 +25,20 @@ record BenchCorpusSet(Map<BenchCorpus, Corpus> byKind) implements AutoCloseable 
      * @param opener opens one corpus
      */
     static BenchCorpusSet open(Collection<BenchCorpus> kinds, Function<BenchCorpus, Corpus> opener) {
-        Map<BenchCorpus, Corpus> opened = new EnumMap<>(BenchCorpus.class);
+        var set = new BenchCorpusSet(new EnumMap<>(BenchCorpus.class));
         try {
             for (BenchCorpus kind : kinds) {
-                opened.put(kind, opener.apply(kind));
+                set.byKind.put(kind, opener.apply(kind));
             }
         } catch (RuntimeException e) {
-            for (Corpus corpus : opened.values()) {
-                try {
-                    corpus.close();
-                } catch (RuntimeException suppressed) {
-                    e.addSuppressed(suppressed);
-                }
+            try {
+                set.close();
+            } catch (RuntimeException suppressed) {
+                e.addSuppressed(suppressed);
             }
             throw e;
         }
-        return new BenchCorpusSet(opened);
+        return set;
     }
 
     /** Closes every corpus, even if closing one fails; the first failure is thrown with the others suppressed. */

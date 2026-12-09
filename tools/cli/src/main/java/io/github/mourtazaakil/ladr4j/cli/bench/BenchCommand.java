@@ -40,11 +40,7 @@ import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Spec;
 
-/**
- * Compares the retrievers on a BEIR dataset: indexes the dataset into the corpora, built from the same vectors, that the
- * chosen methods need (see {@link BenchCorpus}), then reports the cost of building each, and the quality, latency and
- * number of documents scored by each retriever, run on the corpus it needs.
- */
+/** Compares the retrievers on a BEIR dataset, each on the corpus it needs, reporting build cost, quality and latency. */
 @Command(name = "bench", mixinStandardHelpOptions = true, versionProvider = VersionProvider.class)
 public final class BenchCommand implements Runnable {
 
@@ -201,7 +197,6 @@ public final class BenchCommand implements Runnable {
         return texts;
     }
 
-    /** Builds the corpora that are not complete and reports each; returns how many documents were encoded for it. */
     private int prepareCorpora(
             Set<BenchCorpus> needed,
             Map<BenchCorpus, Corpus> corpora,
