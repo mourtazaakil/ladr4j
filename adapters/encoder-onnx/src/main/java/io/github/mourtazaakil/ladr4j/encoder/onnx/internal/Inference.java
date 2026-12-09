@@ -47,6 +47,7 @@ public final class Inference implements AutoCloseable {
 
     private final OrtEnvironment environment;
     private final OrtSession session;
+    // Not thread-safe in DJL, but it writes its settings only at construction and encodes through a read-only handle.
     private final HuggingFaceTokenizer tokenizer;
     private final boolean tokenTypeIdsRequired;
     private final int dimension;

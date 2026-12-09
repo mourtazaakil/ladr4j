@@ -34,10 +34,7 @@ import org.apache.lucene.index.VectorSimilarityFunction;
  * <p>Models come from a local directory ({@link #open(Path, Config)}) or from a {@link Model} preset, which is
  * downloaded once, verified and cached ({@link #open(Model, Path)}).
  *
- * <p><b>Thread-safety.</b> An encoder is safe for concurrent use. {@code OrtSession.run} is documented as
- * thread-safe; the DJL tokenizer is not, but it writes its settings only while it is constructed and then calls the
- * native tokenizer through a read-only handle, so the encoder does not synchronize. An encoder holds native resources
- * and must be closed, not while another thread is encoding.
+ * <p>Thread-safe; must not be closed while another thread is encoding.
  */
 public final class OnnxEncoder implements Encoder, AutoCloseable {
 
@@ -96,70 +93,70 @@ public final class OnnxEncoder implements Encoder, AutoCloseable {
         }
 
         /**
-         * Returns a copy of this configuration with another pooling.
+         * Returns a copy with another {@code pooling}.
          *
-         * @param pooling how the vectors of the tokens of a text are combined
-         * @return the new configuration
+         * @param pooling the new value
+         * @return the copy
          */
         public Config withPooling(Pooling pooling) {
             return new Config(pooling, normalize, queryPrefix, passagePrefix, maxTokens, batchSize, similarity);
         }
 
         /**
-         * Returns a copy of this configuration that normalizes vectors or not.
+         * Returns a copy with another {@code normalize}.
          *
-         * @param normalize whether vectors are scaled to unit length
-         * @return the new configuration
+         * @param normalize the new value
+         * @return the copy
          */
         public Config withNormalize(boolean normalize) {
             return new Config(pooling, normalize, queryPrefix, passagePrefix, maxTokens, batchSize, similarity);
         }
 
         /**
-         * Returns a copy of this configuration with another query prefix.
+         * Returns a copy with another {@code queryPrefix}.
          *
-         * @param queryPrefix the text put in front of every query; empty for none
-         * @return the new configuration
+         * @param queryPrefix the new value
+         * @return the copy
          */
         public Config withQueryPrefix(String queryPrefix) {
             return new Config(pooling, normalize, queryPrefix, passagePrefix, maxTokens, batchSize, similarity);
         }
 
         /**
-         * Returns a copy of this configuration with another passage prefix.
+         * Returns a copy with another {@code passagePrefix}.
          *
-         * @param passagePrefix the text put in front of every passage; empty for none
-         * @return the new configuration
+         * @param passagePrefix the new value
+         * @return the copy
          */
         public Config withPassagePrefix(String passagePrefix) {
             return new Config(pooling, normalize, queryPrefix, passagePrefix, maxTokens, batchSize, similarity);
         }
 
         /**
-         * Returns a copy of this configuration with another truncation length.
+         * Returns a copy with another {@code maxTokens}.
          *
-         * @param maxTokens the number of tokens after which a text is truncated; strictly positive
-         * @return the new configuration
+         * @param maxTokens the new value
+         * @return the copy
          */
         public Config withMaxTokens(int maxTokens) {
             return new Config(pooling, normalize, queryPrefix, passagePrefix, maxTokens, batchSize, similarity);
         }
 
         /**
-         * Returns a copy of this configuration with another batch size.
+         * Returns a copy with another {@code batchSize}.
          *
-         * @param batchSize the number of passages run through the model at once; strictly positive
-         * @return the new configuration
+         * @param batchSize the new value
+         * @return the copy
          */
         public Config withBatchSize(int batchSize) {
             return new Config(pooling, normalize, queryPrefix, passagePrefix, maxTokens, batchSize, similarity);
         }
 
         /**
-         * Returns a copy of this configuration with another similarity function.
+         * Returns a copy with another {@code similarity}.
          *
-         * @param similarity the function that compares the vectors
-         * @return the new configuration
+         * @param similarity the new value
+         * @return the copy
          */
         public Config withSimilarity(VectorSimilarityFunction similarity) {
             return new Config(pooling, normalize, queryPrefix, passagePrefix, maxTokens, batchSize, similarity);
