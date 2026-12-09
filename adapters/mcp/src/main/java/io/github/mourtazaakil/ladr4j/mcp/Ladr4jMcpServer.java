@@ -13,7 +13,6 @@ import io.modelcontextprotocol.server.transport.StdioServerTransportProvider;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.PrintStream;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -198,8 +197,8 @@ public final class Ladr4jMcpServer implements AutoCloseable {
             Arguments.requireNonBlank(version, "version");
             Arguments.requirePositive(defaultLimit, "defaultLimit");
             if (maxLimit < defaultLimit) {
-                throw new IllegalArgumentException(String.format(
-                        Locale.ROOT, "maxLimit must be at least defaultLimit (%d), got %d", defaultLimit, maxLimit));
+                throw new IllegalArgumentException(
+                        "maxLimit is " + maxLimit + ", expected at least defaultLimit " + defaultLimit);
             }
         }
 

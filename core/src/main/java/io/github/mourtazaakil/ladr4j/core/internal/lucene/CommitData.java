@@ -171,14 +171,16 @@ public record CommitData(
                     .collect(Collectors.toCollection(() -> EnumSet.noneOf(VectorIndex.class)));
         } catch (IllegalArgumentException e) {
             throw new IllegalStateException(
-                    "the corpus records the vector indexes '" + value + "', which this release does not all know", e);
+                    "the corpus has vector indexes '" + value + "', expected some of "
+                            + EnumSet.allOf(VectorIndex.class),
+                    e);
         }
     }
 
     private static String required(Map<String, String> userData, String key) {
         String value = userData.get(key);
         if (value == null) {
-            throw new IllegalStateException("not a ladr4j corpus: the last commit has no '" + key + "'");
+            throw new IllegalStateException("the last commit has no '" + key + "', expected a ladr4j corpus");
         }
         return value;
     }

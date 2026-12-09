@@ -84,7 +84,7 @@ public final class Downloader {
             String actual = HexFormat.of().formatHex(digest.digest());
             if (!actual.equals(expectedSha256.toLowerCase(Locale.ROOT))) {
                 throw new IOException(
-                        "checksum mismatch for " + source + ": expected " + expectedSha256 + " but was " + actual);
+                        "the download " + source + " has checksum " + actual + ", expected " + expectedSha256);
             }
             Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
         } finally {

@@ -281,8 +281,8 @@ public final class OnnxEncoder implements Encoder, AutoCloseable {
         float[][] vectors = inference.run(texts.stream().map(prefix::concat).toArray(String[]::new), config.pooling());
         for (float[] vector : vectors) {
             if (vector.length != dimension) {
-                throw new IllegalStateException("the model produced vectors of " + vector.length + " components, but "
-                        + dimension + " were expected");
+                throw new IllegalStateException(
+                        "the model produced dimension " + vector.length + ", expected " + dimension);
             }
             if (config.normalize()) {
                 Embeddings.normalize(vector);

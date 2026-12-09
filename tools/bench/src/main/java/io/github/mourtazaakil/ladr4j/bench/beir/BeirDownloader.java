@@ -107,7 +107,7 @@ final class BeirDownloader {
                 .build()) {
             var response = client.send(request, HttpResponse.BodyHandlers.ofFile(destination));
             if (response.statusCode() != HTTP_OK) {
-                throw new IOException("HTTP " + response.statusCode() + " for " + uri);
+                throw new IOException("GET " + uri + " answered HTTP " + response.statusCode());
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -118,8 +118,7 @@ final class BeirDownloader {
     private static void verify(Path archive, String expectedMd5) throws IOException {
         var actual = checksum(archive);
         if (!actual.equalsIgnoreCase(expectedMd5)) {
-            throw new IllegalArgumentException(
-                    "checksum mismatch: expected " + expectedMd5 + " but the archive has " + actual);
+            throw new IllegalArgumentException("the archive has MD5 checksum " + actual + ", expected " + expectedMd5);
         }
     }
 
@@ -140,7 +139,7 @@ final class BeirDownloader {
             unzip(archive, staging);
             var extracted = staging.resolve(name);
             if (!Files.isDirectory(extracted)) {
-                throw new IllegalArgumentException("the archive has no top-level directory named " + name);
+                throw new IllegalArgumentException("the archive has no top-level directory " + name);
             }
             Files.move(extracted, target, StandardCopyOption.ATOMIC_MOVE);
         } finally {
@@ -156,7 +155,7 @@ final class BeirDownloader {
                 var path = root.resolve(entry.getName()).normalize();
                 if (!path.startsWith(root)) {
                     throw new IllegalArgumentException(
-                            "archive entry escapes the target directory: " + entry.getName());
+                            "the archive entry " + entry.getName() + " is outside the target directory");
                 }
                 if (entry.isDirectory()) {
                     Files.createDirectories(path);

@@ -21,7 +21,6 @@ import java.nio.FloatBuffer;
 import java.nio.LongBuffer;
 import java.nio.file.Path;
 import java.util.HashMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -170,13 +169,8 @@ public final class Inference implements AutoCloseable {
                 FloatBuffer hidden = tensor.getFloatBuffer();
                 int outputDimension = Math.toIntExact(tensor.getInfo().getShape()[OUTPUT_RANK - 1]);
                 if (hidden.remaining() != batchSize * sequenceLength * outputDimension) {
-                    throw new IllegalStateException(String.format(
-                            Locale.ROOT,
-                            "the model output has %d values, expected %d texts x %d tokens x %d components",
-                            hidden.remaining(),
-                            batchSize,
-                            sequenceLength,
-                            outputDimension));
+                    throw new IllegalStateException("the model output has " + hidden.remaining() + " values, expected "
+                            + batchSize * sequenceLength * outputDimension);
                 }
                 float[][] vectors = new float[batchSize][];
                 for (int item = 0; item < batchSize; item++) {
@@ -196,8 +190,7 @@ public final class Inference implements AutoCloseable {
                 || tensorInfo.type != OnnxJavaType.FLOAT
                 || tensorInfo.getShape().length != OUTPUT_RANK) {
             throw new IllegalArgumentException(
-                    "the model output must be a float [batch, tokens, dimension] tensor, but is "
-                            + outputInfo.getInfo());
+                    "the model output is " + outputInfo.getInfo() + ", expected a rank-3 float tensor");
         }
         long[] shape = tensorInfo.getShape();
         return Math.toIntExact(Math.max(shape[OUTPUT_RANK - 1], 0));

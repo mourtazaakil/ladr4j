@@ -32,8 +32,9 @@ once into `~/.cache/ladr4j`.
 * The public surface is minimal: only what callers use is public; everything else is private to its module.
 * The first sentence of a Javadoc comment fits on one line and is in the present tense.
 * No magic values: a named constant, with a comment saying why it has that value.
-* No prose in code: help texts, messages and tool descriptions live in `.properties` resource bundles.
-* Errors fail early, with a message naming the input, the value and what was expected.
+* No prose in code: user-facing text (help texts, reports, tool descriptions) lives in `.properties` resource bundles.
+* Errors fail early, with an inline one-sentence message next to the check naming the input, the value and what was
+  expected.
 * Tests cover behavior users rely on; every fix comes with the test that would have caught it.
 * Code, comments and docs are in American English.
 * Every package is `@NullMarked` (JSpecify) in its `package-info.java`; Error Prone and NullAway run with `-Xlint:all -Werror`.
