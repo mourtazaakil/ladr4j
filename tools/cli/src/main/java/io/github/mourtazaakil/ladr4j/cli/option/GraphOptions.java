@@ -13,15 +13,37 @@ public final class GraphOptions {
     /** Creates the options; picocli fills them from the command line. */
     public GraphOptions() {}
 
-    @Option(names = "--graph-degree", defaultValue = "" + Corpus.Config.DEFAULT_GRAPH_DEGREE)
+    private static final String OPTION = "--graph-degree";
+
+    @Option(names = OPTION)
     private int graphDegree = Corpus.Config.DEFAULT_GRAPH_DEGREE;
 
     /**
-     * Returns the number of neighbors per document.
+     * Returns the number of neighbors per document, for what is named after it before an encoder exists to configure.
      *
      * @return the graph degree
      */
     public int graphDegree() {
         return graphDegree;
+    }
+
+    /**
+     * Returns a configuration with the chosen graph degree.
+     *
+     * @param config the configuration to extend
+     * @return the extended configuration
+     */
+    public Corpus.Config applyTo(Corpus.Config config) {
+        check();
+        return config.withGraphDegree(graphDegree);
+    }
+
+    /**
+     * Checks the options, which needs no encoder.
+     *
+     * @throws IllegalArgumentException if the graph degree is not positive
+     */
+    public void check() {
+        OptionChecks.atLeast(OPTION, graphDegree, 1);
     }
 }

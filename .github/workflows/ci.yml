@@ -1,4 +1,4 @@
-name: Build
+name: CI
 
 on:
   push:
@@ -9,13 +9,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
-    name: Build on JDK ${{ matrix.java }}
+  check:
+    name: Check on JDK ${{ matrix.java }}
     runs-on: ubuntu-latest
+    # Generous: the build downloads models and datasets.
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -35,12 +36,13 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
-      # Models and datasets downloaded by the tests.
+      # Models and datasets downloaded by the tests: the key changes with the pinned model and dataset sources, not
+      # with every edit of a test.
       - name: Cache models and datasets
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ladr4j
-          key: ladr4j-cache-${{ runner.os }}-${{ hashFiles('**/src/test/**/*.java') }}
+          key: ladr4j-cache-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', '**/onnx/Model.java', '**/beir/BeirDownloader.java') }}
           restore-keys: |
             ladr4j-cache-${{ runner.os }}-
 

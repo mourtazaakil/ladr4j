@@ -43,6 +43,8 @@ final class BeirDownloader {
     private static final Pattern DATASET_NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
     private static final String ARCHIVE_EXTENSION = ".zip";
     private static final String TEMPORARY_SUFFIX = ".part";
+    // Names the incomplete copy apart from the extracted directory, which has the same name in the staging directory.
+    private static final String INCOMPLETE_SUFFIX = ".incomplete";
     private static final String CHECKSUM_ALGORITHM = "MD5";
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(30);
     private static final Duration REQUEST_TIMEOUT = Duration.ofMinutes(30);
@@ -60,7 +62,7 @@ final class BeirDownloader {
     }
 
     /**
-     * Makes a dataset available in a cache directory, downloading it when it is not there yet.
+     * Makes a dataset available in a cache directory, downloading it unless its corpus and queries are already there.
      *
      * @param name the name of the dataset, which is also the name of its archive and of the directory it contains
      * @param cacheDirectory the directory that holds downloaded datasets; created if it does not exist
@@ -78,7 +80,8 @@ final class BeirDownloader {
         var target = cacheDirectory.resolve(name);
         try {
             Files.createDirectories(cacheDirectory);
-            if (Files.isDirectory(target)) {
+            if (Files.isRegularFile(target.resolve(BeirDataset.CORPUS_FILE))
+                    && Files.isRegularFile(target.resolve(BeirDataset.QUERIES_FILE))) {
                 return target;
             }
             var archive = Files.createTempFile(cacheDirectory, name, TEMPORARY_SUFFIX);
@@ -106,7 +109,7 @@ final class BeirDownloader {
                 .build()) {
             var response = client.send(request, HttpResponse.BodyHandlers.ofFile(destination));
             if (response.statusCode() != HTTP_OK) {
-                throw new IOException("HTTP " + response.statusCode() + " for " + uri);
+                throw new IOException("GET " + uri + " answered HTTP " + response.statusCode());
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -117,8 +120,7 @@ final class BeirDownloader {
     private static void verify(Path archive, String expectedMd5) throws IOException {
         var actual = checksum(archive);
         if (!actual.equalsIgnoreCase(expectedMd5)) {
-            throw new IllegalArgumentException(
-                    "checksum mismatch: expected " + expectedMd5 + " but the archive has " + actual);
+            throw new IllegalArgumentException("the archive has MD5 checksum " + actual + ", expected " + expectedMd5);
         }
     }
 
@@ -139,7 +141,12 @@ final class BeirDownloader {
             unzip(archive, staging);
             var extracted = staging.resolve(name);
             if (!Files.isDirectory(extracted)) {
-                throw new IllegalArgumentException("the archive has no top-level directory named " + name);
+                throw new IllegalArgumentException("the archive has no top-level directory " + name);
+            }
+            // An incomplete copy left by an earlier run is moved aside, then deleted with the staging directory: a
+            // directory can only replace an empty one.
+            if (Files.exists(target)) {
+                Files.move(target, staging.resolve(name + INCOMPLETE_SUFFIX), StandardCopyOption.ATOMIC_MOVE);
             }
             Files.move(extracted, target, StandardCopyOption.ATOMIC_MOVE);
         } finally {
@@ -155,7 +162,7 @@ final class BeirDownloader {
                 var path = root.resolve(entry.getName()).normalize();
                 if (!path.startsWith(root)) {
                     throw new IllegalArgumentException(
-                            "archive entry escapes the target directory: " + entry.getName());
+                            "the archive entry " + entry.getName() + " is outside the target directory");
                 }
                 if (entry.isDirectory()) {
                     Files.createDirectories(path);

@@ -12,17 +12,9 @@ import java.util.Arrays;
 /**
  * For every document ordinal, the ordinals of its nearest neighbors, closest first.
  *
- * <p>Each node has at most {@link #degree()} neighbors. A neighbor list is immutable once published: an update replaces
- * the whole list, with release semantics, and readers load it with acquire semantics. A concurrent reader therefore
- * sees either the previous list or the new one, never a partially written one.
- *
- * <p>One thread writes, any number of threads read. Readers may see ordinals that were added after they started; they
- * are expected to ignore ordinals they do not know.
- *
- * <p>For the writer's benefit, the graph also remembers, per node, the score of the last neighbor of a full list
- * ({@linkplain #worstScore the worst score}), so that a candidate worse than every neighbor of a full list can be
- * rejected without reading any vector. This memory is for the writer thread only and is never persisted: it costs four
- * bytes per node, and is unknown after loading a graph.
+ * <p>One writer, any number of readers: a list is replaced whole and published safely, and readers ignore ordinals they
+ * do not know. The writer also remembers per node, in memory only, the {@linkplain #worstScore score of the farthest
+ * neighbor} of a full list, to reject worse candidates without reading vectors.
  */
 public final class NeighborGraph {
 
@@ -68,7 +60,7 @@ public final class NeighborGraph {
     }
 
     /**
-     * Returns the number of nodes: one more than the highest ordinal that was ever given neighbors.
+     * Returns the number of nodes: one more than the highest ordinal that was given neighbors or that {@link #grow} made room for.
      *
      * @return the number of nodes
      */
@@ -118,12 +110,10 @@ public final class NeighborGraph {
     }
 
     /**
-     * Returns the score of the last neighbor of a full list, as last recorded by the writer: the similarity between the
-     * node and its farthest neighbor. Called by the single writer only.
+     * Returns the score of the farthest neighbor of a full list, as last recorded; for the single writer only.
      *
      * @param ordinal the ordinal of the node
-     * @return the score, or {@link Float#NaN} if it is unknown: after the list was replaced, after the graph was loaded,
-     *     or if the list is not full
+     * @return the score, or {@link Float#NaN} if unknown or the list is not full
      */
     public float worstScore(int ordinal) {
         return ordinal >= 0 && ordinal < worstScores.length ? worstScores[ordinal] : UNKNOWN_SCORE;

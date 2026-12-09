@@ -56,11 +56,11 @@ public final class ExactDenseRetriever implements Retriever {
 
     private Response search(Request request) {
         long start = System.nanoTime();
-        float[] queryVector = store.config().encoder().encodeQuery(request.query());
+        float[] queryVector = Retrievals.encodeQuery(store.config(), request.query());
         Query filter = Retrievals.filterQuery(request);
         return store.read(snapshot -> {
             Bits accepted = Retrievals.accepted(snapshot, filter);
-            TopScores best = new TopScores(request.limit());
+            TopScores best = new TopScores(Retrievals.capacity(snapshot, request.limit()));
             int scored = 0;
             for (LeafReaderContext leaf : snapshot.reader().leaves()) {
                 scored += scoreLeaf(leaf, queryVector, accepted, best);
@@ -83,6 +83,9 @@ public final class ExactDenseRetriever implements Retriever {
             return 0;
         }
         VectorScorer scorer = values.scorer(queryVector);
+        if (scorer == null) {
+            return 0;
+        }
         Bits liveDocs = leaf.reader().getLiveDocs();
         DocIdSetIterator docs = scorer.iterator();
         int scored = 0;

@@ -31,8 +31,8 @@ class QrelsTest {
 
     @Test
     void returnsNoJudgmentsForAnUnknownQuery() {
-        assertThat(qrels.judgments("unknown")).isEmpty();
-        assertThat(qrels.judgments("q1")).containsEntry("a", 1);
+        assertThat(qrels.forQuery("unknown")).isEmpty();
+        assertThat(qrels.forQuery("q1")).containsEntry("a", 1);
     }
 
     @Test

@@ -4,6 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.cli.command;
 
+import io.github.mourtazaakil.ladr4j.cli.Batches;
 import io.github.mourtazaakil.ladr4j.cli.Messages;
 import io.github.mourtazaakil.ladr4j.cli.option.CorpusOptions;
 import io.github.mourtazaakil.ladr4j.cli.option.ModelOptions;
@@ -13,16 +14,13 @@ import io.github.mourtazaakil.ladr4j.core.corpus.Document;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.PrintWriter;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.Callable;
 import org.jspecify.annotations.Nullable;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
@@ -39,7 +37,7 @@ import tools.jackson.databind.json.JsonMapper;
  * the corpus is opened, so that a malformed line leaves the corpus untouched.
  */
 @Command(name = "index", mixinStandardHelpOptions = true, versionProvider = VersionProvider.class)
-public final class IndexCommand implements Callable<Integer> {
+public final class IndexCommand implements Runnable {
 
     IndexCommand() {}
 
@@ -52,7 +50,14 @@ public final class IndexCommand implements Callable<Integer> {
             @Nullable Map<String, @Nullable Object> metadata) {
 
         Document toDocument() {
-            return Document.of(id == null ? "" : id, text == null ? "" : text, stringMetadata());
+            return Document.of(required("id", id), required("text", text), stringMetadata());
+        }
+
+        private static String required(String field, @Nullable String value) {
+            if (value == null) {
+                throw new IllegalArgumentException(Messages.format("error.input-field", field));
+            }
+            return value;
         }
 
         private Map<String, String> stringMetadata() {
@@ -60,8 +65,7 @@ public final class IndexCommand implements Callable<Integer> {
             if (metadata != null) {
                 metadata.forEach((key, value) -> {
                     if (!(value instanceof String string)) {
-                        throw new IllegalArgumentException(
-                                String.format(Locale.ROOT, "metadata '%s' must be a string, got %s", key, value));
+                        throw new IllegalArgumentException(Messages.format("error.input-metadata", key, value));
                     }
                     strings.put(key, string);
                 });
@@ -84,7 +88,7 @@ public final class IndexCommand implements Callable<Integer> {
     private Path input = Path.of("");
 
     @Override
-    public Integer call() {
+    public void run() {
         PrintWriter out = spec.commandLine().getOut();
         List<Document> documents = readDocuments();
         try (OpenedCorpus opened = corpusOptions.open(modelOptions)) {
@@ -94,12 +98,11 @@ public final class IndexCommand implements Callable<Integer> {
             out.print(Messages.format("index.done", documents.size(), corpusOptions.path(), corpus.size()));
             out.flush();
         }
-        return 0;
     }
 
     private List<Document> readDocuments() {
         if (!Files.isRegularFile(input) || !Files.isReadable(input)) {
-            throw new IllegalArgumentException(String.format(Locale.ROOT, "--input %s is not a readable file", input));
+            throw new IllegalArgumentException(Messages.format("error.input-unreadable", input));
         }
         List<Document> documents = new ArrayList<>();
         int lineNumber = 0;
@@ -112,7 +115,7 @@ public final class IndexCommand implements Callable<Integer> {
                 }
             }
         } catch (IOException e) {
-            throw new UncheckedIOException(e);
+            throw new IllegalArgumentException(Messages.format("error.input-read", input, lineNumber, e), e);
         }
         return documents;
     }
@@ -120,9 +123,14 @@ public final class IndexCommand implements Callable<Integer> {
     private Document parse(String line, int lineNumber) {
         try {
             return MAPPER.readValue(line, InputLine.class).toDocument();
-        } catch (JacksonException | IllegalArgumentException e) {
-            throw new IllegalArgumentException(
-                    String.format(Locale.ROOT, "%s, line %d: %s", input, lineNumber, e.getMessage()), e);
+        } catch (JacksonException e) {
+            throw invalid(lineNumber, e.getOriginalMessage(), e);
+        } catch (IllegalArgumentException e) {
+            throw invalid(lineNumber, e.getMessage(), e);
         }
+    }
+
+    private IllegalArgumentException invalid(int lineNumber, @Nullable String message, Exception cause) {
+        return new IllegalArgumentException(Messages.format("error.input-line", input, lineNumber, message), cause);
     }
 }

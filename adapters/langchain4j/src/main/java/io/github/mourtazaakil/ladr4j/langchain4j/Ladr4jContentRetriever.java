@@ -11,6 +11,7 @@ import dev.langchain4j.rag.content.ContentMetadata;
 import dev.langchain4j.rag.content.retriever.ContentRetriever;
 import dev.langchain4j.rag.query.Query;
 import io.github.mourtazaakil.ladr4j.core.corpus.Document;
+import io.github.mourtazaakil.ladr4j.core.internal.util.Arguments;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Hit;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Request;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
@@ -22,28 +23,15 @@ import java.util.Objects;
 /**
  * A LangChain4j {@link ContentRetriever} that answers queries with a ladr4j {@link Retriever}.
  *
- * <p>Each {@link Hit} becomes a {@link Content}:
- *
- * <ul>
- *   <li>its {@link Content#textSegment() text segment} holds the text of the document and its metadata, plus the id of
- *       the document under {@link #DOCUMENT_ID};
- *   <li>its {@link Content#metadata() content metadata} holds the score under {@link ContentMetadata#SCORE} (a {@link
- *       Double}) and the id of the document under {@link ContentMetadata#EMBEDDING_ID}, the keys that LangChain4j
- *       rerankers and aggregators read.
- * </ul>
- *
- * <p>Contents are returned most relevant first, at most {@code limit} of them. There is no minimum score: the scale of
- * a score depends on the retriever (BM25, vector similarity or rank fusion), so a threshold is meaningful only for the
- * retriever it was tuned for. Filter on {@link ContentMetadata#SCORE} downstream if you need one.
- *
- * <p>Thread-safe if the wrapped retriever is, which holds for every retriever of {@code ladr4j-core}. The retriever's
- * corpus stays owned by the caller.
+ * <p>Each {@link Hit} becomes a {@link Content} whose text segment carries the document's text, metadata and
+ * {@link #DOCUMENT_ID}, and whose content metadata carries the score under {@link ContentMetadata#SCORE} and the id
+ * under {@link ContentMetadata#EMBEDDING_ID}, the keys LangChain4j rerankers read. There is no minimum score, as its
+ * scale depends on the retriever. Thread-safe if the wrapped retriever is; the corpus stays owned by the caller.
  *
  * <pre>{@code
- * ContentRetriever contentRetriever = Ladr4jContentRetriever.of(AdaptiveLadrRetriever.of(corpus), 5);
- * Assistant assistant = AiServices.builder(Assistant.class)
+ * AiServices.builder(Assistant.class)
  *     .chatModel(chatModel)
- *     .contentRetriever(contentRetriever)
+ *     .contentRetriever(Ladr4jContentRetriever.of(AdaptiveLadrRetriever.of(corpus), 5))
  *     .build();
  * }</pre>
  */
@@ -77,24 +65,20 @@ public final class Ladr4jContentRetriever implements ContentRetriever {
      * Creates a content retriever.
      *
      * @param retriever the retriever to wrap
-     * @param limit the maximum number of contents returned per query, strictly positive
+     * @param limit the maximum number of contents returned per query, positive
      * @return the content retriever
-     * @throws IllegalArgumentException if {@code limit} is not strictly positive
      */
     public static Ladr4jContentRetriever of(Retriever retriever, int limit) {
         Objects.requireNonNull(retriever, "retriever");
-        if (limit <= 0) {
-            throw new IllegalArgumentException("limit must be positive, but was " + limit);
-        }
+        Arguments.requirePositive(limit, "limit");
         return new Ladr4jContentRetriever(retriever, limit);
     }
 
     /**
-     * Retrieves the contents most relevant to a query.
+     * Retrieves the contents most relevant to a query, most relevant first.
      *
-     * @param query the query; its text must not be blank
-     * @return the contents, most relevant first, at most the limit of this retriever
-     * @throws IllegalArgumentException if the text of the query is blank
+     * @param query the query, with a text that is not blank
+     * @return at most the limit of this retriever's contents
      */
     @Override
     public List<Content> retrieve(Query query) {

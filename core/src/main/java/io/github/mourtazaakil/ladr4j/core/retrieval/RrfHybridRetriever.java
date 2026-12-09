@@ -68,7 +68,7 @@ public final class RrfHybridRetriever implements Retriever {
     private Response search(Request request) {
         long start = System.nanoTime();
         Query lexicalQuery = Retrievals.lexicalQuery(store.config(), request.query());
-        float[] queryVector = store.config().encoder().encodeQuery(request.query());
+        float[] queryVector = Retrievals.encodeQuery(store.config(), request.query());
         Query filter = Retrievals.filterQuery(request);
         int count = Math.max(request.limit(), config.candidateCount());
         return store.read(snapshot -> {

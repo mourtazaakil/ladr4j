@@ -8,20 +8,8 @@
 
 ## Dependency
 
-Gradle:
-
 ```kotlin
 implementation("io.github.mourtazaakil:ladr4j-langchain4j:<version>")
-```
-
-Maven:
-
-```xml
-<dependency>
-  <groupId>io.github.mourtazaakil</groupId>
-  <artifactId>ladr4j-langchain4j</artifactId>
-  <version>VERSION</version>
-</dependency>
 ```
 
 Requires Java 21 and `dev.langchain4j:langchain4j-core` 1.24 or later (declared as an API dependency). The jar has no
@@ -58,9 +46,6 @@ Assistant assistant = AiServices.builder(Assistant.class)
 String answer = assistant.chat("What is the capital of France?");
 ```
 
-The corpus and the embedding model stay owned by you: the assistant uses the corpus for every question, so close the
-corpus only when the application stops.
-
 ## Mapping
 
 Each hit becomes a LangChain4j `Content`:
@@ -86,14 +71,11 @@ retriever, which is why there is no minimum-score option.
 | `Langchain4jEncoder.of(model, similarity)` | compares vectors with `similarity` |
 
 LangChain4j does not say whether an embedding model returns unit-length vectors, so the encoder defaults to cosine
-similarity, which is always correct. Pass `VectorSimilarityFunction.DOT_PRODUCT` when you know the model normalizes its
-output (most sentence-embedding models do): it is faster and gives the same ranking. The similarity is fixed when a
-corpus is created; reopening it with another one fails.
+similarity. Pass `VectorSimilarityFunction.DOT_PRODUCT` when the model normalizes its output: it is faster and ranks
+the same. The similarity is fixed when a corpus is created. The encoder embeds queries and passages the same way; for
+a model that expects prefixes (such as E5), implement `Encoder` or use `ladr4j-encoder-onnx`.
 
-The encoder embeds queries and passages the same way. For a model that expects prefixes (such as E5), implement
-`Encoder` directly or use `ladr4j-encoder-onnx`.
+## Limits
 
-## Thread-safety
-
-Both classes are thread-safe if the wrapped retriever and embedding model are, which holds for every retriever of
-`ladr4j-core`.
+The corpus stays owned by the application: close it only when the application stops. Both classes are thread-safe if
+the wrapped retriever and embedding model are.

@@ -18,36 +18,31 @@ import io.github.mourtazaakil.ladr4j.cli.Messages;
 import io.github.mourtazaakil.ladr4j.cli.command.VersionProvider;
 import io.github.mourtazaakil.ladr4j.cli.option.GraphOptions;
 import io.github.mourtazaakil.ladr4j.cli.option.ModelOptions;
+import io.github.mourtazaakil.ladr4j.cli.option.OptionChecks;
 import io.github.mourtazaakil.ladr4j.cli.option.RetrieverStrategy;
 import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
 import io.github.mourtazaakil.ladr4j.core.corpus.Encoder;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
 import java.io.IOException;
 import java.io.PrintWriter;
-import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.Callable;
 import org.jspecify.annotations.Nullable;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
-import picocli.CommandLine.ParameterException;
 import picocli.CommandLine.Spec;
 
-/**
- * Compares the retrievers on a BEIR dataset: indexes the dataset into the corpora, built from the same vectors, that the
- * chosen methods need (see {@link BenchCorpus}), then reports the cost of building each, and the quality, latency and
- * number of documents scored by each retriever, run on the corpus it needs.
- */
+/** Compares the retrievers on a BEIR dataset, each on the corpus it needs, reporting build cost, quality and latency. */
 @Command(name = "bench", mixinStandardHelpOptions = true, versionProvider = VersionProvider.class)
-public final class BenchCommand implements Callable<Integer> {
+public final class BenchCommand implements Runnable {
 
     BenchCommand() {}
 
@@ -65,10 +60,10 @@ public final class BenchCommand implements Callable<Integer> {
     @SuppressWarnings("NullAway.Init") // Injected by picocli before call() runs.
     private CommandSpec spec;
 
-    @Option(names = "--dataset", defaultValue = DEFAULT_DATASET)
+    @Option(names = "--dataset")
     private String dataset = DEFAULT_DATASET;
 
-    @Option(names = "--split", defaultValue = DEFAULT_SPLIT)
+    @Option(names = "--split")
     private String split = DEFAULT_SPLIT;
 
     @Mixin
@@ -89,10 +84,10 @@ public final class BenchCommand implements Callable<Integer> {
     @Option(names = "--merge", negatable = true, defaultValue = "true", fallbackValue = "true")
     private boolean merge = true;
 
-    @Option(names = "--limit", defaultValue = "" + Benchmark.Config.DEFAULT_LIMIT)
+    @Option(names = "--limit")
     private int limit = Benchmark.Config.DEFAULT_LIMIT;
 
-    @Option(names = "--warmup", defaultValue = "" + Benchmark.Config.DEFAULT_WARMUP_QUERIES)
+    @Option(names = "--warmup")
     private int warmup = Benchmark.Config.DEFAULT_WARMUP_QUERIES;
 
     @Option(names = "--sweep")
@@ -105,10 +100,9 @@ public final class BenchCommand implements Callable<Integer> {
     private @Nullable Path csvFile;
 
     @Override
-    public Integer call() {
-        if (warmup < 0) {
-            throw new ParameterException(spec.commandLine(), "--warmup must not be negative, but was " + warmup);
-        }
+    public void run() {
+        Set<RetrieverStrategy> chosen = chosenMethods();
+        validate();
         PrintWriter out = spec.commandLine().getOut();
         BeirDataset loaded = loadDataset();
         BeirDataset data = limited(loaded);
@@ -119,7 +113,6 @@ public final class BenchCommand implements Callable<Integer> {
         Path vectorsFile = BenchCorpora.vectorsFile(modelOptions.cache(), dataset, modelName);
         out.println(Environment.current().toLine());
         out.println();
-        List<RetrieverStrategy> chosen = methods == null ? List.of(RetrieverStrategy.values()) : methods;
         Set<BenchCorpus> needed = BenchCorpus.needed(chosen);
         if (reindex) {
             needed.forEach(kind -> BenchCorpora.delete(corporaDirectory, kind.in(paths)));
@@ -137,19 +130,46 @@ public final class BenchCommand implements Callable<Integer> {
             // The queries to warm up on are encoded here too: encoding must not happen during the warm-up.
             List<String> warmupQueries =
                     loaded.spareQueries(data).stream().limit(warmup).toList();
-            int requested = data.queries().size()
-                    + warmupQueries.size()
-                    + prepareCorpora(needed, corpora, paths, data, encoder, out);
+            int encodedDocuments = prepareCorpora(needed, corpora, paths, data, encoder, out);
             pinQueries(queryEncoder, data, warmupQueries);
             out.print(Messages.format(
                     "bench.encoded",
                     encoder.computedVectors(),
                     encoder.computingTime().toMillis() / MILLIS_PER_SECOND,
-                    requested - encoder.computedVectors(),
+                    requestedVectors(data, warmupQueries, encodedDocuments) - encoder.computedVectors(),
                     vectorsFile));
             runAndReport(data, warmupQueries, corpora, chosen, out);
         }
-        return 0;
+    }
+
+    /** Normalizes {@code --methods} into the set to run, in the order of the strategies; every method by default. */
+    private Set<RetrieverStrategy> chosenMethods() {
+        if (methods == null) {
+            return EnumSet.allOf(RetrieverStrategy.class);
+        }
+        Set<RetrieverStrategy> chosen = EnumSet.noneOf(RetrieverStrategy.class);
+        chosen.addAll(methods);
+        if (chosen.isEmpty()) {
+            throw new IllegalArgumentException(Messages.get("error.methods-empty"));
+        }
+        return chosen;
+    }
+
+    /** Rejects a bad option before the dataset is downloaded or a corpus is opened. */
+    private void validate() {
+        OptionChecks.singleSegment("--dataset", dataset);
+        graphOptions.check();
+        if (queryLimit != null) {
+            OptionChecks.atLeast("--queries", queryLimit, 1);
+        }
+        if (documentLimit != null) {
+            OptionChecks.atLeast("--documents", documentLimit, 1);
+        }
+        OptionChecks.atLeast("--limit", limit, LONG_RECALL_CUTOFF);
+        OptionChecks.atLeast("--warmup", warmup, 0);
+        if (csvFile != null) {
+            OptionChecks.existingParent("--csv", csvFile);
+        }
     }
 
     private BeirDataset loadDataset() {
@@ -164,13 +184,23 @@ public final class BenchCommand implements Callable<Integer> {
 
     private Corpus open(BenchCorpus kind, Map<BenchCorpus, Path> paths, Encoder encoder) {
         return Corpus.open(
-                kind.in(paths),
-                Corpus.Config.of(encoder)
-                        .withGraphDegree(graphOptions.graphDegree())
-                        .withVectorIndexes(kind.index()));
+                kind.in(paths), graphOptions.applyTo(Corpus.Config.of(encoder)).withVectorIndexes(kind.index()));
     }
 
-    /** Builds the corpora that are not complete and reports each; returns how many documents were encoded for it. */
+    /**
+     * Counts the distinct vectors that the encoder was asked for: the queries, and the documents when corpora were built.
+     * The cache keeps a query and a passage of the same text apart, so the two kinds are counted apart.
+     */
+    static int requestedVectors(BeirDataset data, List<String> warmupQueries, int encodedDocuments) {
+        Set<String> queries = new HashSet<>(data.queries().values());
+        queries.addAll(warmupQueries);
+        Set<String> passages = new HashSet<>();
+        if (encodedDocuments > 0) {
+            data.corpus().forEach(document -> passages.add(document.text()));
+        }
+        return queries.size() + passages.size();
+    }
+
     private int prepareCorpora(
             Set<BenchCorpus> needed,
             Map<BenchCorpus, Corpus> corpora,
@@ -186,15 +216,14 @@ public final class BenchCommand implements Callable<Integer> {
         for (BenchCorpus kind : needed) {
             Corpus corpus = kind.in(corpora);
             Path path = kind.in(paths);
-            out.printf(Locale.ROOT, "== %s ==%n%n", kind.label());
+            out.print(Messages.format("bench.corpus-heading", kind.label()));
             if (corpus.size() != documents) {
                 out.print(Messages.format("bench.indexing", documents, path));
                 out.flush();
-                out.printf(
-                        Locale.ROOT,
-                        "%n%s%n",
+                out.print(Messages.format(
+                        "bench.indexing-report",
                         BenchIndexing.build(corpus, path, data, encoder, merge, out)
-                                .toMarkdown());
+                                .toMarkdown()));
             } else {
                 out.print(Messages.format(
                         "bench.reusing", path, corpus.size(), IndexingReport.sizeOnDisk(path) / BYTES_PER_MEBIBYTE));
@@ -213,17 +242,16 @@ public final class BenchCommand implements Callable<Integer> {
             BeirDataset data,
             List<String> warmupQueries,
             Map<BenchCorpus, Corpus> corpora,
-            List<RetrieverStrategy> chosen,
+            Set<RetrieverStrategy> chosen,
             PrintWriter out) {
-        Map<String, Retriever> compared = sweep
-                ? BenchRetrievers.sweep(corpora, limit, EnumSet.copyOf(chosen))
-                : BenchRetrievers.defaults(corpora, chosen);
+        Map<String, Retriever> compared =
+                sweep ? BenchRetrievers.sweep(corpora, limit, chosen) : BenchRetrievers.defaults(corpora, chosen);
         BenchmarkReport report =
                 Benchmark.of(new Benchmark.Config(limit, warmup)).run(data, warmupQueries, compared, metrics());
         out.print(report.toMarkdown());
         if (csvFile != null) {
             writeCsv(csvFile, report);
-            out.printf(Locale.ROOT, "%nResults written to %s.%n", csvFile);
+            out.print(Messages.format("bench.csv-written", csvFile));
         }
         out.flush();
     }
@@ -232,7 +260,7 @@ public final class BenchCommand implements Callable<Integer> {
         try {
             Files.writeString(file, report.toCsv());
         } catch (IOException e) {
-            throw new UncheckedIOException(e);
+            throw new IllegalArgumentException(Messages.format("error.csv-write", file, e), e);
         }
     }
 

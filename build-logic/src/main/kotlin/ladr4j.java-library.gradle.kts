@@ -7,12 +7,10 @@ plugins {
 }
 
 // A module that cannot have a module-info (because a dependency is not a named module, so Gradle keeps it on the
-// classpath) still gets a stable module name for its consumers, derived from the Gradle project name.
+// classpath) still gets a stable module name for its consumers, derived from the group and the Gradle project name.
 tasks.named<Jar>("jar") {
-    // Lets a library report its own version at runtime (Package.getImplementationVersion).
-    manifest.attributes("Implementation-Version" to project.version)
     if (!file("src/main/java/module-info.java").exists()) {
-        manifest.attributes("Automatic-Module-Name" to "io.github.mourtazaakil." + project.name.replace('-', '.'))
+        manifest.attributes("Automatic-Module-Name" to "${project.group}." + project.name.replace('-', '.'))
     }
 }
 

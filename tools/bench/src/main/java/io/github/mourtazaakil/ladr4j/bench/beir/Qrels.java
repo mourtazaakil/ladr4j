@@ -5,11 +5,13 @@
 package io.github.mourtazaakil.ladr4j.bench.beir;
 
 import io.github.mourtazaakil.ladr4j.bench.metric.Metric;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * The relevance judgments of a set of queries.
@@ -18,7 +20,7 @@ import java.util.Set;
  * strictly positive, and a document without judgment is not relevant.
  *
  * @param judgments the judged documents with their relevance, by query id; not empty; the maps are copied and
- *     immutable
+ *     immutable, and the outer one iterates in the order of the ids
  */
 public record Qrels(Map<String, Map<String, Integer>> judgments) {
 
@@ -33,9 +35,9 @@ public record Qrels(Map<String, Map<String, Integer>> judgments) {
         if (judgments.isEmpty()) {
             throw new IllegalArgumentException("judgments must not be empty");
         }
-        var copy = new HashMap<String, Map<String, Integer>>();
+        var copy = new TreeMap<String, Map<String, Integer>>();
         judgments.forEach((queryId, documents) -> copy.put(queryId, Map.copyOf(documents)));
-        judgments = Map.copyOf(copy);
+        judgments = Collections.unmodifiableMap(copy);
     }
 
     /**
@@ -62,7 +64,7 @@ public record Qrels(Map<String, Map<String, Integer>> judgments) {
      * @param queryId the id of the query
      * @return the relevance by document id; empty when the query has no judgments
      */
-    public Map<String, Integer> judgments(String queryId) {
+    public Map<String, Integer> forQuery(String queryId) {
         return judgments.getOrDefault(queryId, Map.of());
     }
 

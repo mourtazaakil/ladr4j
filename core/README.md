@@ -10,14 +10,6 @@ embeddings come from an `Encoder` you provide.
 implementation("io.github.mourtazaakil:ladr4j-core:<version>")
 ```
 
-```xml
-<dependency>
-  <groupId>io.github.mourtazaakil</groupId>
-  <artifactId>ladr4j-core</artifactId>
-  <version>VERSION</version>
-</dependency>
-```
-
 Requires Java 21. Run the JVM with `--add-modules jdk.incubator.vector` so that Lucene compares vectors with SIMD.
 
 ## Example
@@ -55,7 +47,9 @@ Every retriever has a static factory `of(Corpus)`, and `of(Corpus, Config)` when
 The "needs" column names the `VectorIndex` the corpus must maintain (see [Configuration](#configuration)); a
 factory throws `IllegalArgumentException` for a corpus that lacks it. When BM25 finds no seed (a query with no word in
 common with the corpus), both LADR variants take their seeds from the HNSW index if the corpus has one, and otherwise
-from a fixed spread of documents over the corpus, a starting point that does not depend on the query. Each `Response` carries its hits and `Statistics`: seeds, documents scored, iterations, duration, and the part of that duration spent before the stored documents of the hits were loaded (`searchDuration`).
+from a fixed spread of documents over the corpus, a starting point that does not depend on the query.
+Each `Response` carries its hits and `Statistics`: seeds, documents scored, iterations, duration, and the part of that
+duration spent before the stored documents of the hits were loaded (`searchDuration`).
 
 ## Filters
 
@@ -81,7 +75,7 @@ paths: when few documents match, `ExactDenseRetriever` is as fast and exact.
 | `vectorIndexes` | `{NEIGHBOR_GRAPH}` | The structures the corpus maintains, set with `withVectorIndexes(first, others...)`: `NEIGHBOR_GRAPH` for the LADR retrievers, `HNSW` (Lucene's HNSW index) for `HnswDenseRetriever` and `RrfHybridRetriever`. Without `HNSW`, vectors are stored flat (raw floats, no graph), which makes indexing and merging much cheaper; without `NEIGHBOR_GRAPH`, no graph is built or written. Recorded at the first commit. |
 | `encodingBatchSize` | 32 | Documents per call to the encoder. |
 | `analyzer` | `StandardAnalyzer` | Analyzer of the BM25 index; use a language-specific one for non-English text. |
-| `openTelemetry` | `GlobalOpenTelemetry.get()` | Destination of spans and metrics; a no-op without an SDK. |
+| `openTelemetry` | `GlobalOpenTelemetry.getOrNoop()` | Destination of spans and metrics; a no-op without an SDK. |
 
 Opening an existing corpus with a different dimension, similarity, vector indexes or (with a neighbor graph) degree fails
 immediately.
@@ -89,4 +83,4 @@ immediately.
 ## Telemetry
 
 Each retrieval emits a `ladr4j.retrieve` span and duration and scored-documents histograms; the corpus counts added
-and deleted documents and times commits. See [the architecture](../docs/architecture.md#4-telemetry) for every name.
+and deleted documents and times commits. See [`docs/design.md`](../docs/design.md#telemetry) for every name.

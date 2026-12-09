@@ -16,18 +16,14 @@ import java.util.stream.Collectors;
 import org.apache.lucene.index.VectorSimilarityFunction;
 
 /**
- * The corpus state recorded in each Lucene commit, next to the documents it describes.
- *
- * <p>Because it is written by the same atomic operation as the documents, the graph generation and the next ordinal can
- * never disagree with the committed documents.
+ * The corpus state recorded atomically in each Lucene commit, next to the documents it describes.
  *
  * @param formatVersion the version of the corpus format
  * @param graphGeneration the generation of the graph file that matches this commit, or {@link #NO_GRAPH}
  * @param nextOrdinal the ordinal the next added document receives
  * @param dimension the number of components of every vector
  * @param similarity the function that compares vectors
- * @param degree the maximum number of neighbors per node of the graph; meaningful only if the corpus keeps a neighbor
- *     graph
+ * @param degree the maximum number of neighbors per node, meaningful only with a neighbor graph
  * @param vectorIndexes the vector indexes the corpus maintains, never empty
  */
 public record CommitData(
@@ -171,14 +167,16 @@ public record CommitData(
                     .collect(Collectors.toCollection(() -> EnumSet.noneOf(VectorIndex.class)));
         } catch (IllegalArgumentException e) {
             throw new IllegalStateException(
-                    "the corpus records the vector indexes '" + value + "', which this release does not all know", e);
+                    "the corpus has vector indexes '" + value + "', expected some of "
+                            + EnumSet.allOf(VectorIndex.class),
+                    e);
         }
     }
 
     private static String required(Map<String, String> userData, String key) {
         String value = userData.get(key);
         if (value == null) {
-            throw new IllegalStateException("not a ladr4j corpus: the last commit has no '" + key + "'");
+            throw new IllegalStateException("the last commit has no '" + key + "', expected a ladr4j corpus");
         }
         return value;
     }

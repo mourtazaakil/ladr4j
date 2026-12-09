@@ -9,24 +9,12 @@ If you only want to query a corpus from an agent, use the command-line tool: `la
 
 ## Dependency
 
-Gradle:
-
 ```kotlin
 implementation("io.github.mourtazaakil:ladr4j-mcp:<version>")
 ```
 
-Maven:
-
-```xml
-<dependency>
-  <groupId>io.github.mourtazaakil</groupId>
-  <artifactId>ladr4j-mcp</artifactId>
-  <version>VERSION</version>
-</dependency>
-```
-
-Requires Java 21 and the [MCP Java SDK](https://github.com/modelcontextprotocol/java-sdk) 2.2 (`io.modelcontextprotocol.sdk:mcp`,
-with its Jackson 3 JSON support), which comes with the dependency. No SDK type appears in the API. The jar has no
+Requires Java 21 and the [MCP Java SDK](https://github.com/modelcontextprotocol/java-sdk) 2.2 (`io.modelcontextprotocol.sdk:mcp`, with
+its Jackson 3 JSON support), which comes with the dependency. No SDK type appears in the API. The jar has no
 `module-info` because the SDK jars are automatic modules; its automatic module name is
 `io.github.mourtazaakil.ladr4j.mcp`.
 
@@ -44,8 +32,7 @@ try (OnnxEncoder encoder = OnnxEncoder.open(Model.MULTILINGUAL_E5_SMALL);
 The corpus and the retriever stay owned by you: close them after the server. `close()` stops a running
 `serveStdio()` from another thread.
 
-Standard input can be served once per process: a second `serveStdio()` in the same JVM throws
-`IllegalStateException`. End a program that serves standard input with `System.exit` after `close()`.
+Standard input can be served once per process: a second `serveStdio()` in the same JVM throws `IllegalStateException`.
 
 ## The `search` tool
 
@@ -85,36 +72,7 @@ Code that captured standard output earlier (a console log appender configured fo
 `FileDescriptor.out`, native code) still writes to the channel: configure your loggers to write to standard error
 (SLF4J Simple does by default).
 
-When the input closes, the server stops at once. A client keeps the pipe open until it has received the answers it
-waits for, as MCP clients do; a script that pipes requests in must do the same (for example `(cat requests.jsonl; sleep 5) | ladr4j serve ...`).
+## Limits
 
-## Using it from an agent
-
-Build the command-line tool (`./gradlew :ladr4j-cli:installDist`), index a corpus (`ladr4j index`), then declare the
-server.
-
-Claude Desktop, in `claude_desktop_config.json`:
-
-```json
-{
-  "mcpServers": {
-    "ladr4j": {
-      "command": "/path/to/tools/cli/build/install/ladr4j/bin/ladr4j",
-      "args": ["serve", "--corpus", "/path/to/corpus"]
-    }
-  }
-}
-```
-
-Claude Code:
-
-```shell
-claude mcp add ladr4j -- /path/to/tools/cli/build/install/ladr4j/bin/ladr4j serve --corpus /path/to/corpus
-```
-
-The same `command` and `args` work in any client that launches stdio servers.
-
-## Thread-safety
-
-`Ladr4jMcpServer` is thread-safe. A server serves once: after `serveStdio()` returned or `close()` was called, create
-another one (and standard input cannot be served again in the same process).
+`Ladr4jMcpServer` is thread-safe and serves once: after `serveStdio()` returned or `close()` was called, create
+another one.

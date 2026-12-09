@@ -21,21 +21,11 @@ import org.apache.lucene.index.VectorSimilarityFunction;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Persists the vectors of another encoder in a file, so that a text is encoded once for all the runs that use the file.
+ * Persists the vectors of another encoder in a file, in the format of the package documentation, so that a text is
+ * encoded once for all the runs that use the file.
  *
- * <p>Encoding dominates the cost of indexing a dataset on a CPU, and it is the same whatever the index that stores the
- * vectors. With this cache, re-indexing a dataset, or a subset of it, costs only the work of the index. A benchmark
- * that encodes every query before measuring also keeps the encoding out of the latencies.
- *
- * <p>The file format is described in the package documentation. The same text has two vectors, one as a passage and one as
- * a query, as models that prefix them differently need.
- *
- * <p>Only the keys and the offsets of the entries are held in memory, about 40 bytes per vector; a vector is read from
- * the file when needed. Instances are thread-safe: lookups run concurrently, and the texts that are not in the cache
- * are encoded and appended one batch at a time.
- *
- * <p>A cache can open its encoder lazily, see {@link #openLazily(Supplier, Path, String)}: a model costs hundreds of
- * mebibytes of native memory, which a run that finds every vector in the file never needs to pay.
+ * <p>Memory holds only keys and offsets, 40 to 80 bytes per vector. Thread-safe: lookups run concurrently, misses are
+ * encoded and appended one batch at a time.
  */
 public final class CachedEncoder implements Encoder, AutoCloseable {
 
@@ -52,18 +42,14 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
     }
 
     /**
-     * Opens the cache stored in a file, creating the file if it does not exist.
-     *
-     * <p>An existing file must have been written for the same encoder: same dimension, same similarity function and
-     * same identifier. A partial last entry, left by a crash, is dropped.
+     * Opens or creates the cache in a file written for the same encoder; a partial last entry is dropped.
      *
      * @param delegate the encoder that computes the vectors that are not in the file
      * @param file the cache file; its parent directories are created
-     * @param encoderId identifies the model of the delegate, for example its name; vectors of another identifier are
-     *     never mixed with these
+     * @param encoderId identifies the model of the delegate, so vectors of different models never mix
      * @return the open cache, to close when done
-     * @throws IllegalArgumentException if the file is not a cache, or was written for another dimension, similarity
-     *     function or encoder identifier
+     * @throws IllegalArgumentException if the file is not a cache or was written for another dimension, similarity or
+     *     encoder identifier
      * @throws UncheckedIOException if the file cannot be read or written
      */
     public static CachedEncoder open(Encoder delegate, Path file, String encoderId) {
@@ -72,21 +58,15 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
     }
 
     /**
-     * Opens the cache stored in a file, creating the file if it does not exist, and opens the encoder only when a
-     * vector is missing from the file.
+     * Like {@link #open(Encoder, Path, String)}, but opens the encoder only when a vector is missing, or the file is new.
      *
-     * <p>The dimension and the similarity function are read from the file, so a run that finds every vector in it never
-     * opens the encoder. A new file is written for the dimension and the similarity function of the encoder, which is
-     * therefore opened at once. The encoder, once opened, is checked against the file as in {@link #open(Encoder, Path,
-     * String)}, and is closed with this cache if it is {@link AutoCloseable}.
+     * <p>The encoder, a model costing hundreds of mebibytes of native memory, is closed with this cache if it is
+     * {@link AutoCloseable}.
      *
-     * @param opener opens the encoder that computes the vectors that are not in the file; called at most once
+     * @param opener opens the encoder; called at most once
      * @param file the cache file; its parent directories are created
-     * @param encoderId identifies the model of the encoder, for example its name; vectors of another identifier are
-     *     never mixed with these
+     * @param encoderId identifies the model of the encoder
      * @return the open cache, to close when done
-     * @throws IllegalArgumentException if the file is not a cache, or was written for another encoder identifier
-     * @throws UncheckedIOException if the file cannot be read or written
      */
     public static CachedEncoder openLazily(Supplier<? extends Encoder> opener, Path file, String encoderId) {
         Objects.requireNonNull(opener, "opener");
@@ -124,8 +104,15 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
             throws IOException {
         if (channel.size() == 0) {
             Encoder delegate = opener.get();
-            return new CachedEncoder(
-                    VectorFile.create(channel, file, delegate, encoderId), opener, ownsDelegate, delegate);
+            try {
+                return new CachedEncoder(
+                        VectorFile.create(channel, file, delegate, encoderId), opener, ownsDelegate, delegate);
+            } catch (IOException | RuntimeException e) {
+                if (ownsDelegate) {
+                    MissComputer.closeAfterFailure(delegate, e);
+                }
+                throw e;
+            }
         }
         VectorFile vectors = VectorFile.open(channel, file, encoderId);
         Encoder delegate = ownsDelegate ? null : opener.get();
@@ -190,17 +177,16 @@ public final class CachedEncoder implements Encoder, AutoCloseable {
     }
 
     /**
-     * Forces the vectors to disk and closes the file. The encoder given to {@link #open(Encoder, Path, String)} is not
+     * Forces the vectors to disk and closes the file; closing again does nothing. The encoder given to {@link #open(Encoder, Path, String)} is not
      * closed: its owner closes it. The encoder opened by {@link #openLazily(Supplier, Path, String)} is closed if it
      * was opened.
      *
-     * @throws UncheckedIOException if the data cannot be forced to disk, or the encoder cannot be closed
+     * @throws UncheckedIOException if the data cannot be forced to disk
+     * @throws IllegalStateException if the encoder cannot be closed
      */
     @Override
     public void close() {
-        if (vectors.isOpen()) {
-            misses.close();
-        }
+        misses.close();
     }
 
     private List<float[]> lookup(

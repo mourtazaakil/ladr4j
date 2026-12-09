@@ -58,12 +58,7 @@ public final class GraphExploration {
     }
 
     /**
-     * Visits the seed documents: the best BM25 matches of the rarest terms of the query (see {@link SeedQueries}), or
-     * of the whole query when that finds none, or, when the query shares no term with the corpus, a fallback
-     * that gives a query a starting point nevertheless: the best HNSW matches if the corpus has an HNSW index, otherwise
-     * a deterministic spread of {@code count} documents over the ordinals, as indexing does to link a document that has
-     * no lexical seed. The spread does not depend on the query: it is the starting point that a choice of entry points,
-     * made from the vectors, is meant to improve.
+     * Visits the seeds: BM25 matches of the query's rare terms, else of the whole query, else HNSW matches or a spread.
      *
      * @param lexicalQuery the BM25 query of the request, or {@code null}
      * @param count the number of seeds wanted
@@ -97,13 +92,10 @@ public final class GraphExploration {
     }
 
     /**
-     * Scores every document the filter accepts, if there are no more than {@code budget} of them. A selective filter
-     * leaves the graph few paths between accepted documents, and scoring them all is then both exact and cheaper than
-     * exploring.
+     * Scores every document the filter accepts if there are at most {@code budget}, which is exact and cheaper.
      *
      * @param budget the number of documents a graph exploration would score at most
-     * @return {@code true} if every accepted document was scored, {@code false} if there is no filter or it accepts more
-     *     documents than {@code budget}, in which case nothing was scored
+     * @return whether every accepted document was scored; if not, nothing was
      * @throws IOException if the index cannot be read
      */
     public boolean visitAllAcceptedWithin(int budget) throws IOException {

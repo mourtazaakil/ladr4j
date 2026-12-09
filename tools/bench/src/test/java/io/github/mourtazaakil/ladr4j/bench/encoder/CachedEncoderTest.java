@@ -5,15 +5,23 @@
 package io.github.mourtazaakil.ladr4j.bench.encoder;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.mourtazaakil.ladr4j.core.corpus.Encoder;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.stream.IntStream;
 import org.apache.lucene.index.VectorSimilarityFunction;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -22,6 +30,8 @@ class CachedEncoderTest {
 
     private static final String ENCODER_ID = "fake";
     private static final int DIMENSION = 4;
+    private static final int MANY = 40_000;
+    private static final int THREADS = 8;
     private static final List<String> TEXTS = List.of("alpha", "beta", "gamma", "alpha");
 
     @TempDir
@@ -201,7 +211,71 @@ class CachedEncoderTest {
                 .satisfies(encoder -> assertThat(encoder.closed).isTrue());
     }
 
-    /** Derives each vector from the hash of the text, so that equal texts give equal vectors. */
+    @Test
+    void appendsMoreThanOneWriteChunkAndServesThemAllAfterReopening() {
+        Path file = directory.resolve("v.vectors");
+        List<String> texts = IntStream.range(0, MANY).mapToObj(i -> "text " + i).toList();
+        try (CachedEncoder cache = CachedEncoder.open(new FakeEncoder(DIMENSION), file, ENCODER_ID)) {
+            cache.encodePassages(texts);
+        }
+        FakeEncoder untouched = new FakeEncoder(DIMENSION);
+        try (CachedEncoder cache = CachedEncoder.open(untouched, file, ENCODER_ID)) {
+            List<float[]> vectors = cache.encodePassages(texts);
+
+            assertThat(vectors.get(MANY - 1)).isEqualTo(FakeEncoder.vector("text " + (MANY - 1), DIMENSION, false));
+            assertThat(untouched.batchCalls).isZero();
+        }
+    }
+
+    @Test
+    void serializesConcurrentCallsAndEncodesEachTextOnce() throws Exception {
+        List<String> texts = IntStream.range(0, 200).mapToObj(i -> "text " + i).toList();
+        FakeEncoder delegate = new FakeEncoder(DIMENSION);
+        try (CachedEncoder cache = CachedEncoder.open(delegate, directory.resolve("v.vectors"), ENCODER_ID);
+                ExecutorService threads = Executors.newFixedThreadPool(THREADS)) {
+            List<Callable<List<float[]>>> calls = IntStream.range(0, THREADS)
+                    .<Callable<List<float[]>>>mapToObj(thread -> () -> cache.encodePassages(rotated(texts, thread)))
+                    .toList();
+            for (Future<List<float[]>> result : threads.invokeAll(calls)) {
+                assertThat(result.get()).hasSameSizeAs(texts);
+            }
+
+            assertThat(cache.computedVectors()).isEqualTo(texts.size());
+            assertThat(cache.encodePassages(texts).get(7)).isEqualTo(FakeEncoder.vector("text 7", DIMENSION, false));
+        }
+    }
+
+    @Test
+    void closingTwiceDoesNothing() {
+        CachedEncoder cache =
+                CachedEncoder.open(new FakeEncoder(DIMENSION), directory.resolve("v.vectors"), ENCODER_ID);
+        cache.close();
+
+        assertThatCode(cache::close).doesNotThrowAnyException();
+    }
+
+    @Test
+    void rejectsAHeaderWithAnImplausibleDimensionNamingIt() throws IOException {
+        Path file = directory.resolve("v.vectors");
+        CachedEncoder.open(new FakeEncoder(DIMENSION), file, ENCODER_ID).close();
+        try (FileChannel channel = FileChannel.open(file, StandardOpenOption.WRITE)) {
+            channel.write(
+                    ByteBuffer.allocate(Integer.BYTES).putInt(Integer.MAX_VALUE).flip(), 2L * Integer.BYTES);
+        }
+
+        assertThatThrownBy(() -> CachedEncoder.open(new FakeEncoder(DIMENSION), file, ENCODER_ID))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(Integer.toString(Integer.MAX_VALUE));
+    }
+
+    private static List<String> rotated(List<String> texts, int shift) {
+        List<String> rotated = new ArrayList<>(texts);
+        Collections.rotate(rotated, shift * 17);
+        return rotated;
+    }
+
+    /** Derives each vector from the bytes of the hash of the text: equal texts give equal vectors, and with a dimension of
+     * at least four, texts of different hashes give different vectors. */
     private static final class FakeEncoder implements Encoder, AutoCloseable {
 
         private final int dimension;
@@ -216,7 +290,7 @@ class CachedEncoderTest {
         static float[] vector(String text, int dimension, boolean query) {
             float[] vector = new float[dimension];
             for (int i = 0; i < dimension; i++) {
-                vector[i] = (text.hashCode() % 1000) / 1000f + i + (query ? 0.5f : 0f);
+                vector[i] = ((text.hashCode() >>> (Byte.SIZE * (i % Integer.BYTES))) & 0xff) + (query ? 0.5f : 0f);
             }
             return vector;
         }

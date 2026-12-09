@@ -16,4 +16,6 @@ dependencies {
     implementation(libs.jackson.databind)
     implementation(libs.picocli)
     runtimeOnly(libs.slf4j.simple)
+
+    testImplementation(testFixtures(project(":ladr4j-core")))
 }

@@ -4,11 +4,8 @@ plugins {
     id("com.vanniktech.maven.publish")
 }
 
-/** Handle of the project author, also the owner of the repository. */
-val developerId = "mourtazaakil"
-
 /** Repository that hosts the project; the POM URLs derive from it. */
-val repositoryUrl = "https://github.com/$developerId/ladr4j"
+val repositoryUrl = "https://github.com/${Ladr4jBuild.DEVELOPER_ID}/ladr4j"
 
 mavenPublishing {
     publishToMavenCentral()
@@ -34,15 +31,15 @@ mavenPublishing {
         }
         developers {
             developer {
-                id = developerId
-                name = developerId
-                url = "https://github.com/$developerId"
+                id = Ladr4jBuild.DEVELOPER_ID
+                name = Ladr4jBuild.DEVELOPER_ID
+                url = "https://github.com/${Ladr4jBuild.DEVELOPER_ID}"
             }
         }
         scm {
             url = repositoryUrl
-            connection = "scm:git:https://github.com/$developerId/ladr4j.git"
-            developerConnection = "scm:git:ssh://git@github.com/$developerId/ladr4j.git"
+            connection = "scm:git:$repositoryUrl.git"
+            developerConnection = "scm:git:ssh://git@github.com/${Ladr4jBuild.DEVELOPER_ID}/ladr4j.git"
         }
         issueManagement {
             system = "GitHub"

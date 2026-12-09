@@ -16,15 +16,11 @@ public final class PrunedSearch {
     private PrunedSearch() {}
 
     /**
-     * Collects the {@code count} best documents of a query, counting hits exactly only up to {@code count}, so that
-     * Lucene can skip documents that cannot enter the top {@code count}. The total hits of the result are therefore
-     * only a lower bound of the number of matching documents; the ranking is unaffected. Like
-     * {@link IndexSearcher#search(Query, int)}, it never reserves room for more documents than the index holds, so a
-     * huge {@code count} does not exhaust memory.
+     * Collects the {@code count} best documents, counting total hits only up to {@code count} so Lucene can prune.
      *
      * @param searcher the searcher
      * @param query the query
-     * @param count the number of documents wanted, strictly positive
+     * @param count the number of documents wanted, positive
      * @return the best documents, best first
      * @throws IOException if the index cannot be read
      */

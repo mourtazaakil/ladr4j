@@ -5,6 +5,7 @@
 package io.github.mourtazaakil.ladr4j.core.internal.index;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
 import io.github.mourtazaakil.ladr4j.core.corpus.Document;
@@ -21,6 +22,8 @@ class VectorReaderTest {
 
     private static final int DIMENSION = 64;
     private static final long SEED = 7;
+    // Bulk and single scoring may sum in a different order where Lucene vectorizes (seen on JDK 25 in CI).
+    private static final float SCORE_TOLERANCE = 1e-5f;
     private static final int SEGMENT_SIZE = 20;
     private static final int DELETED_POSITION = 5;
 
@@ -28,7 +31,7 @@ class VectorReaderTest {
     Path path;
 
     @Test
-    void bulkScoresEqualOneByOneScoresAcrossSegmentsAndDeletions() {
+    void bulkScoresMatchOneByOneScoresAcrossSegmentsAndDeletions() {
         List<Document> documents = Corpora.randomDocuments(3 * SEGMENT_SIZE, SEED);
         try (Corpus corpus = Corpus.open(path, Corpus.Config.of(new HashingEncoder(DIMENSION)))) {
             for (int start = 0; start < documents.size(); start += SEGMENT_SIZE) {
@@ -52,7 +55,7 @@ class VectorReaderTest {
 
                 assertThat(snapshot.reader().leaves()).hasSizeGreaterThan(1);
                 for (int index = 0; index < ordinals.length; index++) {
-                    assertThat(bulk[index]).isEqualTo(reader.score(ordinals[index], target));
+                    assertThat(bulk[index]).isCloseTo(reader.score(ordinals[index], target), within(SCORE_TOLERANCE));
                 }
                 assertThat(bulk[ordinals.length - 1]).isEqualTo(VectorReader.NO_SCORE);
                 assertThat(bulk[ordinals.length - 2 - DELETED_POSITION]).isEqualTo(VectorReader.NO_SCORE);

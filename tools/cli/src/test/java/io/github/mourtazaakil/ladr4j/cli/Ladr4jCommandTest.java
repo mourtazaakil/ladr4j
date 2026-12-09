@@ -9,7 +9,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.io.UncheckedIOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.Arrays;
 import org.junit.jupiter.api.Test;
@@ -79,6 +82,73 @@ class Ladr4jCommandTest {
         assertThat(corpus).doesNotExist();
     }
 
+    @Test
+    void indexRejectsALineThatIsNotAnObjectInOneLine() throws IOException {
+        Path input = Files.writeString(directory.resolve("documents.jsonl"), "[1, 2]\n");
+
+        Run run = index(directory.resolve("corpus"), input);
+
+        assertThat(run.exitCode()).isNotZero();
+        assertThat(run.err()).contains("documents.jsonl").contains("line 1");
+        assertThat(run.err().strip().lines()).hasSize(1);
+        assertThat(run.err()).doesNotContain("tools.jackson").doesNotContain("[Source");
+    }
+
+    @Test
+    void indexNamesTheFileOfAnInvalidUtf8Input() throws IOException {
+        Path input = directory.resolve("documents.jsonl");
+        Files.write(input, new byte[] {'{', '"', (byte) 0xFF, '"', '}', '\n'});
+
+        Run run = index(directory.resolve("corpus"), input);
+
+        assertThat(run.exitCode()).isNotZero();
+        assertThat(run.err()).contains("documents.jsonl").contains("line");
+        assertThat(run.err()).doesNotContain("at io.github");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"text\": \"alpha\"}", "{\"id\": \"a\"}"})
+    void indexRejectsADocumentWithoutIdOrText(String line) throws IOException {
+        Path input = Files.writeString(directory.resolve("documents.jsonl"), line + "\n");
+
+        Run run = index(directory.resolve("corpus"), input);
+
+        assertThat(run.exitCode()).isNotZero();
+        assertThat(run.err()).contains("line 1").containsAnyOf("'id'", "'text'");
+        assertThat(directory.resolve("corpus")).doesNotExist();
+    }
+
+    @Test
+    void searchReportsAMissingOrEmptyCorpusWithoutCreatingIt() throws IOException {
+        Path empty = Files.createDirectory(directory.resolve("empty"));
+        Path missing = directory.resolve("missing");
+
+        for (Path corpus : new Path[] {empty, missing}) {
+            Run run = Run.of(
+                    "search",
+                    "--corpus",
+                    corpus.toString(),
+                    "--cache",
+                    directory.resolve("cache").toString(),
+                    "query");
+
+            assertThat(run.exitCode()).isNotZero();
+            assertThat(run.err()).contains("there is no corpus at " + corpus);
+        }
+        assertThat(missing).doesNotExist();
+        assertThat(empty).isEmptyDirectory();
+    }
+
+    @Test
+    void reportsAnIoFailureWithTheContextOfItsWrapperAndItsCause() {
+        var wrapped = new UncheckedIOException("cannot open the corpus at c", new AccessDeniedException("c/lucene"));
+        var bare = new UncheckedIOException(new NoSuchFileException("input.jsonl"));
+
+        assertThat(Ladr4jCommand.headline(wrapped))
+                .isEqualTo("cannot open the corpus at c: java.nio.file.AccessDeniedException: c/lucene");
+        assertThat(Ladr4jCommand.headline(bare)).isEqualTo("input.jsonl");
+    }
+
     private Run index(Path corpus, Path input) {
         return Run.of(
                 "index",
@@ -95,7 +165,32 @@ class Ladr4jCommandTest {
         Run run = Run.of("bench", "--dataset", "scifact", "--warmup", "-1");
 
         assertThat(run.exitCode()).isNotZero();
-        assertThat(run.err()).contains("--warmup must not be negative");
+        assertThat(run.err()).contains("--warmup must be at least 0");
+    }
+
+    @Test
+    void benchRejectsAnEmptyMethodsValueNamingTheOption() {
+        Run run = Run.of("bench", "--methods", "");
+
+        assertThat(run.exitCode()).isNotZero();
+        assertThat(run.err()).contains("--methods");
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "--queries=0",
+                "--documents=-1",
+                "--limit=99",
+                "--dataset=../scifact",
+                "--csv=missing-directory/results.csv"
+            })
+    void benchRejectsABadOptionBeforeAnyWork(String option) {
+        Run run = Run.of("bench", option, "--cache", directory.toString());
+
+        assertThat(run.exitCode()).isNotZero();
+        assertThat(run.err()).contains(option.substring(0, option.indexOf('=')));
+        assertThat(directory).isEmptyDirectory();
     }
 
     /** The outcome of one run of the command line: its exit code and what it printed. */

@@ -8,14 +8,9 @@ import org.apache.lucene.codecs.KnnVectorsFormat;
 import org.apache.lucene.codecs.lucene104.Lucene104Codec;
 
 /**
- * Lucene's default codec, except that vectors may be stored flat, with no HNSW graph.
+ * Lucene's default codec, except that vectors without HNSW use the {@linkplain Ladr4jFlatVectorsFormat flat format}.
  *
- * <p>With HNSW, the format of a vector field is exactly the one Lucene's default codec chooses, so that the index is
- * the same as without this class. Without it, vectors use the {@linkplain Ladr4jFlatVectorsFormat flat format}.
- *
- * <p>The codec is written to a segment under the name of its superclass, {@code Lucene104}, and is read back by Lucene's
- * own codec, which finds the format of each field by the name recorded for it. Only that format needs to be registered
- * as a service; see {@link Ladr4jFlatVectorsFormat}.
+ * <p>Segments record the name {@code Lucene104}, so Lucene's own codec reads them back.
  */
 public final class Ladr4jCodec extends Lucene104Codec {
 

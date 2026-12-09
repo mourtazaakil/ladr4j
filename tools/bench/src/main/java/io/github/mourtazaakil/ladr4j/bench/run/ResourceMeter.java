@@ -12,32 +12,17 @@ import java.time.Duration;
 import java.util.List;
 
 /**
- * Meters the resources a phase consumes: wall-clock time, process CPU time, peak heap and bytes written.
+ * Meters the wall-clock time, process CPU time, peak heap and bytes written of a phase, from start to {@link #stop()}.
  *
- * <p>Start a meter before the phase and call {@link #stop()} after it:
- *
- * <pre>{@code
- * ResourceMeter meter = ResourceMeter.start();
- * corpus.add(documents);
- * corpus.commit();
- * ResourceUsage usage = meter.stop();
- * }</pre>
- *
- * <p>The measures are process-wide, so run one metered phase at a time and expect other threads of the process to be
- * counted. Limits:
- *
- * <ul>
- *   <li>CPU time is that of the whole process, including garbage collection and JIT compilation.
- *   <li>Peak heap is the sum of the peaks of the heap memory pools, reset when the meter starts. It includes garbage not
- *       yet collected, so it is an upper bound of the live data, and depends on the collector and the heap size.
- *   <li>Bytes written is the {@code write_bytes} counter of {@code /proc/self/io} (Linux): what the process asked the
- *       kernel to write, including Lucene merges and rewritten segments, whether or not the data reached the disk. On
- *       other platforms it is {@link ResourceUsage#UNAVAILABLE}.
- * </ul>
- *
- * <p>Instances are not thread-safe.
+ * <p>Measures are process-wide: run one metered phase at a time. CPU time includes the GC and the JIT; peak heap includes
+ * uncollected garbage; bytes written is Linux's {@code /proc/self/io} {@code write_bytes}, else
+ * {@link ResourceUsage#UNAVAILABLE}. Not thread-safe.
  */
 public final class ResourceMeter {
+
+    private static final List<MemoryPoolMXBean> HEAP_POOLS = ManagementFactory.getMemoryPoolMXBeans().stream()
+            .filter(pool -> pool.getType() == MemoryType.HEAP)
+            .toList();
 
     private final long startNanos;
     private final long startCpuNanos;
@@ -45,8 +30,7 @@ public final class ResourceMeter {
     private boolean stopped;
 
     private ResourceMeter() {
-        List<MemoryPoolMXBean> heapPools = heapPools();
-        heapPools.forEach(MemoryPoolMXBean::resetPeakUsage);
+        HEAP_POOLS.forEach(MemoryPoolMXBean::resetPeakUsage);
         startBytesWritten = bytesWritten();
         startCpuNanos = processCpuNanos();
         startNanos = System.nanoTime();
@@ -75,7 +59,7 @@ public final class ResourceMeter {
         long wallNanos = System.nanoTime() - startNanos;
         long cpuNanos = processCpuNanos() - startCpuNanos;
         long written = bytesWritten();
-        long peakHeap = heapPools().stream()
+        long peakHeap = HEAP_POOLS.stream()
                 .mapToLong(pool -> pool.getPeakUsage().getUsed())
                 .sum();
         long bytes = startBytesWritten == ResourceUsage.UNAVAILABLE || written == ResourceUsage.UNAVAILABLE
@@ -84,14 +68,11 @@ public final class ResourceMeter {
         return new ResourceUsage(Duration.ofNanos(wallNanos), Duration.ofNanos(cpuNanos), peakHeap, bytes);
     }
 
-    private static List<MemoryPoolMXBean> heapPools() {
-        return ManagementFactory.getMemoryPoolMXBeans().stream()
-                .filter(pool -> pool.getType() == MemoryType.HEAP)
-                .toList();
-    }
-
+    /** The CPU time of the process, zero where the platform does not report it. */
     private static long processCpuNanos() {
-        return ((OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean()).getProcessCpuTime();
+        return ManagementFactory.getOperatingSystemMXBean() instanceof OperatingSystemMXBean os
+                ? Math.max(0, os.getProcessCpuTime())
+                : 0;
     }
 
     private static long bytesWritten() {

@@ -55,9 +55,37 @@ public final class Retrievals {
      */
     public static void requireVectorIndex(Corpus corpus, VectorIndex index, String retriever) {
         if (!corpus.config().vectorIndexes().contains(index)) {
-            throw new IllegalArgumentException(retriever + " needs the " + index + " vector index, but the corpus has "
-                    + corpus.config().vectorIndexes() + ": enable it in Corpus.Config.withVectorIndexes");
+            throw new IllegalArgumentException(retriever + " needs the corpus vector index " + index
+                    + ", but it has only " + corpus.config().vectorIndexes());
         }
+    }
+
+    /**
+     * Encodes a query, checking what the encoder returns like the corpus does for passages.
+     *
+     * @param config the configuration of the corpus, for its encoder
+     * @param text the text of the query
+     * @return the vector of the query
+     * @throws IllegalStateException if the encoder returns a vector of the wrong dimension
+     */
+    public static float[] encodeQuery(Corpus.Config config, String text) {
+        float[] vector = config.encoder().encodeQuery(text);
+        if (vector.length != config.encoder().dimension()) {
+            throw new IllegalStateException("the encoder returned dimension " + vector.length + ", not "
+                    + config.encoder().dimension());
+        }
+        return vector;
+    }
+
+    /**
+     * Bounds the number of results a top-scores collector reserves, so that a huge request limit costs nothing.
+     *
+     * @param snapshot the snapshot to search
+     * @param wanted the number of results wanted
+     * @return {@code wanted}, capped at the number of documents of the snapshot, and at least one
+     */
+    public static int capacity(Snapshot snapshot, int wanted) {
+        return Math.max(1, Math.min(wanted, snapshot.reader().maxDoc()));
     }
 
     /**
@@ -104,13 +132,10 @@ public final class Retrievals {
     }
 
     /**
-     * Returns the best documents for a BM25 query among those a filter accepts; none if the query is {@code null}.
-     * Collection stops counting hits once {@code count} documents matched, so that Lucene's dynamic pruning can skip
-     * documents that cannot enter the top {@code count}. The total hits of the result are therefore only a lower bound
-     * of the number of matching documents; the ranking is unaffected.
+     * Returns the best BM25 documents among those a filter accepts, counting total hits only up to {@code count}.
      *
      * @param snapshot the snapshot to search
-     * @param query the BM25 query, or {@code null}
+     * @param query the BM25 query, or {@code null} for none
      * @param filter the filter, or {@code null} to accept every document
      * @param count the number of documents wanted
      * @return the best documents
@@ -132,9 +157,7 @@ public final class Retrievals {
     }
 
     /**
-     * Returns the best documents according to Lucene's HNSW index, among those a filter accepts. The total hits of the
-     * result are the number of vectors compared to the query vector, summed over the segments, not the number of
-     * results: {@code count} for an index with enough documents.
+     * Returns the best HNSW documents among those a filter accepts; total hits count the vectors compared.
      *
      * @param snapshot the snapshot to search
      * @param vector the query vector

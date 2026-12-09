@@ -10,20 +10,8 @@
 
 ## Dependency
 
-Gradle:
-
 ```kotlin
 implementation("io.github.mourtazaakil:ladr4j-spring-ai:<version>")
-```
-
-Maven:
-
-```xml
-<dependency>
-  <groupId>io.github.mourtazaakil</groupId>
-  <artifactId>ladr4j-spring-ai</artifactId>
-  <version>VERSION</version>
-</dependency>
 ```
 
 Requires Java 21, Spring AI 2.1 (`spring-ai-rag`, declared as an API dependency) and, for the auto-configuration,
@@ -33,39 +21,20 @@ because Spring AI is not published as named modules; its automatic module name i
 
 ## Example with Spring Boot
 
-`application.yml`:
-
-```yaml
-ladr4j:
-  corpus:
-    path: /var/lib/my-app/corpus
-```
-
-With an `EmbeddingModel` bean and a chat model (both from a Spring AI model starter) in the application, the
-auto-configured `Corpus` is filled once, and the `ChatClient` answers with the retrieved documents as context:
+Set `ladr4j.corpus.path` in `application.yml` and define an `EmbeddingModel` bean (from a Spring AI model starter);
+the auto-configured `Corpus` and `Ladr4jDocumentRetriever` are injected:
 
 ```java
-@SpringBootApplication
-public class Application {
-
-    public static void main(String[] args) {
-        SpringApplication.run(Application.class, args);
-    }
-
-    @Bean
-    ApplicationRunner demo(Corpus corpus, Ladr4jDocumentRetriever documentRetriever, ChatClient.Builder builder) {
-        return arguments -> {
-            corpus.add(List.of(io.github.mourtazaakil.ladr4j.core.corpus.Document.of("paris", "Paris is the capital of France")));
-            corpus.commit();
-
-            ChatClient chatClient = builder.defaultAdvisors(RetrievalAugmentationAdvisor.builder()
-                            .documentRetriever(documentRetriever)
-                            .build())
-                    .build();
-            String answer = chatClient.prompt().user("What is the capital of France?").call().content();
-            System.out.println(answer);
-        };
-    }
+@Bean
+ApplicationRunner demo(Corpus corpus, Ladr4jDocumentRetriever documentRetriever, ChatClient.Builder builder) {
+    return arguments -> {
+        corpus.add(List.of(
+                io.github.mourtazaakil.ladr4j.core.corpus.Document.of("paris", "Paris is the capital of France")));
+        corpus.commit();
+        ChatClient chatClient = builder.defaultAdvisors(RetrievalAugmentationAdvisor.builder()
+                .documentRetriever(documentRetriever).build()).build();
+        System.out.println(chatClient.prompt().user("What is the capital of France?").call().content());
+    };
 }
 ```
 
@@ -80,6 +49,25 @@ try (Corpus corpus = Corpus.open(path, Corpus.Config.of(SpringAiEncoder.of(embed
 }
 ```
 
+## Mapping
+
+Each hit becomes a Spring AI `Document` with the id, the text and the metadata of the `ladr4j` document, and the score
+of the hit in `Document.getScore()`. Documents are ordered most relevant first. Scores are comparable within one query
+only; their scale depends on the retriever, which is why there is no similarity threshold option.
+
+## Configuration
+
+| Factory | Meaning |
+|---|---|
+| `Ladr4jDocumentRetriever.of(retriever)` | at most `DEFAULT_LIMIT` (4) documents per query |
+| `Ladr4jDocumentRetriever.of(retriever, limit)` | at most `limit` documents per query |
+| `SpringAiEncoder.of(model)` | compares vectors with `DEFAULT_SIMILARITY` (`COSINE`) |
+| `SpringAiEncoder.of(model, similarity)` | compares vectors with `similarity` |
+
+Spring AI does not say whether an embedding model returns unit-length vectors, so the encoder defaults to cosine
+similarity. Pass `VectorSimilarityFunction.DOT_PRODUCT` when the model normalizes its output: it is faster and ranks the
+same. The similarity is fixed when a corpus is created. Queries and passages are embedded the same way.
+
 ## Auto-configuration
 
 `Ladr4jAutoConfiguration` is active when `ladr4j.corpus.path` is set. It defines the following beans, each only if the
@@ -92,9 +80,7 @@ application has not defined a bean of the same type:
 | `Retriever` | the `ladr4j.retriever.*` properties and the `Corpus` |
 | `Ladr4jDocumentRetriever` | the `Retriever` and `ladr4j.retriever.limit` |
 
-The application must define an `EmbeddingModel` bean, or its own `Encoder` bean. If it defines neither, it fails to
-start: an auto-configuration cannot reliably tell whether a model bean will exist (that depends on the order of the
-model starters' auto-configurations), and silently running without retrieval would hide the mistake.
+The application must define an `EmbeddingModel` bean or its own `Encoder` bean, or it fails to start.
 
 ### Properties
 
@@ -107,31 +93,12 @@ model starters' auto-configurations), and silently running without retrieval wou
 | `ladr4j.corpus.encoding-batch-size` | `32` | Documents encoded per call to the embedding model |
 | `ladr4j.retriever.strategy` | `ADAPTIVE_LADR` | `BM25`, `EXACT_DENSE`, `HNSW_DENSE`, `RRF_HYBRID`, `PROACTIVE_LADR` or `ADAPTIVE_LADR` |
 | `ladr4j.retriever.limit` | `4` | Documents returned per query by the `Ladr4jDocumentRetriever` |
-| `ladr4j.retriever.seed-count` | unset | BM25 results used as seeds (`PROACTIVE_LADR`, `ADAPTIVE_LADR`). Unset: the default of the chosen strategy (`100` for both) |
-| `ladr4j.retriever.expansion-width` | unset | Best documents whose neighbors are explored (`ADAPTIVE_LADR`). Unset: `32` |
-| `ladr4j.retriever.max-iterations` | unset | Maximum exploration rounds (`ADAPTIVE_LADR`). Unset: `16` |
-| `ladr4j.retriever.candidate-count` | unset | Candidates per search (`HNSW_DENSE`, `RRF_HYBRID`). Unset: the default of the chosen strategy (`100` for both) |
-| `ladr4j.retriever.rank-constant` | unset | Constant of the reciprocal rank fusion (`RRF_HYBRID`). Unset: `60` |
+| `ladr4j.retriever.<parameter>` | unset | A `Config` parameter of the chosen strategy in kebab case (`seed-count`, `expansion-width`, `max-iterations`, `candidate-count`, `rank-constant`); unset keeps the `Config.defaults()` value |
 
 Invalid values fail the startup. A retriever parameter that is unset keeps the default of the chosen strategy, as
 defined by the `Config.defaults()` of its `ladr4j-core` class; parameters of a strategy other than the chosen one are
 ignored. The properties provide no IDE completion metadata.
 
-## Mapping
+## Limits
 
-Each hit becomes a Spring AI `Document` with the id, the text and the metadata of the `ladr4j` document, and the score
-of the hit in `Document.getScore()`. Documents are ordered most relevant first. Scores are comparable within one query
-only; their scale depends on the retriever, which is why there is no similarity threshold option.
-
-## Encoder similarity
-
-Spring AI does not say whether an embedding model returns unit-length vectors, so `SpringAiEncoder.of(model)` compares
-vectors with cosine similarity, which is always correct. Pass `VectorSimilarityFunction.DOT_PRODUCT` to
-`SpringAiEncoder.of(model, similarity)` when you know the model normalizes its output: it is faster and gives the same
-ranking. The encoder embeds queries and passages the same way; for a model that expects prefixes, implement `Encoder`
-directly.
-
-## Thread-safety
-
-All classes are thread-safe if the wrapped retriever and embedding model are, which holds for every retriever of
-`ladr4j-core`.
+All classes are thread-safe if the wrapped retriever and embedding model are.

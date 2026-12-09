@@ -51,6 +51,7 @@ class FilterParserTest {
     void rejectsASpecificationWithoutKeyOrSeparator(String specification) {
         assertThatThrownBy(() -> FilterParser.parse(List.of(specification)))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("--filter");
+                .hasMessageContaining("--filter")
+                .hasMessageContaining("'" + specification + "'");
     }
 }

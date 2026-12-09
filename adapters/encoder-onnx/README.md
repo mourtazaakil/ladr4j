@@ -6,20 +6,8 @@ library (through DJL). No server, no API key.
 
 ## Dependency
 
-Gradle:
-
 ```kotlin
 implementation("io.github.mourtazaakil:ladr4j-encoder-onnx:<version>")
-```
-
-Maven:
-
-```xml
-<dependency>
-  <groupId>io.github.mourtazaakil</groupId>
-  <artifactId>ladr4j-encoder-onnx</artifactId>
-  <version>VERSION</version>
-</dependency>
 ```
 
 Requires Java 21.
@@ -82,15 +70,11 @@ matches, so a file in the cache is always complete and verified.
 
 ## Native libraries
 
-Both native libraries ship inside the jars; nothing is downloaded for CPU inference.
+Both native libraries ship inside the jars; nothing is downloaded for CPU inference. ONNX Runtime extracts its library
+to a temporary directory and the tokenizers library to `~/.djl.ai/tokenizers/` (`DJL_CACHE_DIR` changes it). Supported
+platforms are those of both libraries: Linux (x86-64, aarch64), macOS (aarch64) and Windows (x86-64, tokenizers side).
 
-* ONNX Runtime extracts its library from `com.microsoft.onnxruntime` to a temporary directory when first used.
-* The tokenizers library (`ai.djl.huggingface:tokenizers`) extracts `libtokenizers` from its jar to
-  `~/.djl.ai/tokenizers/` on first use. Set the `DJL_CACHE_DIR` environment variable to change that location.
+## Limits
 
-Supported platforms are those of both libraries: Linux (x86-64, aarch64), macOS (aarch64) and Windows (x86-64, tokenizers
-side).
-
-## Thread-safety
-
-An encoder is safe for concurrent use. `close()` must not be called while another thread is encoding.
+An encoder is safe for concurrent use; `close()` must not be called while another thread is encoding. Inference runs
+on the CPU only.

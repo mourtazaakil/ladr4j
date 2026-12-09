@@ -14,16 +14,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.apache.lucene.index.VectorSimilarityFunction;
 
 /**
- * Serves query vectors from memory, so that answering a query never reads the file of a {@link CachedEncoder}.
+ * Serves pinned query vectors from memory, so that a measured query never reads the file of a {@link CachedEncoder}.
  *
- * <p>A benchmark encodes its queries before measuring, but a dense retriever still asks its encoder for the vector of
- * every query it answers. Backed by a file, that is a read from storage inside the measured window: under a memory
- * limit it faults in pages that have nothing to do with the index, and it would be charged to the dense methods alone.
- * {@link #pin(Collection)} resolves the vectors once, before the measurement; after that, queries are answered from
- * memory.
- *
- * <p>A query that was not pinned, and the passages, are delegated unchanged. Instances are thread-safe. Closing one
- * releases the pinned vectors and leaves the delegate open: its owner closes it.
+ * <p>Other queries and passages go to the delegate. Thread-safe; closing releases the pinned vectors and leaves the
+ * delegate open.
  */
 public final class PinnedQueryEncoder implements Encoder, AutoCloseable {
 

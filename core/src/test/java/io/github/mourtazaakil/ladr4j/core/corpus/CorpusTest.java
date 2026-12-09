@@ -14,6 +14,8 @@ import io.github.mourtazaakil.ladr4j.core.retrieval.Request;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Response;
 import io.github.mourtazaakil.ladr4j.core.testing.Corpora;
 import io.github.mourtazaakil.ladr4j.core.testing.HashingEncoder;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -68,6 +70,29 @@ class CorpusTest {
         try (Corpus corpus = Corpus.open(path, Corpus.Config.of(ENCODER))) {
             assertThat(corpus.size()).isEqualTo(5);
         }
+    }
+
+    @Test
+    void closingAfterACommitWritesNothingMore() throws IOException {
+        Set<String> committed;
+        try (Corpus corpus = Corpus.open(path, Corpus.Config.of(ENCODER))) {
+            corpus.add(Corpora.randomDocuments(5, SEED));
+            corpus.commit();
+            committed = filesOf(path.resolve("lucene"), path.resolve("graph"));
+        }
+
+        assertThat(filesOf(path.resolve("lucene"), path.resolve("graph"))).isEqualTo(committed);
+    }
+
+    private static Set<String> filesOf(Path... directories) throws IOException {
+        Set<String> names = new HashSet<>();
+        for (Path directory : directories) {
+            try (var files = Files.list(directory)) {
+                files.map(file -> directory.getFileName() + "/" + file.getFileName())
+                        .forEach(names::add);
+            }
+        }
+        return names;
     }
 
     @Test

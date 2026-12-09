@@ -74,11 +74,11 @@ public final class AdaptiveLadrRetriever implements Retriever {
     private Response search(Request request) {
         long start = System.nanoTime();
         Query lexicalQuery = Retrievals.lexicalQuery(store.config(), request.query());
-        float[] queryVector = store.config().encoder().encodeQuery(request.query());
+        float[] queryVector = Retrievals.encodeQuery(store.config(), request.query());
         Query filter = Retrievals.filterQuery(request);
         boolean hnsw = store.config().vectorIndexes().contains(VectorIndex.HNSW);
-        int capacity = Math.max(request.limit(), config.expansionWidth());
         return store.read(snapshot -> {
+            int capacity = Retrievals.capacity(snapshot, Math.max(request.limit(), config.expansionWidth()));
             var exploration = new GraphExploration(snapshot, queryVector, filter, capacity, hnsw);
             int budget = config.seedCount() * snapshot.graph().degree();
             int[] seeds = NO_SEEDS;

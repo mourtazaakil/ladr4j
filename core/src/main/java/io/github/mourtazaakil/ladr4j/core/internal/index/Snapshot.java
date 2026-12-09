@@ -75,17 +75,23 @@ public final class Snapshot {
     public static Snapshot of(
             DirectoryReader reader, NeighborGraph graph, VectorSimilarityFunction similarity, int ordinalCount)
             throws IOException {
-        int maxDoc = reader.maxDoc();
-        int[] docToOrdinal = filled(maxDoc);
-        int[] ordinalToDoc = filled(ordinalCount);
-        int[] docToVectorIndex = filled(maxDoc);
-        int[] docToLeaf = new int[maxDoc];
-        for (LeafReaderContext leaf : reader.leaves()) {
-            mapOrdinals(leaf, docToOrdinal, ordinalToDoc);
-            mapVectors(leaf, docToVectorIndex);
-            Arrays.fill(docToLeaf, leaf.docBase, leaf.docBase + leaf.reader().maxDoc(), leaf.ord);
+        try {
+            int maxDoc = reader.maxDoc();
+            int[] docToOrdinal = filled(maxDoc);
+            int[] ordinalToDoc = filled(ordinalCount);
+            int[] docToVectorIndex = filled(maxDoc);
+            int[] docToLeaf = new int[maxDoc];
+            for (LeafReaderContext leaf : reader.leaves()) {
+                mapOrdinals(leaf, docToOrdinal, ordinalToDoc);
+                mapVectors(leaf, docToVectorIndex);
+                Arrays.fill(
+                        docToLeaf, leaf.docBase, leaf.docBase + leaf.reader().maxDoc(), leaf.ord);
+            }
+            return new Snapshot(reader, graph, similarity, docToOrdinal, ordinalToDoc, docToVectorIndex, docToLeaf);
+        } catch (Throwable failure) {
+            reader.decRef(); // The snapshot owns the reference: nothing else would release it.
+            throw failure;
         }
-        return new Snapshot(reader, graph, similarity, docToOrdinal, ordinalToDoc, docToVectorIndex, docToLeaf);
     }
 
     /**
@@ -184,11 +190,7 @@ public final class Snapshot {
     }
 
     /**
-     * Loads the stored fields of several documents.
-     *
-     * <p>The documents are read in increasing document id order through a single {@link StoredFields} instance, so that
-     * documents sharing a compressed block of the stored fields decompress it only once. The result is in the order of
-     * the argument, whatever the order in which the documents were read.
+     * Loads the stored fields of documents, reading them in id order through one {@link StoredFields}.
      *
      * @param docs the Lucene document ids, in any order
      * @return the documents, the i-th being the document {@code docs[i]}

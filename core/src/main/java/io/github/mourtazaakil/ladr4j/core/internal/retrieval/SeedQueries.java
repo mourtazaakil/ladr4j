@@ -18,14 +18,7 @@ import org.apache.lucene.search.Query;
 import org.apache.lucene.search.TermQuery;
 import org.jspecify.annotations.Nullable;
 
-/**
- * Narrows the lexical query of a LADR search to the terms that are worth a seed search.
- *
- * <p>Seeds only have to land in the right region of the vector space: the exploration that follows ranks every
- * candidate with the vector of the query. A frequent term says little about that region, yet it makes BM25 walk long
- * postings lists. {@link #rareTerms} therefore keeps the rarest terms of the query. This only concerns seeding: the
- * BM25 retriever and the hybrid retriever still score every term of the query.
- */
+/** Narrows the lexical query of a LADR seed search to its rare terms; BM25 retrievers still score every term. */
 final class SeedQueries {
 
     /**
@@ -45,18 +38,12 @@ final class SeedQueries {
     private SeedQueries() {}
 
     /**
-     * Returns the query that finds the seeds for a lexical query: its terms of document frequency at most
-     * {@value #MAX_DOC_FREQUENCY_RATIO} of the documents, the {@value #MAX_TERMS} rarest at most, and always the
-     * rarest term of the query, so that a query made only of frequent terms still has seeds. Terms absent from the
-     * index are dropped, as they match nothing.
-     *
-     * <p>Only a query that is a single term or a disjunction of terms, which is what the analysis of a plain text
-     * gives, is narrowed. Any other shape, which a custom analyzer may produce (phrases, synonyms), is returned
-     * unchanged, as is a query none of whose terms is in the index.
+     * Keeps the indexed terms of a disjunction below {@value #MAX_DOC_FREQUENCY_RATIO} of the documents, at most
+     * {@value #MAX_TERMS}, and always the rarest; any other query is returned unchanged.
      *
      * @param reader the index that holds the documents
-     * @param query the lexical query, which may be {@code null} if the analyzer found no term
-     * @return the query to search for seeds; {@code query} itself if it cannot or need not be narrowed
+     * @param query the lexical query, or {@code null} if the analyzer found no term
+     * @return the query to search for seeds
      */
     static @Nullable Query rareTerms(IndexReader reader, @Nullable Query query) throws IOException {
         Set<Term> terms = termsOf(query);

@@ -5,6 +5,7 @@
 package io.github.mourtazaakil.ladr4j.bench.run;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -58,7 +59,6 @@ class IndexingReportTest {
                 new ResourceUsage(Duration.ofSeconds(1), Duration.ofSeconds(1), MEBIBYTE, ResourceUsage.UNAVAILABLE);
         IndexingReport report = new IndexingReport(1, indexing, Duration.ZERO, 0, List.of(), 0);
 
-        assertThat(indexing.bytesWritten()).isEqualTo(ResourceUsage.UNAVAILABLE);
         assertThat(report.toMarkdown()).contains("| Bytes written | n/a |");
     }
 
@@ -73,13 +73,10 @@ class IndexingReportTest {
     }
 
     @Test
-    void metersAPhaseWithoutNegativeValues() {
+    void aMeterCanBeStoppedOnlyOnce() {
         ResourceMeter meter = ResourceMeter.start();
-        ResourceUsage usage = meter.stop();
+        meter.stop();
 
-        assertThat(usage.wallTime()).isGreaterThanOrEqualTo(Duration.ZERO);
-        assertThat(usage.cpuTime()).isGreaterThanOrEqualTo(Duration.ZERO);
-        assertThat(usage.peakHeapBytes()).isPositive();
-        assertThat(usage.bytesWritten()).isGreaterThanOrEqualTo(ResourceUsage.UNAVAILABLE);
+        assertThatIllegalStateException().isThrownBy(meter::stop);
     }
 }

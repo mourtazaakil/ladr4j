@@ -35,7 +35,7 @@ class Ladr4jAutoConfigurationTest {
     private static final String PATH_PROPERTY = "ladr4j.corpus.path=";
     private static final String STRATEGY_PROPERTY = "ladr4j.retriever.strategy=";
     private static final String VECTOR_INDEXES_PROPERTY = "ladr4j.corpus.vector-indexes=";
-    // The documented span name, part of the telemetry contract (docs/architecture.md).
+    // The documented span name, part of the telemetry contract (docs/design.md#telemetry).
     private static final String RETRIEVE_SPAN = "ladr4j.retrieve";
 
     @TempDir

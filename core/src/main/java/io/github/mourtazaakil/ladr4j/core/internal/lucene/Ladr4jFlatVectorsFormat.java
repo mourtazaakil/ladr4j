@@ -14,20 +14,11 @@ import org.apache.lucene.index.SegmentReadState;
 import org.apache.lucene.index.SegmentWriteState;
 
 /**
- * Stores float vectors as raw values, with no graph, so that indexing and merging do not build an HNSW index.
+ * Lucene's {@link Lucene99FlatVectorsFormat} registered under a name of its own: raw vectors, no HNSW graph, no KNN
+ * search.
  *
- * <p>This is Lucene's {@link Lucene99FlatVectorsFormat}, which Lucene uses underneath its HNSW format but does not
- * register as a format of its own, under a name that Lucene can find again when it opens the index. Vectors are
- * memory-mapped and read through {@code LeafReader.getFloatVectorValues}, which is how ladr4j reads them.
- *
- * <p>Nothing searches a field stored this way through Lucene's {@code KnnVectorsReader}: its search methods do nothing,
- * so a {@code KnnFloatVectorQuery} over such a field finds no document. Exact search and graph exploration read the
- * vectors directly.
- *
- * <p>The name is written into every segment that uses this format, and Lucene looks it up by name, through the Java
- * service loader, whenever it reads the segment; it must therefore never change nor be reused, and the class must stay
- * registered as a service. If the layout of the vectors ever changes, add a new format under a new name and keep this
- * one, so that existing indexes remain readable.
+ * <p>Segments record the name and Lucene finds the format by it through the service loader, so the name must never
+ * change nor be reused; a new layout needs a new format.
  */
 public final class Ladr4jFlatVectorsFormat extends FlatVectorsFormat {
 

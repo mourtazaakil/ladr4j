@@ -1,7 +1,8 @@
 # ladr4j-bench
 
 Evaluation tools for `ladr4j` retrievers: [BEIR](https://github.com/beir-cellar/beir) datasets, standard
-information-retrieval metrics, and a runner that measures quality and latency of several retrievers on the same queries, and meters the cost of building an index.
+information-retrieval metrics, and a runner that measures quality and latency of several retrievers on the same
+queries, and meters the cost of building an index.
 
 ## Dependency
 
@@ -9,15 +10,8 @@ information-retrieval metrics, and a runner that measures quality and latency of
 implementation("io.github.mourtazaakil:ladr4j-bench:<version>")
 ```
 
-```xml
-<dependency>
-  <groupId>io.github.mourtazaakil</groupId>
-  <artifactId>ladr4j-bench</artifactId>
-  <version>VERSION</version>
-</dependency>
-```
-
-Requires Java 21. The quickest way to run a benchmark is the `ladr4j bench` command of [`ladr4j-cli`](../cli).
+Requires Java 21; the Maven coordinates follow the pattern of the [root README](../../README.md#installation). The
+quickest way to run a benchmark is the `ladr4j bench` command of [`ladr4j-cli`](../cli).
 
 ## Example
 
@@ -28,10 +22,11 @@ BeirDataset dataset = BeirDataset.load(directory, "test");
 corpus.add(dataset.corpus());
 corpus.commit();
 
-BenchmarkReport report = Benchmark.of(Benchmark.Config.defaults()).run(
-        dataset,
-        Map.of("BM25", Bm25Retriever.of(corpus), "LADR, adaptive", AdaptiveLadrRetriever.of(corpus)),
-        List.of(NdcgMetric.at(10), RecallMetric.at(100)));
+Map<String, Retriever> retrievers = new LinkedHashMap<>(); // the report keeps this order
+retrievers.put("BM25", Bm25Retriever.of(corpus));
+retrievers.put("LADR, adaptive", AdaptiveLadrRetriever.of(corpus));
+BenchmarkReport report = Benchmark.of(Benchmark.Config.defaults())
+        .run(dataset, retrievers, List.of(NdcgMetric.at(10), RecallMetric.at(100)));
 System.out.print(report.toMarkdown());
 Files.writeString(Path.of("results.csv"), report.toCsv());
 ```
@@ -44,7 +39,7 @@ of the entries does not favor any of them.
 
 | Package | Content |
 |---|---|
-| `bench.beir` | `BeirDataset`: download (archives pinned by checksum) and load a dataset; `Qrels`: relevance judgments. |
+| `bench.beir` | `BeirDataset`: download and load a dataset, verifying the archives of scifact, nfcorpus, fiqa, quora and trec-covid against a pinned MD5 (others are downloaded unverified); `Qrels`: relevance judgments. |
 | `bench.metric` | `Metric` and its implementations `NdcgMetric`, `RecallMetric`, `MrrMetric`, each created with `at(k)`. |
 | `bench.encoder` | `CachedEncoder` keeps the vectors of another encoder in a file, so that a text is encoded once for all the runs; `PinnedQueryEncoder` holds the vectors of the queries in memory. |
 | `bench.run` | `Benchmark` runs every query against every retriever; `BenchmarkReport` holds the mean of each metric, the latency percentiles (p50, p95), both for the search alone and end to end, and the mean number of documents scored, and renders them as Markdown (`toMarkdown()`) or CSV (`toCsv()`, one line per retriever, to plot quality against latency); `ResourceMeter` meters a phase (wall time, process CPU time, peak heap, bytes written) into a `ResourceUsage`; `IndexingReport` renders the cost of a build (indexing, encoding, later phases such as a merge, index size on disk); `Environment` describes the JVM and the machine. |
@@ -73,6 +68,69 @@ Latency is wall-clock time per query, measured sequentially on one thread, and r
 method finds its hits; the end-to-end latency (`p50`, `p95`) includes that loading, which is what an application waits
 for. Both come from `Response.Statistics`, so every retriever is timed at the same two points.
 
+## Results on Quora
+
+522,931 documents, all 10,000 test queries, `multilingual-e5-small` embeddings, 100 hits per query, one query at a
+time on a 4-vCPU cloud machine with JDK 21. Each method runs on a corpus holding only the index it needs, merged into
+one segment (see [Comparing methods that need different indexes](#comparing-methods-that-need-different-indexes));
+the neighbor graph has degree 32. Latencies exclude query encoding. The search
+latency stops once the hits are ranked; the end-to-end latency also loads the 100 hits from the index, a cost of
+about 1.2 ms that every method pays.
+
+| Retriever | nDCG@10 | Recall@100 | Search p50 (ms) | Search p95 (ms) | End-to-end p50 (ms) | End-to-end p95 (ms) | Vectors compared |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| BM25 | 0.742 | 0.948 | 1.09 | 2.89 | 2.27 | 4.25 | 0 |
+| Dense, exact | 0.882 | 0.995 | 97.20 | 119.52 | 98.47 | 120.88 | 522,931 |
+| Dense, HNSW (candidates=100) | 0.876 | 0.987 | 0.40 | 0.54 | 1.52 | 1.76 | 1,341 |
+| Dense, HNSW (candidates=200) | 0.880 | 0.991 | 0.74 | 1.03 | 1.88 | 2.33 | 2,372 |
+| Dense, HNSW (candidates=500) | 0.881 | 0.993 | 1.79 | 2.51 | 3.01 | 4.13 | 5,257 |
+| Hybrid, RRF (candidates=100) | 0.824 | 0.994 | 1.56 | 3.38 | 2.73 | 4.69 | 1,341 |
+| LADR, proactive (seeds=10) | 0.867 | 0.968 | 0.32 | 0.68 | 1.44 | 1.92 | 204 |
+| LADR, adaptive (seeds=10, width=8) | 0.876 | 0.984 | 0.37 | 0.74 | 1.51 | 1.98 | 220 |
+| LADR, adaptive (seeds=50, width=8) | 0.880 | 0.990 | 0.42 | 0.83 | 1.56 | 2.09 | 208 |
+| LADR, adaptive (seeds=100, width=8) | 0.881 | 0.992 | 0.44 | 0.86 | 1.57 | 2.09 | 240 |
+| LADR, adaptive (seeds=100, width=32) | 0.882 | 0.993 | 0.61 | 1.09 | 1.75 | 2.31 | 719 |
+
+Adaptive LADR matches the quality of exhaustive dense search (nDCG@10 0.882 at seeds=100, width=32); HNSW reaches
+0.881 with 500 candidates. At the lowest quality target the 95th percentile of LADR is above that of HNSW (0.74 ms
+against 0.54 ms); from nDCG@10 0.880 upwards LADR is ahead at both percentiles.
+
+Building, with vectors already encoded:
+
+| Corpus | Indexing | Merge | Total | Size on disk |
+| --- | --- | --- | --- | --- |
+| Neighbor graph, flat vectors | 222 s | 4 s | 226 s | 855 MiB |
+| HNSW | 121 s | 227 s | 348 s | 832 MiB |
+
+Linking a document into the neighbor graph starts from documents sharing its rarest terms, read from the postings
+without scoring them, then explores the graph with its vector. The neighbor graph is the cheaper index to build.
+
+### Under a memory limit
+
+The same corpora, on the first 1,000 test queries, with each method alone in a JVM under a cgroup memory limit: a
+768 MiB heap, about 110 MiB of other JVM memory, and the rest of the limit for the page cache, which must hold the
+index: 855 MiB for LADR, 832 MiB for HNSW. Before each run the page cache is dropped and 1,000 other queries warm it
+up; Lucene is told that reads are random (see [Measuring under a memory limit](#measuring-under-a-memory-limit)). Search
+latency, at the best quality of each method on these queries:
+
+| Memory limit (page cache left) | HNSW (candidates=500), nDCG@10 0.867 | LADR adaptive (seeds=100, width=8), nDCG@10 0.868 | Disk reads per query |
+| --- | --- | --- | --- |
+| none | 1.68 ms | 0.44 ms | 0 / 0 |
+| 1,650 MiB (about 770 MiB) | 12.2 ms | 0.63 ms | 0.9 MiB / 0.02 MiB |
+| 1,400 MiB (about 520 MiB) | 83.7 ms | 3.6 ms | 8.0 MiB / 0.32 MiB |
+| 1,200 MiB (about 320 MiB) | 155 ms | 6.6 ms | 14.4 MiB / 0.63 MiB |
+| 1,050 MiB (about 170 MiB) | 220 ms | 8.5 ms | 20.1 MiB / 0.90 MiB |
+
+Once the index no longer fits in memory, a query reads about one 4 KiB page from the disk per vector it compares, so
+latency follows the number of vectors compared rather than the computation. At this quality HNSW compares 5,150
+vectors and LADR 230, and the gap between them grows from 4 times with the index in memory to 26 times under the
+tightest limit. At equal cost per vector, the gap is only that of the vectors compared: with their default settings,
+which compare 1,314 vectors for HNSW (nDCG@10 0.862) and 690 for LADR (0.868), each run alone, LADR is about twice
+as fast under every limit (24 ms against 49 ms at 1,050 MiB). BM25 stays near 1 ms throughout, because its postings
+are small enough to stay cached, which is also what keeps the seed search of LADR cheap.
+
+Run `ladr4j bench --dataset quora --sweep` to reproduce it, with every configuration of each method, on your machine.
+
 ## Comparing methods that need different indexes
 
 A corpus maintains only the vector indexes it is created with, so one corpus does not have to carry what a method does
@@ -86,13 +144,17 @@ to one `Benchmark` run.
 
 ## Measuring under a memory limit
 
-**Why.** On a machine with enough memory, the whole index ends up in the operating system's page cache after the first
+### Why
+
+On a machine with enough memory, the whole index ends up in the operating system's page cache after the first
 queries, and every method is measured on memory-resident data. On a small machine the index may be larger than the
 memory left for the page cache. Lucene memory-maps its files, so queries then fault pages in from the disk and evict
 others, and a method that touches fewer pages, or touches them more locally, is faster for that reason alone. That is
 a property of the method and the hardware that a run with everything cached cannot show.
 
-**How.** Run `ladr4j bench` once per method, each in its own JVM under the limit, so that the page cache holds only
+### Procedure
+
+Run `ladr4j bench` once per method, each in its own JVM under the limit, so that the page cache holds only
 what that method reads:
 
 ```shell
@@ -117,19 +179,21 @@ done
 * Warm up long enough to reach a steady state, with `--warmup`. With `--queries`, the warm-up queries are queries that
   are not measured, so the pages they bring in are not those of the measured queries. Without `--queries` there are no
   spare queries and the warm-up repeats the first measured ones, which leaves their pages in the cache.
-* Pass `-Dorg.apache.lucene.store.defaultReadAdvice=RANDOM` in `JAVA_OPTS`. Lucene 10.6 does not advise the kernel
-  that vector files are read at random, so each page fault also reads ahead up to 128 KiB that the query does not use:
-  on Quora, under a 1.2 GiB limit, HNSW read 72 MiB per query by default and 3.8 MiB with this setting.
+* Expect no read-ahead on vector files: the corpus opens them with random read advice, because Lucene 10.6 does not
+  advise the kernel itself and each page fault would read ahead up to 128 KiB that the query does not use. On Quora,
+  under a 1.2 GiB limit, HNSW read 72 MiB per query without it and 3.8 MiB with it.
 * Run every method under the same limit, heap and warm-up, and give them in the results. Between runs, drop the page
   cache (`echo 3 > /proc/sys/vm/drop_caches`, as root) so that each method starts from the same state.
 
-**What the disk reads column means.** `Disk reads (KiB/query)` (`disk reads KiB/query` in the CSV) is the mean number
+### Disk reads
+
+`Disk reads (KiB/query)` is the mean number
 of bytes the process read from storage per measured query: the growth of the `read_bytes` counter of `/proc/self/io`
 around that method's measured queries, divided by their number. It counts the page-cache misses, including those of
 memory-mapped files, which reads through the file API would not tell apart from hits. Near zero means the queries ran
 from memory. A large value means the latency includes waiting for the disk, and a method with a lower value is less
 sensitive to the memory limit. The counter is process-wide, so other threads of the JVM are included, and it is
-available on Linux only: elsewhere the column shows `n/a` (Markdown) or is empty (CSV). With several methods in one
+available on Linux only: elsewhere the column shows `n/a`, in the Markdown and the CSV alike. With several methods in one
 JVM, the value of each also depends on what the previous ones left in the cache.
 
 When you use the runner from code, `Benchmark.run(dataset, spareQueries, retrievers, metrics)` warms up on queries
@@ -137,7 +201,7 @@ that are not measured; `BeirDataset.spareQueries` returns those that `withQueryL
 
 ## Lifecycle cost
 
-A method that is fast to query but expensive to build must not look better than it is, so a build is metered too:
+A build is metered like a query:
 
 ```java
 ResourceMeter meter = ResourceMeter.start();

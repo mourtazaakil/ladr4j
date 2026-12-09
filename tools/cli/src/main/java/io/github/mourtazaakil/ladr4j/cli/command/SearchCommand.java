@@ -9,6 +9,7 @@ import io.github.mourtazaakil.ladr4j.cli.option.CorpusOptions;
 import io.github.mourtazaakil.ladr4j.cli.option.FilterParser;
 import io.github.mourtazaakil.ladr4j.cli.option.ModelOptions;
 import io.github.mourtazaakil.ladr4j.cli.option.OpenedCorpus;
+import io.github.mourtazaakil.ladr4j.cli.option.OptionChecks;
 import io.github.mourtazaakil.ladr4j.cli.option.RetrieverOptions;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Filter;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Hit;
@@ -16,9 +17,7 @@ import io.github.mourtazaakil.ladr4j.core.retrieval.Request;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
 import java.io.PrintWriter;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
-import java.util.concurrent.Callable;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Model.CommandSpec;
@@ -28,12 +27,13 @@ import picocli.CommandLine.Spec;
 
 /** Searches a corpus and prints the ranked hits: rank, score, id and the first line of the text. */
 @Command(name = "search", mixinStandardHelpOptions = true, versionProvider = VersionProvider.class)
-public final class SearchCommand implements Callable<Integer> {
+public final class SearchCommand implements Runnable {
 
     SearchCommand() {}
 
     private static final String WORD_SEPARATOR = " ";
     private static final int DEFAULT_LIMIT = 5;
+    private static final int PREVIEW_LENGTH = 120;
 
     @Spec
     @SuppressWarnings("NullAway.Init") // Injected by picocli before call() runs.
@@ -48,7 +48,7 @@ public final class SearchCommand implements Callable<Integer> {
     @Mixin
     private final RetrieverOptions retrieverOptions = new RetrieverOptions();
 
-    @Option(names = "--limit", defaultValue = "" + DEFAULT_LIMIT)
+    @Option(names = "--limit")
     private int limit = DEFAULT_LIMIT;
 
     @Option(names = "--filter", paramLabel = "<key=value>")
@@ -58,7 +58,8 @@ public final class SearchCommand implements Callable<Integer> {
     private List<String> query = List.of();
 
     @Override
-    public Integer call() {
+    public void run() {
+        OptionChecks.atLeast("--limit", limit, 1);
         PrintWriter out = spec.commandLine().getOut();
         Request request = Request.of(String.join(WORD_SEPARATOR, query), limit);
         Optional<Filter> filter = FilterParser.parse(filters);
@@ -68,20 +69,25 @@ public final class SearchCommand implements Callable<Integer> {
                     .retrieve(filter.map(request::withFilter).orElse(request))
                     .hits();
             if (hits.isEmpty()) {
-                out.println(Messages.format("search.no-hits"));
+                out.println(Messages.get("search.no-hits"));
             }
             for (int index = 0; index < hits.size(); index++) {
                 Hit hit = hits.get(index);
-                out.printf(
-                        Locale.ROOT,
-                        "%2d  %.4f  %s  %s%n",
+                out.print(Messages.format(
+                        "search.hit",
                         index + 1,
                         hit.score(),
                         hit.document().id(),
-                        hit.document().text().lines().findFirst().orElse(""));
+                        preview(hit.document().text())));
             }
             out.flush();
         }
-        return 0;
+    }
+
+    // The first line only, and no more than fits a line of a terminal beside the score and the id.
+    private static String preview(String text) {
+        int end = text.indexOf('\n');
+        return text.substring(0, Math.min(end < 0 ? text.length() : end, PREVIEW_LENGTH))
+                .stripTrailing();
     }
 }

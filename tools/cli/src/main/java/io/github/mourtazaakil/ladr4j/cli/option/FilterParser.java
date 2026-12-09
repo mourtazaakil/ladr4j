@@ -4,11 +4,11 @@
  */
 package io.github.mourtazaakil.ladr4j.cli.option;
 
+import io.github.mourtazaakil.ladr4j.cli.Messages;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Filter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -35,8 +35,7 @@ public final class FilterParser {
         for (String specification : specifications) {
             int separator = specification.indexOf(SEPARATOR);
             if (separator <= 0) {
-                throw new IllegalArgumentException(
-                        String.format(Locale.ROOT, "--filter must be of the form key=value, got '%s'", specification));
+                throw new IllegalArgumentException(Messages.format("error.filter", specification));
             }
             valuesByKey
                     .computeIfAbsent(specification.substring(0, separator), key -> new ArrayList<>())

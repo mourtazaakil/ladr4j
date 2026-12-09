@@ -24,7 +24,7 @@ import org.apache.lucene.index.VectorSimilarityFunction;
 final class VectorFile implements Closeable {
 
     private static final int KEY_BYTES = 2 * Long.BYTES;
-    private static final int SCAN_CHUNK_BYTES = 1 << 20;
+    private static final int CHUNK_BYTES = 1 << 20;
 
     private final FileChannel channel;
     private final Path path;
@@ -61,10 +61,6 @@ final class VectorFile implements Closeable {
         return header.similarity();
     }
 
-    boolean isOpen() {
-        return channel.isOpen();
-    }
-
     /** Fails if the encoder does not produce the vectors that the file holds. */
     void requireMatch(Encoder encoder) {
         header.requireMatch(path, encoder);
@@ -93,18 +89,25 @@ final class VectorFile implements Closeable {
         return vector;
     }
 
-    /** Appends entries after the last one, in a single write. */
+    /** Appends entries after the last one, writing at most {@link #CHUNK_BYTES} at a time. */
     void append(Map<CacheKey, float[]> entries) {
-        ByteBuffer buffer = ByteBuffer.allocate(entries.size() * (KEY_BYTES + vectorBytes));
-        buffer.order(ByteOrder.LITTLE_ENDIAN);
-        entries.forEach((key, vector) -> {
-            buffer.putLong(key.high()).putLong(key.low());
-            buffer.asFloatBuffer().put(vector);
-            buffer.position(buffer.position() + vectorBytes);
-        });
-        buffer.flip();
+        int entryBytes = KEY_BYTES + vectorBytes;
+        int entriesPerChunk = Math.max(1, CHUNK_BYTES / entryBytes);
+        ByteBuffer buffer = ByteBuffer.allocate(Math.min(entries.size(), entriesPerChunk) * entryBytes)
+                .order(ByteOrder.LITTLE_ENDIAN);
         try {
-            writeFully(channel, buffer, header.dataStart() + (long) index.size() * (KEY_BYTES + vectorBytes));
+            long position = header.dataStart() + (long) index.size() * entryBytes;
+            for (var entry : entries.entrySet()) {
+                buffer.putLong(entry.getKey().high()).putLong(entry.getKey().low());
+                buffer.asFloatBuffer().put(entry.getValue());
+                buffer.position(buffer.position() + vectorBytes);
+                if (!buffer.hasRemaining()) {
+                    position = flush(buffer, position);
+                }
+            }
+            if (buffer.position() > 0) {
+                flush(buffer, position);
+            }
         } catch (IOException e) {
             throw new UncheckedIOException("cannot append to the vector cache", e);
         }
@@ -114,6 +117,15 @@ final class VectorFile implements Closeable {
         } finally {
             indexLock.writeLock().unlock();
         }
+    }
+
+    // Writes the filled part of the buffer at a position, empties it and returns the position that follows.
+    private long flush(ByteBuffer buffer, long position) throws IOException {
+        buffer.flip();
+        long next = position + buffer.remaining();
+        writeFully(channel, buffer, position);
+        buffer.clear();
+        return next;
     }
 
     /** Forces the entries to disk and closes the file. */
@@ -133,7 +145,7 @@ final class VectorFile implements Closeable {
         if (end != channel.size()) {
             channel.truncate(end);
         }
-        int entriesPerChunk = Math.max(1, SCAN_CHUNK_BYTES / entryBytes);
+        int entriesPerChunk = Math.max(1, CHUNK_BYTES / entryBytes);
         ByteBuffer chunk = ByteBuffer.allocate(entriesPerChunk * entryBytes).order(ByteOrder.LITTLE_ENDIAN);
         long scanned = 0;
         while (scanned < entries) {

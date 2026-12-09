@@ -9,8 +9,8 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.stream.Stream;
 
@@ -33,22 +33,6 @@ public record IndexingReport(
         long vectorsComputed,
         List<Phase> phases,
         long indexBytes) {
-
-    private static final String CELL_SEPARATOR = " | ";
-    private static final String LINE_START = "| ";
-    private static final String LINE_END = " |\n";
-    private static final String RULE_ROW = "| --- | ---: |\n";
-    private static final String HEADER_ROW = "| Build | Value |\n";
-    private static final String LABEL_WALL_TIME = "Indexing wall time";
-    private static final String LABEL_CPU_TIME = "Indexing CPU time";
-    private static final String LABEL_ENCODING_TIME = "Encoding time";
-    private static final String LABEL_VECTORS = "Vectors computed";
-    private static final String LABEL_PEAK_HEAP = "Peak heap";
-    private static final String LABEL_WRITTEN = "Bytes written";
-    private static final String LABEL_INDEX_SIZE = "Index size on disk";
-    private static final String PHASE_WALL_SUFFIX = " wall time";
-    private static final String PHASE_CPU_SUFFIX = " CPU time";
-    private static final String PHASE_WRITTEN_SUFFIX = " bytes written";
 
     /**
      * A named phase of the build after indexing, such as a merge.
@@ -85,7 +69,7 @@ public record IndexingReport(
      *
      * @param directory the directory, for example the directory of a corpus
      * @return the sum of the file sizes in bytes, zero when the directory does not exist
-     * @throws java.io.UncheckedIOException if the directory cannot be read
+     * @throws UncheckedIOException if the directory cannot be read
      */
     public static long sizeOnDisk(Path directory) {
         if (!Files.isDirectory(directory)) {
@@ -93,16 +77,18 @@ public record IndexingReport(
         }
         try (Stream<Path> files = Files.walk(directory)) {
             return files.filter(Files::isRegularFile)
-                    .mapToLong(file -> {
-                        try {
-                            return Files.size(file);
-                        } catch (IOException e) {
-                            throw new UncheckedIOException(e);
-                        }
-                    })
+                    .mapToLong(IndexingReport::size)
                     .sum();
         } catch (IOException e) {
-            throw new UncheckedIOException(e);
+            throw new UncheckedIOException("cannot size " + directory, e);
+        }
+    }
+
+    private static long size(Path file) {
+        try {
+            return Files.size(file);
+        } catch (IOException e) {
+            throw new UncheckedIOException("cannot size " + file, e);
         }
     }
 
@@ -112,37 +98,30 @@ public record IndexingReport(
      * @return the Markdown text
      */
     public String toMarkdown() {
-        StringBuilder text = new StringBuilder(String.format(Locale.ROOT, "Index build: %d documents%n%n", documents));
-        text.append(HEADER_ROW).append(RULE_ROW);
-        row(text, LABEL_WALL_TIME, ResourceUsage.seconds(indexing.wallTime()));
-        row(text, LABEL_CPU_TIME, ResourceUsage.seconds(indexing.cpuTime()));
-        row(text, LABEL_ENCODING_TIME, ResourceUsage.seconds(encodingTime));
-        row(text, LABEL_VECTORS, Long.toString(vectorsComputed));
-        row(text, LABEL_PEAK_HEAP, ResourceUsage.mebibytes(indexing.peakHeapBytes()));
-        row(text, LABEL_WRITTEN, ResourceUsage.mebibytes(indexing.bytesWritten()));
+        var rows = new ArrayList<List<String>>();
+        rows.add(row("indexing.wallTime", Formats.seconds(indexing.wallTime())));
+        rows.add(row("indexing.cpuTime", Formats.seconds(indexing.cpuTime())));
+        rows.add(row("indexing.encodingTime", Formats.seconds(encodingTime)));
+        rows.add(row("indexing.vectors", Long.toString(vectorsComputed)));
+        rows.add(row("indexing.peakHeap", Formats.mebibytes(indexing.peakHeapBytes())));
+        rows.add(row("indexing.written", Formats.mebibytes(indexing.bytesWritten())));
         for (Phase phase : phases) {
-            row(
-                    text,
-                    phase.name() + PHASE_WALL_SUFFIX,
-                    ResourceUsage.seconds(phase.usage().wallTime()));
-            row(
-                    text,
-                    phase.name() + PHASE_CPU_SUFFIX,
-                    ResourceUsage.seconds(phase.usage().cpuTime()));
-            row(
-                    text,
-                    phase.name() + PHASE_WRITTEN_SUFFIX,
-                    ResourceUsage.mebibytes(phase.usage().bytesWritten()));
+            var usage = phase.usage();
+            rows.add(List.of(
+                    Messages.format("indexing.phase.wallTime", phase.name()), Formats.seconds(usage.wallTime())));
+            rows.add(
+                    List.of(Messages.format("indexing.phase.cpuTime", phase.name()), Formats.seconds(usage.cpuTime())));
+            rows.add(List.of(
+                    Messages.format("indexing.phase.written", phase.name()), Formats.mebibytes(usage.bytesWritten())));
         }
-        row(text, LABEL_INDEX_SIZE, ResourceUsage.mebibytes(indexBytes));
-        return text.toString();
+        rows.add(row("indexing.indexSize", Formats.mebibytes(indexBytes)));
+        return Markdown.titled(
+                Messages.format("indexing.title", documents),
+                List.of(Messages.get("indexing.measure"), Messages.get("indexing.value")),
+                rows);
     }
 
-    private static void row(StringBuilder text, String label, String value) {
-        text.append(LINE_START)
-                .append(label)
-                .append(CELL_SEPARATOR)
-                .append(value)
-                .append(LINE_END);
+    private static List<String> row(String labelKey, String value) {
+        return List.of(Messages.get(labelKey), value);
     }
 }

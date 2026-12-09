@@ -11,13 +11,15 @@ import io.github.mourtazaakil.ladr4j.core.retrieval.HnswDenseRetriever;
 import io.github.mourtazaakil.ladr4j.core.retrieval.ProactiveLadrRetriever;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
 import io.github.mourtazaakil.ladr4j.core.retrieval.RrfHybridRetriever;
-import java.util.Collection;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * The retrievers {@code bench} compares: each method with its defaults, or with {@code --sweep} over its own knobs, so
@@ -34,13 +36,14 @@ final class BenchRetrievers {
 
     private static final String CANDIDATES_LABEL = "%s (candidates=%d)";
     private static final String SEEDS_LABEL = "%s (seeds=%d)";
+    private static final String ADAPTIVE_LABEL = "%s (seeds=%d, width=%d)";
 
     private BenchRetrievers() {}
 
     /** Creates the retrievers of the given strategies with their default parameters, each over the corpus it needs. */
-    static Map<String, Retriever> defaults(Map<BenchCorpus, Corpus> corpora, Collection<RetrieverStrategy> methods) {
+    static Map<String, Retriever> defaults(Map<BenchCorpus, Corpus> corpora, Set<RetrieverStrategy> methods) {
         Map<String, Retriever> retrievers = new LinkedHashMap<>();
-        for (RetrieverStrategy strategy : EnumSet.copyOf(methods)) {
+        for (RetrieverStrategy strategy : methods) {
             retrievers.put(
                     strategy.label(), strategy.create(BenchCorpus.of(strategy).in(corpora)));
         }
@@ -48,37 +51,31 @@ final class BenchRetrievers {
     }
 
     /**
-     * Creates the retrievers of the sweep grid, in report order.
+     * Creates the retrievers of the sweep grid, in report order; candidate counts below the limit merge into the limit.
      *
-     * <p>The HNSW and RRF retrievers fetch {@code max(limit, candidateCount)} candidates, so a candidate count below
-     * the request limit behaves exactly like the limit. Such values are merged into one point at the limit instead of
-     * being measured several times under different labels.
-     *
-     * @param corpora the corpus each method runs on, see {@link BenchCorpus#of(RetrieverStrategy)}; it need only hold
-     *     the corpora of the chosen methods
+     * @param corpora the corpus of each chosen method, see {@link BenchCorpus#of(RetrieverStrategy)}
      * @param limit the number of hits requested per query
-     * @param methods the methods to run; the grid of any other method is left out
+     * @param methods the methods to run
      * @return the retrievers, by label
      */
     static Map<String, Retriever> sweep(Map<BenchCorpus, Corpus> corpora, int limit, Set<RetrieverStrategy> methods) {
         Set<RetrieverStrategy> withoutKnob = EnumSet.of(RetrieverStrategy.BM25, RetrieverStrategy.EXACT_DENSE);
         withoutKnob.retainAll(methods);
         Map<String, Retriever> retrievers = defaults(corpora, withoutKnob);
-        if (methods.contains(RetrieverStrategy.HNSW_DENSE)) {
-            addHnsw(retrievers, BenchCorpus.of(RetrieverStrategy.HNSW_DENSE).in(corpora), limit);
-        }
-        if (methods.contains(RetrieverStrategy.RRF_HYBRID)) {
-            addRrf(retrievers, BenchCorpus.of(RetrieverStrategy.RRF_HYBRID).in(corpora), limit);
-        }
-        if (methods.contains(RetrieverStrategy.PROACTIVE_LADR)) {
-            addProactive(
-                    retrievers, BenchCorpus.of(RetrieverStrategy.PROACTIVE_LADR).in(corpora));
-        }
-        if (methods.contains(RetrieverStrategy.ADAPTIVE_LADR)) {
-            addAdaptive(
-                    retrievers, BenchCorpus.of(RetrieverStrategy.ADAPTIVE_LADR).in(corpora));
-        }
+        corpusOf(RetrieverStrategy.HNSW_DENSE, corpora, methods)
+                .ifPresent(corpus -> addHnsw(retrievers, corpus, limit));
+        corpusOf(RetrieverStrategy.RRF_HYBRID, corpora, methods).ifPresent(corpus -> addRrf(retrievers, corpus, limit));
+        corpusOf(RetrieverStrategy.PROACTIVE_LADR, corpora, methods)
+                .ifPresent(corpus -> addProactive(retrievers, corpus));
+        corpusOf(RetrieverStrategy.ADAPTIVE_LADR, corpora, methods)
+                .ifPresent(corpus -> addAdaptive(retrievers, corpus));
         return retrievers;
+    }
+
+    /** The corpus a strategy runs on, when it is among the methods. */
+    private static Optional<Corpus> corpusOf(
+            RetrieverStrategy strategy, Map<BenchCorpus, Corpus> corpora, Set<RetrieverStrategy> methods) {
+        return methods.contains(strategy) ? Optional.of(BenchCorpus.of(strategy).in(corpora)) : Optional.empty();
     }
 
     private static void addHnsw(Map<String, Retriever> retrievers, Corpus hnswCorpus, int limit) {
@@ -113,12 +110,7 @@ final class BenchRetrievers {
         for (int seeds : ADAPTIVE_SEED_COUNTS) {
             for (int width : ADAPTIVE_EXPANSION_WIDTHS) {
                 retrievers.put(
-                        String.format(
-                                Locale.ROOT,
-                                "%s (seeds=%d, width=%d)",
-                                RetrieverStrategy.ADAPTIVE_LADR.label(),
-                                seeds,
-                                width),
+                        label(ADAPTIVE_LABEL, RetrieverStrategy.ADAPTIVE_LADR, seeds, width),
                         AdaptiveLadrRetriever.of(
                                 graphCorpus,
                                 AdaptiveLadrRetriever.Config.defaults()
@@ -133,7 +125,9 @@ final class BenchRetrievers {
         return values.stream().map(value -> Math.max(value, limit)).distinct().toList();
     }
 
-    private static String label(String pattern, RetrieverStrategy strategy, int value) {
-        return String.format(Locale.ROOT, pattern, strategy.label(), value);
+    private static String label(String pattern, RetrieverStrategy strategy, Object... values) {
+        Object[] arguments = Stream.concat(Stream.of(strategy.label()), Arrays.stream(values))
+                .toArray();
+        return String.format(Locale.ROOT, pattern, arguments);
     }
 }

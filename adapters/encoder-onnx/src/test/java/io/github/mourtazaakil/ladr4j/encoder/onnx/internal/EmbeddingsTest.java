@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
 import io.github.mourtazaakil.ladr4j.encoder.onnx.Pooling;
+import java.nio.FloatBuffer;
 import org.junit.jupiter.api.Test;
 
 class EmbeddingsTest {
@@ -15,10 +16,10 @@ class EmbeddingsTest {
     private static final float TOLERANCE = 1e-6f;
 
     // One batch of two texts, three token positions, two components. The second text ends with one padding token.
-    private static final float[] HIDDEN = {
+    private static final FloatBuffer HIDDEN = FloatBuffer.wrap(new float[] {
         1, 2, /* */ 3, 4, /* */ 5, 6, //
         10, 20, /* */ 30, 40, /* */ 999, 999
-    };
+    });
     private static final long[] MASK = {1, 1, 1, 1, 1, 0};
 
     @Test

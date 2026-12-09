@@ -4,6 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.cli.bench;
 
+import io.github.mourtazaakil.ladr4j.cli.Messages;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -59,8 +60,7 @@ final class BenchCorpora {
     static void delete(Path corporaDirectory, Path corpus) {
         Path parent = corpus.toAbsolutePath().normalize().getParent();
         if (parent == null || !parent.equals(corporaDirectory.toAbsolutePath().normalize())) {
-            throw new IllegalArgumentException(
-                    "refusing to delete " + corpus + ": not a corpus under " + corporaDirectory);
+            throw new IllegalArgumentException(Messages.format("error.delete-refused", corpus, corporaDirectory));
         }
         if (!Files.exists(corpus)) {
             return;

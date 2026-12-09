@@ -10,16 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.apache.lucene.index.IndexReader;
 import org.apache.lucene.index.Term;
 
-/**
- * Remembers the document frequency of the terms of the text field in one snapshot.
- *
- * <p>The documents of a snapshot never change, so a frequency, once read, stays exact for the life of the snapshot. The
- * frequent terms of a corpus recur in nearly every passage, and reading a frequency walks the term dictionary of every
- * segment: remembering it spares that walk for all but the first occurrence of each term.
- *
- * <p>Thread-safe: the tasks that insert the documents of a sub-batch share one instance. Two tasks that ask for the
- * same new term at once may both read it; both read the same value.
- */
+/** Remembers the document frequencies of the text field in one immutable snapshot; thread-safe. */
 final class DocFreqCache {
 
     private final IndexReader reader;

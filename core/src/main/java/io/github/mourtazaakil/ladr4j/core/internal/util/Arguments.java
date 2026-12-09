@@ -42,19 +42,4 @@ public final class Arguments {
         }
         return value;
     }
-
-    /**
-     * Returns {@code value} if it is strictly positive.
-     *
-     * @param value the value to check
-     * @param name the name of the argument, used in the error message
-     * @return {@code value}
-     * @throws IllegalArgumentException if {@code value} is zero, negative or not a number
-     */
-    public static double requirePositive(double value, String name) {
-        if (!(value > 0)) {
-            throw new IllegalArgumentException(name + " must be positive, but was " + value);
-        }
-        return value;
-    }
 }

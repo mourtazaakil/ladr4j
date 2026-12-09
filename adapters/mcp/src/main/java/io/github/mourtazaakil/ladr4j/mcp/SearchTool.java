@@ -8,7 +8,6 @@ import io.github.mourtazaakil.ladr4j.core.corpus.Document;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Hit;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Request;
 import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
-import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.Tool;
@@ -25,33 +24,22 @@ import org.slf4j.LoggerFactory;
 /** The {@code search} tool: describes it to the client and answers its calls from a retriever. */
 final class SearchTool {
 
-    /** Name of the tool. */
     static final String NAME = "search";
 
-    /** Name of the argument that holds the query. */
+    // JSON field names of the search tool.
     static final String QUERY = "query";
-
-    /** Name of the argument that holds the maximum number of hits. */
     static final String LIMIT = "limit";
-
-    /** Name of the structured result field that holds the hits. */
     static final String HITS = "hits";
-
-    /** Name of the hit field that holds the document id. */
     static final String ID = "id";
-
-    /** Name of the hit field that holds the score. */
     static final String SCORE = "score";
-
-    /** Name of the hit field that holds the document text. */
     static final String TEXT = "text";
-
-    /** Name of the hit field that holds the document metadata. */
     static final String METADATA = "metadata";
 
-    private static final String TITLE = Texts.of("title");
-    private static final String DESCRIPTION = Texts.of("description");
-    private static final String NO_HITS = Texts.of("no-hits");
+    private static final String TITLE = Messages.get("title");
+    private static final String DESCRIPTION = Messages.get("description");
+    private static final String NO_HITS = Messages.get("no-hits");
+    private static final String SEARCH_FAILED = Messages.get("search-failed");
+    private static final String HIT_HEADER = Messages.get("hit-header");
     private static final String TEXT_INDENT = "   ";
     private static final String LINE_SEPARATOR = "\n";
     private static final String BLANK_LINE = "\n\n";
@@ -60,7 +48,6 @@ final class SearchTool {
 
     private final Retriever retriever;
     private final Ladr4jMcpServer.Config config;
-    // Calls that started and whose response is not yet written, and, among them, those that returned a result.
 
     SearchTool(Retriever retriever, Ladr4jMcpServer.Config config) {
         this.retriever = retriever;
@@ -87,25 +74,23 @@ final class SearchTool {
      * Answers a call. An invalid argument or a failing retriever is reported as a tool error, never thrown: the server
      * keeps serving.
      */
-    CallToolResult call(McpSyncServerExchange exchange, CallToolRequest request) {
-        return answer(request);
-    }
-
-    private CallToolResult answer(CallToolRequest request) {
+    CallToolResult call(CallToolRequest request) {
         Map<String, Object> arguments = request.arguments() == null ? Map.of() : request.arguments();
+        Request search;
         try {
-            List<Hit> hits = retriever
-                    .retrieve(Request.of(query(arguments), limit(arguments)))
-                    .hits();
+            search = Request.of(query(arguments), limit(arguments));
+        } catch (IllegalArgumentException e) {
+            return failure(Objects.toString(e.getMessage(), ""));
+        }
+        try {
+            List<Hit> hits = retriever.retrieve(search).hits();
             return CallToolResult.builder()
                     .structuredContent(structured(hits))
                     .addTextContent(render(hits))
                     .build();
-        } catch (IllegalArgumentException e) {
-            return failure(Objects.toString(e.getMessage(), ""));
         } catch (RuntimeException e) {
             LOGGER.warn("The search failed", e);
-            return failure(String.format(Locale.ROOT, "%s: %s", e.getClass().getSimpleName(), e.getMessage()));
+            return failure(SEARCH_FAILED);
         }
     }
 
@@ -113,8 +98,7 @@ final class SearchTool {
         if (arguments.get(QUERY) instanceof String query && !query.isBlank()) {
             return query;
         }
-        throw new IllegalArgumentException(
-                String.format(Locale.ROOT, "'%s' is required and must be a non-blank string", QUERY));
+        throw new IllegalArgumentException(Messages.format("query-invalid", QUERY));
     }
 
     private int limit(Map<String, Object> arguments) {
@@ -128,8 +112,7 @@ final class SearchTool {
                 && number.longValue() <= config.maxLimit()) {
             return number.intValue();
         }
-        throw new IllegalArgumentException(String.format(
-                Locale.ROOT, "'%s' must be an integer between 1 and %d, got %s", LIMIT, config.maxLimit(), value));
+        throw new IllegalArgumentException(Messages.format("limit-invalid", LIMIT, config.maxLimit(), value));
     }
 
     private static Map<String, Object> structured(List<Hit> hits) {
@@ -163,9 +146,8 @@ final class SearchTool {
     private static String renderHit(int rank, Hit hit) {
         Document document = hit.document();
         List<String> lines = new ArrayList<>();
-        lines.add(String.format(Locale.ROOT, "%d. %s (score %.4f)", rank, document.id(), hit.score()));
-        new TreeMap<>(document.metadata())
-                .forEach((key, value) -> lines.add(String.format(Locale.ROOT, "   %s: %s", key, value)));
+        lines.add(String.format(Locale.ROOT, HIT_HEADER, rank, document.id(), hit.score()));
+        new TreeMap<>(document.metadata()).forEach((key, value) -> lines.add(TEXT_INDENT + key + ": " + value));
         lines.add(TEXT_INDENT + document.text().replace(LINE_SEPARATOR, LINE_SEPARATOR + TEXT_INDENT));
         return String.join(LINE_SEPARATOR, lines);
     }
