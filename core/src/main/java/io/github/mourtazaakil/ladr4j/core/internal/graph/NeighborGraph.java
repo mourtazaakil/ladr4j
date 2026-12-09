@@ -68,7 +68,7 @@ public final class NeighborGraph {
     }
 
     /**
-     * Returns the number of nodes: one more than the highest ordinal that was ever given neighbors.
+     * Returns the number of nodes: one more than the highest ordinal that was given neighbors or that {@link #grow} made room for.
      *
      * @return the number of nodes
      */

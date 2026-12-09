@@ -6,7 +6,7 @@ package io.github.mourtazaakil.ladr4j.core.internal.telemetry;
 
 import io.opentelemetry.api.common.AttributeKey;
 
-/** Names of the spans, metrics and attributes that ladr4j emits. Documented in {@code docs/telemetry.md}. */
+/** Names of the spans, metrics and attributes that ladr4j emits. */
 public final class TelemetryNames {
 
     /** Instrumentation scope of every span and metric. */
