@@ -2,7 +2,7 @@
  * Copyright 2026 mourtazaakil
  * SPDX-License-Identifier: Apache-2.0
  */
-package io.github.mourtazaakil.ladr4j.cli.command;
+package io.github.mourtazaakil.ladr4j.cli.bench;
 
 import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
 import java.util.Collection;
@@ -16,7 +16,7 @@ import org.jspecify.annotations.Nullable;
  *
  * @param byKind the open corpora, each under the kind it was opened as
  */
-record OpenedCorpora(Map<BenchCorpus, Corpus> byKind) implements AutoCloseable {
+record BenchCorpusSet(Map<BenchCorpus, Corpus> byKind) implements AutoCloseable {
 
     /**
      * Opens the given corpora. If one fails to open, those already open are closed before the failure propagates.
@@ -24,7 +24,7 @@ record OpenedCorpora(Map<BenchCorpus, Corpus> byKind) implements AutoCloseable {
      * @param kinds the corpora to open
      * @param opener opens one corpus
      */
-    static OpenedCorpora open(Collection<BenchCorpus> kinds, Function<BenchCorpus, Corpus> opener) {
+    static BenchCorpusSet open(Collection<BenchCorpus> kinds, Function<BenchCorpus, Corpus> opener) {
         Map<BenchCorpus, Corpus> opened = new EnumMap<>(BenchCorpus.class);
         try {
             for (BenchCorpus kind : kinds) {
@@ -40,7 +40,7 @@ record OpenedCorpora(Map<BenchCorpus, Corpus> byKind) implements AutoCloseable {
             }
             throw e;
         }
-        return new OpenedCorpora(opened);
+        return new BenchCorpusSet(opened);
     }
 
     /** Closes every corpus, even if closing one fails; the first failure is thrown with the others suppressed. */

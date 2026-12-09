@@ -2,7 +2,7 @@
  * Copyright 2026 mourtazaakil
  * SPDX-License-Identifier: Apache-2.0
  */
-package io.github.mourtazaakil.ladr4j.cli.command;
+package io.github.mourtazaakil.ladr4j.cli.bench;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;

@@ -11,10 +11,10 @@ import java.util.List;
 import java.util.Locale;
 
 /** Adds documents to a corpus in fixed-size batches, reporting progress, for the commands that index in bulk. */
-final class Batches {
+public final class Batches {
 
     /** Number of documents added by one call to {@link Corpus#add(List)}. */
-    static final int SIZE = 1000;
+    public static final int SIZE = 1000;
 
     private static final int BATCHES_PER_REPORT = 10;
     private static final int REPORT_INTERVAL = BATCHES_PER_REPORT * SIZE;
@@ -29,7 +29,7 @@ final class Batches {
      * @param documents the documents, in order
      * @param out where progress is reported
      */
-    static void addAll(Corpus corpus, List<Document> documents, PrintWriter out) {
+    public static void addAll(Corpus corpus, List<Document> documents, PrintWriter out) {
         int total = documents.size();
         for (int start = 0; start < total; start += SIZE) {
             int end = Math.min(start + SIZE, total);

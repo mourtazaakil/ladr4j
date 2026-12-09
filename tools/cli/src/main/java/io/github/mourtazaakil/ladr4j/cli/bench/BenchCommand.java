@@ -2,7 +2,7 @@
  * Copyright 2026 mourtazaakil
  * SPDX-License-Identifier: Apache-2.0
  */
-package io.github.mourtazaakil.ladr4j.cli.command;
+package io.github.mourtazaakil.ladr4j.cli.bench;
 
 import io.github.mourtazaakil.ladr4j.bench.beir.BeirDataset;
 import io.github.mourtazaakil.ladr4j.bench.encoder.CachedEncoder;
@@ -14,6 +14,7 @@ import io.github.mourtazaakil.ladr4j.bench.run.Benchmark;
 import io.github.mourtazaakil.ladr4j.bench.run.BenchmarkReport;
 import io.github.mourtazaakil.ladr4j.bench.run.Environment;
 import io.github.mourtazaakil.ladr4j.bench.run.IndexingReport;
+import io.github.mourtazaakil.ladr4j.cli.command.VersionProvider;
 import io.github.mourtazaakil.ladr4j.cli.option.GraphOptions;
 import io.github.mourtazaakil.ladr4j.cli.option.ModelOptions;
 import io.github.mourtazaakil.ladr4j.cli.option.RetrieverStrategy;
@@ -130,7 +131,7 @@ public final class BenchCommand implements Callable<Integer> {
                 // The retrievers ask for the vector of every query they answer: they get it from memory, so that no
                 // read of the vector file lands in the disk reads measured per method.
                 PinnedQueryEncoder queryEncoder = new PinnedQueryEncoder(encoder);
-                OpenedCorpora opened = OpenedCorpora.open(needed, kind -> open(kind, paths, queryEncoder))) {
+                BenchCorpusSet opened = BenchCorpusSet.open(needed, kind -> open(kind, paths, queryEncoder))) {
             Map<BenchCorpus, Corpus> corpora = opened.byKind();
             // The queries to warm up on are encoded here too: encoding must not happen during the warm-up.
             List<String> warmupQueries =

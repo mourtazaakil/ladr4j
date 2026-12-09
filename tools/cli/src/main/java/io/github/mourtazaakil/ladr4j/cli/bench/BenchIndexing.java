@@ -2,13 +2,14 @@
  * Copyright 2026 mourtazaakil
  * SPDX-License-Identifier: Apache-2.0
  */
-package io.github.mourtazaakil.ladr4j.cli.command;
+package io.github.mourtazaakil.ladr4j.cli.bench;
 
 import io.github.mourtazaakil.ladr4j.bench.beir.BeirDataset;
 import io.github.mourtazaakil.ladr4j.bench.encoder.CachedEncoder;
 import io.github.mourtazaakil.ladr4j.bench.run.IndexingReport;
 import io.github.mourtazaakil.ladr4j.bench.run.ResourceMeter;
 import io.github.mourtazaakil.ladr4j.bench.run.ResourceUsage;
+import io.github.mourtazaakil.ladr4j.cli.command.Batches;
 import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
 import io.github.mourtazaakil.ladr4j.core.corpus.Document;
 import java.io.PrintWriter;

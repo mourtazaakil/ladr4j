@@ -4,7 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.cli;
 
-import io.github.mourtazaakil.ladr4j.cli.command.BenchCommand;
+import io.github.mourtazaakil.ladr4j.cli.bench.BenchCommand;
 import io.github.mourtazaakil.ladr4j.cli.command.IndexCommand;
 import io.github.mourtazaakil.ladr4j.cli.command.SearchCommand;
 import io.github.mourtazaakil.ladr4j.cli.command.ServeCommand;

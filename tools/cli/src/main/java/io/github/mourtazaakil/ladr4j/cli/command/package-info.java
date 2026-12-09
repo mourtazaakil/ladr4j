@@ -1,4 +1,4 @@
-/** Commands of the {@code ladr4j} tool and the benchmark helpers they use. */
+/** Commands of the {@code ladr4j} tool, except {@code bench}. */
 @NullMarked
 package io.github.mourtazaakil.ladr4j.cli.command;
 
