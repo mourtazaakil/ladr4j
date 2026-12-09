@@ -4,7 +4,8 @@
 
 ## Checklist
 
-- [ ] Tests cover the new or changed behavior, and `./gradlew build` passes.
-- [ ] Public API, module README and `docs/` are updated where affected.
-- [ ] The change follows [`docs/conventions.md`](../docs/conventions.md).
+- [ ] Tests are added or updated, and `./gradlew build` passes.
+- [ ] Documentation is updated where affected (module README, `docs/design.md`).
+- [ ] The change follows the conventions of [`CONTRIBUTING.md`](../CONTRIBUTING.md).
 - [ ] Commits follow Conventional Commits.
+- [ ] The benchmark is compared (`ladr4j bench`) if the query or indexing path changes.

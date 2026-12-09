@@ -3,3 +3,9 @@ Copyright 2026 mourtazaakil
 
 This product includes software developed at
 The Apache Software Foundation (https://www.apache.org/).
+
+ladr4j implements the retrieval method described in:
+
+Hrishikesh Kulkarni, Sean MacAvaney, Nazli Goharian, Ophir Frieder.
+"Lexically-Accelerated Dense Retrieval". SIGIR 2023, pages 152-162.
+https://doi.org/10.1145/3539618.3591715
