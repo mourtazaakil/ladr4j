@@ -74,11 +74,12 @@ public final class ProactiveLadrRetriever implements Retriever {
     private Response search(Request request) {
         long start = System.nanoTime();
         Query lexicalQuery = Retrievals.lexicalQuery(store.config(), request.query());
-        float[] queryVector = store.config().encoder().encodeQuery(request.query());
+        float[] queryVector = Retrievals.encodeQuery(store.config(), request.query());
         Query filter = Retrievals.filterQuery(request);
         boolean hnsw = store.config().vectorIndexes().contains(VectorIndex.HNSW);
         return store.read(snapshot -> {
-            var exploration = new GraphExploration(snapshot, queryVector, filter, request.limit(), hnsw);
+            var exploration = new GraphExploration(
+                    snapshot, queryVector, filter, Retrievals.capacity(snapshot, request.limit()), hnsw);
             int budget = config.seedCount() * snapshot.graph().degree();
             int[] seeds = NO_SEEDS;
             if (!exploration.visitAllAcceptedWithin(budget)) {

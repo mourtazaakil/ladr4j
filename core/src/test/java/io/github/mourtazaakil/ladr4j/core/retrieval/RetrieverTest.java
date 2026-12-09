@@ -67,6 +67,15 @@ class RetrieverTest {
                 retriever("adaptive LADR", AdaptiveLadrRetriever::of));
     }
 
+    // The HNSW search sizes its collectors itself, from Lucene's own limits.
+    static Stream<Arguments> retrieversWithoutVectorSearchLimit() {
+        return Stream.of(
+                retriever("BM25", Bm25Retriever::of),
+                retriever("exact dense", ExactDenseRetriever::of),
+                retriever("proactive LADR", ProactiveLadrRetriever::of),
+                retriever("adaptive LADR", AdaptiveLadrRetriever::of));
+    }
+
     private static Arguments retriever(String name, Function<Corpus, Retriever> factory) {
         return Arguments.argumentSet(name, factory);
     }
@@ -107,10 +116,11 @@ class RetrieverTest {
                 .isSortedAccordingTo((left, right) -> Float.compare(right, left));
     }
 
-    @Test
-    void bm25ToleratesALimitLargerThanTheCorpus() {
+    @ParameterizedTest
+    @MethodSource("retrieversWithoutVectorSearchLimit")
+    void toleratesALimitLargerThanTheCorpus(Function<Corpus, Retriever> factory) {
         Response response =
-                Bm25Retriever.of(corpus).retrieve(Request.of(documents.get(5).text(), Integer.MAX_VALUE));
+                factory.apply(corpus).retrieve(Request.of(documents.get(5).text(), Integer.MAX_VALUE));
 
         assertThat(response.hits()).hasSizeLessThanOrEqualTo(DOCUMENT_COUNT).isNotEmpty();
     }

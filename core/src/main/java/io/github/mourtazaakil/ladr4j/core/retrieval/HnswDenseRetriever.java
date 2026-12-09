@@ -66,7 +66,7 @@ public final class HnswDenseRetriever implements Retriever {
 
     private Response search(Request request) {
         long start = System.nanoTime();
-        float[] queryVector = store.config().encoder().encodeQuery(request.query());
+        float[] queryVector = Retrievals.encodeQuery(store.config(), request.query());
         int count = Math.max(request.limit(), config.candidateCount());
         return store.read(snapshot -> {
             TopDocs top = Retrievals.hnsw(snapshot, queryVector, Retrievals.filterQuery(request), count);

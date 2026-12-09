@@ -61,6 +61,34 @@ public final class Retrievals {
     }
 
     /**
+     * Encodes a query, checking what the encoder returns like the corpus does for passages.
+     *
+     * @param config the configuration of the corpus, for its encoder
+     * @param text the text of the query
+     * @return the vector of the query
+     * @throws IllegalStateException if the encoder returns a vector of the wrong dimension
+     */
+    public static float[] encodeQuery(Corpus.Config config, String text) {
+        float[] vector = config.encoder().encodeQuery(text);
+        if (vector.length != config.encoder().dimension()) {
+            throw new IllegalStateException("the encoder returned dimension " + vector.length + ", not "
+                    + config.encoder().dimension());
+        }
+        return vector;
+    }
+
+    /**
+     * Bounds the number of results a top-scores collector reserves, so that a huge request limit costs nothing.
+     *
+     * @param snapshot the snapshot to search
+     * @param wanted the number of results wanted
+     * @return {@code wanted}, capped at the number of documents of the snapshot, and at least one
+     */
+    public static int capacity(Snapshot snapshot, int wanted) {
+        return Math.max(1, Math.min(wanted, snapshot.reader().maxDoc()));
+    }
+
+    /**
      * Returns the time elapsed since {@code startNanos}, a value of {@link System#nanoTime()}.
      *
      * @param startNanos the start
