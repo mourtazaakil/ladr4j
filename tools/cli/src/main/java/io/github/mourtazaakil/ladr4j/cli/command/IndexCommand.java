@@ -37,11 +37,7 @@ import tools.jackson.databind.json.JsonMapper;
  * {@code text}, and an optional {@code metadata} object of string values. The whole file is read and checked before
  * the corpus is opened, so that a malformed line leaves the corpus untouched.
  */
-@Command(
-        name = "index",
-        description = "Add the documents of a JSON Lines file to a corpus, creating the corpus if needed.",
-        mixinStandardHelpOptions = true,
-        versionProvider = VersionProvider.class)
+@Command(name = "index", mixinStandardHelpOptions = true, versionProvider = VersionProvider.class)
 public final class IndexCommand implements Callable<Integer> {
 
     IndexCommand() {}
@@ -83,15 +79,7 @@ public final class IndexCommand implements Callable<Integer> {
     @Mixin
     private final ModelOptions modelOptions = new ModelOptions();
 
-    @Option(
-            names = "--input",
-            required = true,
-            paramLabel = "<file.jsonl>",
-            description =
-                    "JSON Lines file: one {\"id\": \"...\", \"text\": \"...\", \"metadata\": {\"key\": \"value\"}}"
-                            + " per line; metadata values are strings and metadata is optional. The file is checked"
-                            + " before the corpus is opened. A document whose id is already in the corpus is replaced."
-                            + " An encoding or index failure midway may leave the batches already added committed.")
+    @Option(names = "--input", required = true, paramLabel = "<file.jsonl>")
     private Path input = Path.of("");
 
     @Override

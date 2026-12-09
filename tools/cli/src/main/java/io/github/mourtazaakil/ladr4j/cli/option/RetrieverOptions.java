@@ -16,9 +16,7 @@ public final class RetrieverOptions {
     /** Creates the options; picocli fills them from the command line. */
     public RetrieverOptions() {}
 
-    @Option(
-            names = "--retriever",
-            description = "Retrieval strategy, one of ${COMPLETION-CANDIDATES} (default: ${DEFAULT-VALUE}).")
+    @Option(names = "--retriever")
     private RetrieverStrategy strategy = DEFAULT_STRATEGY;
 
     /**

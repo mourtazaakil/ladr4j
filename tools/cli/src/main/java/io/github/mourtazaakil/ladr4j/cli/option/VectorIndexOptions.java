@@ -20,15 +20,7 @@ public final class VectorIndexOptions {
      */
     private static final String DEFAULT_VALUE = "NEIGHBOR_GRAPH,HNSW";
 
-    @Option(
-            names = "--vector-indexes",
-            split = ",",
-            defaultValue = DEFAULT_VALUE,
-            paramLabel = "<index>",
-            description =
-                    "Vector indexes the corpus maintains, among ${COMPLETION-CANDIDATES}: NEIGHBOR_GRAPH serves the"
-                            + " LADR strategies, HNSW the HNSW and RRF strategies. A corpus can only be reopened with the"
-                            + " indexes it was created with (default: ${DEFAULT-VALUE}).")
+    @Option(names = "--vector-indexes", split = ",", defaultValue = DEFAULT_VALUE, paramLabel = "<index>")
     private Set<VectorIndex> vectorIndexes = EnumSet.allOf(VectorIndex.class);
 
     /** Creates the options; picocli fills them from the command line. */

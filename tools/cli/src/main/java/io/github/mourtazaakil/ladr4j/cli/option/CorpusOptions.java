@@ -18,11 +18,7 @@ public final class CorpusOptions {
     /** Creates the options; picocli fills them from the command line. */
     public CorpusOptions() {}
 
-    @Option(
-            names = "--corpus",
-            required = true,
-            paramLabel = "<dir>",
-            description = "Directory of the corpus: created by 'index' if it does not exist.")
+    @Option(names = "--corpus", required = true, paramLabel = "<dir>")
     private Path corpus = Path.of("");
 
     @Mixin

@@ -13,11 +13,7 @@ public final class GraphOptions {
     /** Creates the options; picocli fills them from the command line. */
     public GraphOptions() {}
 
-    @Option(
-            names = "--graph-degree",
-            defaultValue = "" + Corpus.Config.DEFAULT_GRAPH_DEGREE,
-            description = "Neighbors per document in the graph; a corpus can only be reopened with the degree it was"
-                    + " created with (default: ${DEFAULT-VALUE}).")
+    @Option(names = "--graph-degree", defaultValue = "" + Corpus.Config.DEFAULT_GRAPH_DEGREE)
     private int graphDegree = Corpus.Config.DEFAULT_GRAPH_DEGREE;
 
     /**

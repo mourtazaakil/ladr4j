@@ -44,11 +44,7 @@ import picocli.CommandLine.Spec;
  * chosen methods need (see {@link BenchCorpus}), then reports the cost of building each, and the quality, latency and
  * number of documents scored by each retriever, run on the corpus it needs.
  */
-@Command(
-        name = "bench",
-        description = "Compare BM25, dense, hybrid and LADR retrieval on a BEIR dataset.",
-        mixinStandardHelpOptions = true,
-        versionProvider = VersionProvider.class)
+@Command(name = "bench", mixinStandardHelpOptions = true, versionProvider = VersionProvider.class)
 public final class BenchCommand implements Callable<Integer> {
 
     BenchCommand() {}
@@ -67,16 +63,10 @@ public final class BenchCommand implements Callable<Integer> {
     @SuppressWarnings("NullAway.Init") // Injected by picocli before call() runs.
     private CommandSpec spec;
 
-    @Option(
-            names = "--dataset",
-            defaultValue = DEFAULT_DATASET,
-            description = "BEIR dataset name (default: ${DEFAULT-VALUE}).")
+    @Option(names = "--dataset", defaultValue = DEFAULT_DATASET)
     private String dataset = DEFAULT_DATASET;
 
-    @Option(
-            names = "--split",
-            defaultValue = DEFAULT_SPLIT,
-            description = "Split of the judgments (default: ${DEFAULT-VALUE}).")
+    @Option(names = "--split", defaultValue = DEFAULT_SPLIT)
     private String split = DEFAULT_SPLIT;
 
     @Mixin
@@ -85,64 +75,31 @@ public final class BenchCommand implements Callable<Integer> {
     @Mixin
     private final GraphOptions graphOptions = new GraphOptions();
 
-    @Option(names = "--queries", description = "Evaluate only this many queries, the first ones by id (default: all).")
+    @Option(names = "--queries")
     private @Nullable Integer queryLimit;
 
-    @Option(
-            names = "--documents",
-            description = "Index only this many documents: those judged for the queries, then a fixed sample of the"
-                    + " others (default: all).")
+    @Option(names = "--documents")
     private @Nullable Integer documentLimit;
 
-    @Option(
-            names = "--reindex",
-            description =
-                    "Delete the indexed corpora (only those of this run, under the cache) and build them again, to"
-                            + " measure the cost of each build.")
+    @Option(names = "--reindex")
     private boolean reindex;
 
-    @Option(
-            names = "--merge",
-            negatable = true,
-            defaultValue = "true",
-            fallbackValue = "true",
-            description = "Merge each index into one segment after building it, and report the cost as part of that"
-                    + " build, so that methods are compared on a single segment (default: ${DEFAULT-VALUE})."
-                    + " A reused corpus is left as it is.")
+    @Option(names = "--merge", negatable = true, defaultValue = "true", fallbackValue = "true")
     private boolean merge = true;
 
-    @Option(
-            names = "--limit",
-            defaultValue = "" + Benchmark.Config.DEFAULT_LIMIT,
-            description = "Hits requested per query (default: ${DEFAULT-VALUE}); at least the largest recall cutoff"
-                    + " (" + LONG_RECALL_CUTOFF + ") for that recall to be meaningful.")
+    @Option(names = "--limit", defaultValue = "" + Benchmark.Config.DEFAULT_LIMIT)
     private int limit = Benchmark.Config.DEFAULT_LIMIT;
 
-    @Option(
-            names = "--warmup",
-            defaultValue = "" + Benchmark.Config.DEFAULT_WARMUP_QUERIES,
-            description = "Queries each method answers before any is measured (default: ${DEFAULT-VALUE}). They are"
-                    + " queries that are not measured when --queries leaves some out, the first measured ones"
-                    + " otherwise. Raise it to bring the page cache to a steady state when the index does not fit in"
-                    + " memory.")
+    @Option(names = "--warmup", defaultValue = "" + Benchmark.Config.DEFAULT_WARMUP_QUERIES)
     private int warmup = Benchmark.Config.DEFAULT_WARMUP_QUERIES;
 
-    @Option(
-            names = "--sweep",
-            description = "Run each method over a grid of its own parameters (HNSW and RRF candidate count, LADR seed"
-                    + " count and expansion width) instead of its defaults, to compare quality/latency curves.")
+    @Option(names = "--sweep")
     private boolean sweep;
 
-    @Option(
-            names = "--methods",
-            split = ",",
-            paramLabel = "<method>",
-            description = "Run only these methods, comma-separated, among ${COMPLETION-CANDIDATES} (default: all)."
-                    + " Only the corpora they need are opened, so each method can be measured in its own JVM, with its"
-                    + " own page cache.")
+    @Option(names = "--methods", split = ",", paramLabel = "<method>")
     private @Nullable List<RetrieverStrategy> methods;
 
-    @Option(names = "--csv", paramLabel = "<file>", description = "Also write the results to this CSV file.")
+    @Option(names = "--csv", paramLabel = "<file>")
     private @Nullable Path csvFile;
 
     @Override

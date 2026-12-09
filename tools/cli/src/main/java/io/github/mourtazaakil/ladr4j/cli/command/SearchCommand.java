@@ -26,11 +26,7 @@ import picocli.CommandLine.Parameters;
 import picocli.CommandLine.Spec;
 
 /** Searches a corpus and prints the ranked hits: rank, score, id and the first line of the text. */
-@Command(
-        name = "search",
-        description = "Search a corpus and print the best passages.",
-        mixinStandardHelpOptions = true,
-        versionProvider = VersionProvider.class)
+@Command(name = "search", mixinStandardHelpOptions = true, versionProvider = VersionProvider.class)
 public final class SearchCommand implements Callable<Integer> {
 
     SearchCommand() {}
@@ -52,20 +48,13 @@ public final class SearchCommand implements Callable<Integer> {
     @Mixin
     private final RetrieverOptions retrieverOptions = new RetrieverOptions();
 
-    @Option(
-            names = "--limit",
-            defaultValue = "" + DEFAULT_LIMIT,
-            description = "Maximum number of passages to print (default: ${DEFAULT-VALUE}).")
+    @Option(names = "--limit", defaultValue = "" + DEFAULT_LIMIT)
     private int limit = DEFAULT_LIMIT;
 
-    @Option(
-            names = "--filter",
-            paramLabel = "<key=value>",
-            description = "Keep only the documents whose metadata has this value; repeat the option to add conditions:"
-                    + " several values for the same key accept any of them, different keys must all match.")
+    @Option(names = "--filter", paramLabel = "<key=value>")
     private List<String> filters = List.of();
 
-    @Parameters(paramLabel = "<query>", arity = "1..*", description = "What to look for, in natural language.")
+    @Parameters(paramLabel = "<query>", arity = "1..*", descriptionKey = "query")
     private List<String> query = List.of();
 
     @Override

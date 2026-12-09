@@ -9,7 +9,9 @@ import io.github.mourtazaakil.ladr4j.cli.command.IndexCommand;
 import io.github.mourtazaakil.ladr4j.cli.command.SearchCommand;
 import io.github.mourtazaakil.ladr4j.cli.command.ServeCommand;
 import io.github.mourtazaakil.ladr4j.cli.command.VersionProvider;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.ResourceBundle;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.ParseResult;
@@ -17,11 +19,13 @@ import picocli.CommandLine.ParseResult;
 /** The {@code ladr4j} command: groups the subcommands of the command-line tool. */
 @Command(
         name = "ladr4j",
-        description = "Lexically-accelerated dense retrieval on Apache Lucene.",
         mixinStandardHelpOptions = true,
         versionProvider = VersionProvider.class,
         subcommands = {IndexCommand.class, SearchCommand.class, ServeCommand.class, BenchCommand.class})
 public final class Ladr4jCommand {
+
+    /** The help texts of every command and option, kept out of the code. */
+    private static final String HELP_BUNDLE = "ladr4j-cli";
 
     private Ladr4jCommand() {}
 
@@ -36,6 +40,7 @@ public final class Ladr4jCommand {
 
     static CommandLine commandLine() {
         return new CommandLine(new Ladr4jCommand())
+                .setResourceBundle(ResourceBundle.getBundle(HELP_BUNDLE, Locale.ROOT))
                 .setCaseInsensitiveEnumValuesAllowed(true)
                 .setExecutionExceptionHandler(Ladr4jCommand::report);
     }

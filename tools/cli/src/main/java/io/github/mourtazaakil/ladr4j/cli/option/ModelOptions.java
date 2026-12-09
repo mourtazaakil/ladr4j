@@ -19,16 +19,10 @@ public final class ModelOptions {
     private static final Model DEFAULT_MODEL = Model.MULTILINGUAL_E5_SMALL;
     private static final String DEFAULT_CACHE = "${user.home}/.cache/ladr4j";
 
-    @Option(
-            names = "--model",
-            description = "Embedding model, one of ${COMPLETION-CANDIDATES} (default: ${DEFAULT-VALUE}).")
+    @Option(names = "--model")
     private Model model = DEFAULT_MODEL;
 
-    @Option(
-            names = "--cache",
-            defaultValue = DEFAULT_CACHE,
-            description = "Directory of downloaded models, and of the datasets and corpora that a command"
-                    + " keeps there (default: ${DEFAULT-VALUE}).")
+    @Option(names = "--cache", defaultValue = DEFAULT_CACHE)
     private Path cache = Path.of("");
 
     /**

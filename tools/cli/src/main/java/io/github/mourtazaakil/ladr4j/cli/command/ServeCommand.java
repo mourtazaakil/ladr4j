@@ -17,11 +17,7 @@ import picocli.CommandLine.Mixin;
  * Serves a corpus to MCP-capable agents over standard input and output, until the agent closes its end. Standard
  * output carries the protocol, so the command prints nothing else there; logs go to standard error.
  */
-@Command(
-        name = "serve",
-        description = "Serve a corpus to MCP-capable agents over standard input and output.",
-        mixinStandardHelpOptions = true,
-        versionProvider = VersionProvider.class)
+@Command(name = "serve", mixinStandardHelpOptions = true, versionProvider = VersionProvider.class)
 public final class ServeCommand implements Callable<Integer> {
 
     ServeCommand() {}
