@@ -45,7 +45,7 @@ import org.jspecify.annotations.Nullable;
  * topical: few documents have it, and they are about the same thing. Scoring the matches (BM25, or a
  * more-like-this query, which also pays to select its terms) found seeds that were no better for the quality of the
  * graph, and made the indexing of a corpus markedly slower. The measured quality of the graph was the same; see
- * {@code docs/architecture.md}.
+ * {@code docs/design.md}.
  *
  * <p>The known bias: postings list documents in index order, so a term that occurs in more documents than are read
  * yields the oldest linked documents first, not the most similar ones. The rarest terms are tried first, and a term is
