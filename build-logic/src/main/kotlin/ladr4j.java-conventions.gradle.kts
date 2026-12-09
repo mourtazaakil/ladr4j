@@ -59,6 +59,11 @@ tasks.named<Javadoc>("javadoc") {
     }
 }
 
+tasks.named<Jar>("jar") {
+    // Lets a module report its own version at runtime (Package.getImplementationVersion).
+    manifest.attributes("Implementation-Version" to project.version)
+}
+
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
     jvmArgs(Ladr4jBuild.VECTOR_MODULE_OPTION)

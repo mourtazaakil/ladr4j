@@ -7,9 +7,12 @@ internal object Ladr4jBuild {
     /** Source file encoding. */
     const val ENCODING = "UTF-8"
 
+    /** Handle of the project author, also the owner of the repository. */
+    const val DEVELOPER_ID = "mourtazaakil"
+
     /** Header that every Java source file starts with. */
     const val LICENSE_HEADER = """/*
- * Copyright 2026 mourtazaakil
+ * Copyright 2026 $DEVELOPER_ID
  * SPDX-License-Identifier: Apache-2.0
  */
 """
