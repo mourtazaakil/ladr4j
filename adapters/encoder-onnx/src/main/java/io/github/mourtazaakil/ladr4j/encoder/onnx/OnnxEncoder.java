@@ -283,18 +283,15 @@ public final class OnnxEncoder implements Encoder, AutoCloseable {
     }
 
     private float[][] encodeBatch(String[] texts) {
-        Inference.TokenVectors tokens = inference.run(texts);
-        if (tokens.dimension() != dimension) {
-            throw new IllegalStateException("the model produced vectors of " + tokens.dimension() + " components, but "
-                    + dimension + " were expected");
-        }
-        float[][] vectors = new float[texts.length][];
-        for (int item = 0; item < vectors.length; item++) {
-            float[] vector = tokens.pool(config.pooling(), item);
+        float[][] vectors = inference.run(texts, config.pooling());
+        for (float[] vector : vectors) {
+            if (vector.length != dimension) {
+                throw new IllegalStateException("the model produced vectors of " + vector.length + " components, but "
+                        + dimension + " were expected");
+            }
             if (config.normalize()) {
                 Embeddings.normalize(vector);
             }
-            vectors[item] = vector;
         }
         return vectors;
     }

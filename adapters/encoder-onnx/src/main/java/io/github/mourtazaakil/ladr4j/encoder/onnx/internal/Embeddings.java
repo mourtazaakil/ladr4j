@@ -5,7 +5,7 @@
 package io.github.mourtazaakil.ladr4j.encoder.onnx.internal;
 
 import io.github.mourtazaakil.ladr4j.encoder.onnx.Pooling;
-import java.util.Arrays;
+import java.nio.FloatBuffer;
 
 /** Turns the token vectors that a model produces into text vectors. Works on primitive arrays only. */
 public final class Embeddings {
@@ -16,7 +16,7 @@ public final class Embeddings {
      * Combines the token vectors of one text of a batch into one vector.
      *
      * @param pooling how to combine the token vectors
-     * @param hidden the token vectors of the whole batch, flattened in the order batch item, token, component
+     * @param hidden the token vectors of the whole batch, read with absolute gets, flattened in the order batch item, token, component
      * @param attentionMask the attention mask of the whole batch, flattened in the order batch item, token; a token is
      *     real when its entry is not {@code 0}, and padding otherwise
      * @param item the index of the text in the batch
@@ -26,10 +26,14 @@ public final class Embeddings {
      *     no real token
      */
     public static float[] pool(
-            Pooling pooling, float[] hidden, long[] attentionMask, int item, int sequenceLength, int dimension) {
+            Pooling pooling, FloatBuffer hidden, long[] attentionMask, int item, int sequenceLength, int dimension) {
         int firstToken = item * sequenceLength;
         return switch (pooling) {
-            case CLS -> Arrays.copyOfRange(hidden, firstToken * dimension, (firstToken + 1) * dimension);
+            case CLS -> {
+                var first = new float[dimension];
+                hidden.get(firstToken * dimension, first);
+                yield first;
+            }
             case MEAN -> mean(hidden, attentionMask, firstToken, sequenceLength, dimension);
         };
     }
@@ -54,7 +58,7 @@ public final class Embeddings {
     }
 
     private static float[] mean(
-            float[] hidden, long[] attentionMask, int firstToken, int sequenceLength, int dimension) {
+            FloatBuffer hidden, long[] attentionMask, int firstToken, int sequenceLength, int dimension) {
         float[] sum = new float[dimension];
         int realTokens = 0;
         for (int token = firstToken; token < firstToken + sequenceLength; token++) {
@@ -64,7 +68,7 @@ public final class Embeddings {
             realTokens++;
             int offset = token * dimension;
             for (int component = 0; component < dimension; component++) {
-                sum[component] += hidden[offset + component];
+                sum[component] += hidden.get(offset + component);
             }
         }
         if (realTokens > 0) {

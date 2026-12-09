@@ -27,7 +27,7 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Tokenizes texts and runs them through an ONNX Runtime session; the token vectors are pooled by the caller.
+ * Tokenizes texts, runs them through an ONNX Runtime session and pools the token vectors of each text.
  *
  * <p>Safe for concurrent use, except that {@link #close()} must not race with {@link #run}.
  */
@@ -61,9 +61,8 @@ public final class Inference implements AutoCloseable {
         this.tokenTypeIdsRequired = session.getInputNames().contains(TOKEN_TYPE_IDS);
         int declaredDimension =
                 declaredDimension(Objects.requireNonNull(session.getOutputInfo().get(outputName)));
-        this.dimension = declaredDimension > 0
-                ? declaredDimension
-                : run(new String[] {PROBE_TEXT}).dimension();
+        this.dimension =
+                declaredDimension > 0 ? declaredDimension : run(new String[] {PROBE_TEXT}, Pooling.CLS)[0].length;
     }
 
     /**
@@ -106,10 +105,11 @@ public final class Inference implements AutoCloseable {
      * Tokenizes, pads and runs one batch.
      *
      * @param texts the texts of the batch
-     * @return the token vectors of the batch
+     * @param pooling how to combine the token vectors of a text
+     * @return one new vector per text, with {@link #dimension()} components
      * @throws IllegalStateException if this inference is closed or ONNX Runtime fails
      */
-    public TokenVectors run(String[] texts) {
+    public float[][] run(String[] texts, Pooling pooling) {
         if (closed) {
             throw new IllegalStateException("the encoder is closed");
         }
@@ -132,7 +132,7 @@ public final class Inference implements AutoCloseable {
                 System.arraycopy(encodings[item].getTypeIds(), 0, typeIds, offset, itemIds.length);
             }
         }
-        return infer(ids, mask, typeIds, batchSize, sequenceLength);
+        return infer(ids, mask, typeIds, batchSize, sequenceLength, pooling);
     }
 
     /** Releases the session and the tokenizer; closing twice has no effect. */
@@ -150,7 +150,8 @@ public final class Inference implements AutoCloseable {
         }
     }
 
-    private TokenVectors infer(long[] ids, long[] mask, long[] typeIds, int batchSize, int sequenceLength) {
+    private float[][] infer(
+            long[] ids, long[] mask, long[] typeIds, int batchSize, int sequenceLength, Pooling pooling) {
         long[] shape = {batchSize, sequenceLength};
         Map<String, OnnxTensor> inputs = new HashMap<>();
         try {
@@ -164,21 +165,23 @@ public final class Inference implements AutoCloseable {
                 if (!(output instanceof OnnxTensor tensor)) {
                     throw new IllegalStateException("the first model output is not a tensor: " + output);
                 }
-                FloatBuffer buffer = tensor.getFloatBuffer();
-                float[] hidden = new float[buffer.remaining()];
-                buffer.get(hidden);
-                long[] outputShape = tensor.getInfo().getShape();
-                int outputDimension = Math.toIntExact(outputShape[OUTPUT_RANK - 1]);
-                if (hidden.length != batchSize * sequenceLength * outputDimension) {
+                // Pooled while the result is open, from the native buffer: no copy of the whole output.
+                FloatBuffer hidden = tensor.getFloatBuffer();
+                int outputDimension = Math.toIntExact(tensor.getInfo().getShape()[OUTPUT_RANK - 1]);
+                if (hidden.remaining() != batchSize * sequenceLength * outputDimension) {
                     throw new IllegalStateException(String.format(
                             Locale.ROOT,
                             "the model output has %d values, expected %d texts x %d tokens x %d components",
-                            hidden.length,
+                            hidden.remaining(),
                             batchSize,
                             sequenceLength,
                             outputDimension));
                 }
-                return new TokenVectors(hidden, mask, sequenceLength, outputDimension);
+                float[][] vectors = new float[batchSize][];
+                for (int item = 0; item < batchSize; item++) {
+                    vectors[item] = Embeddings.pool(pooling, hidden, mask, item, sequenceLength, outputDimension);
+                }
+                return vectors;
             }
         } catch (OrtException e) {
             throw new IllegalStateException("ONNX Runtime inference failed", e);
@@ -221,46 +224,6 @@ public final class Inference implements AutoCloseable {
             } catch (OrtException ignored) {
                 // The original failure matters more than a failure to release the half-opened session.
             }
-        }
-    }
-
-    /**
-     * The token vectors of a batch. The arrays are held as-is, without copies: they never leave this package.
-     *
-     * <p>A token is real when its attention mask entry is not {@code 0}, and padding otherwise.
-     */
-    public static final class TokenVectors {
-
-        private final float[] hidden; // batch item, token, component
-        private final long[] mask; // batch item, token
-        private final int sequenceLength; // tokens of every text, padding included
-        private final int dimension;
-
-        private TokenVectors(float[] hidden, long[] mask, int sequenceLength, int dimension) {
-            this.hidden = hidden;
-            this.mask = mask;
-            this.sequenceLength = sequenceLength;
-            this.dimension = dimension;
-        }
-
-        /**
-         * Returns the number of components of a token vector.
-         *
-         * @return the dimension of the output
-         */
-        public int dimension() {
-            return dimension;
-        }
-
-        /**
-         * Combines the token vectors of one text of the batch into one vector.
-         *
-         * @param pooling how to combine the token vectors
-         * @param item the index of the text in the batch
-         * @return a new vector with {@link #dimension()} components
-         */
-        public float[] pool(Pooling pooling, int item) {
-            return Embeddings.pool(pooling, hidden, mask, item, sequenceLength, dimension);
         }
     }
 }
