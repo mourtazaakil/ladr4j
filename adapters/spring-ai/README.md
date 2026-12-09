@@ -49,6 +49,25 @@ try (Corpus corpus = Corpus.open(path, Corpus.Config.of(SpringAiEncoder.of(embed
 }
 ```
 
+## Mapping
+
+Each hit becomes a Spring AI `Document` with the id, the text and the metadata of the `ladr4j` document, and the score
+of the hit in `Document.getScore()`. Documents are ordered most relevant first. Scores are comparable within one query
+only; their scale depends on the retriever, which is why there is no similarity threshold option.
+
+## Configuration
+
+| Factory | Meaning |
+|---|---|
+| `Ladr4jDocumentRetriever.of(retriever)` | at most `DEFAULT_LIMIT` (4) documents per query |
+| `Ladr4jDocumentRetriever.of(retriever, limit)` | at most `limit` documents per query |
+| `SpringAiEncoder.of(model)` | compares vectors with `DEFAULT_SIMILARITY` (`COSINE`) |
+| `SpringAiEncoder.of(model, similarity)` | compares vectors with `similarity` |
+
+Spring AI does not say whether an embedding model returns unit-length vectors, so the encoder defaults to cosine
+similarity. Pass `VectorSimilarityFunction.DOT_PRODUCT` when the model normalizes its output: it is faster and ranks the
+same. The similarity is fixed when a corpus is created. Queries and passages are embedded the same way.
+
 ## Auto-configuration
 
 `Ladr4jAutoConfiguration` is active when `ladr4j.corpus.path` is set. It defines the following beans, each only if the
@@ -80,14 +99,6 @@ Invalid values fail the startup. A retriever parameter that is unset keeps the d
 defined by the `Config.defaults()` of its `ladr4j-core` class; parameters of a strategy other than the chosen one are
 ignored. The properties provide no IDE completion metadata.
 
-## Mapping
-
-Each hit becomes a Spring AI `Document` with the id, the text and the metadata of the `ladr4j` document, and the score
-of the hit in `Document.getScore()`. Documents are ordered most relevant first. Scores are comparable within one query
-only; their scale depends on the retriever, which is why there is no similarity threshold option.
-
 ## Limits
 
-`SpringAiEncoder.of(model)` compares vectors with cosine similarity, because Spring AI does not say whether a model
-normalizes its output; pass `VectorSimilarityFunction.DOT_PRODUCT` to `of(model, similarity)` when it does. Queries and
-passages are embedded the same way. All classes are thread-safe if the wrapped retriever and embedding model are.
+All classes are thread-safe if the wrapped retriever and embedding model are.
