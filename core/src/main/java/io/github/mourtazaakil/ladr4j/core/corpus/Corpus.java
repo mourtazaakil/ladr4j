@@ -24,8 +24,6 @@ import org.apache.lucene.analysis.standard.StandardAnalyzer;
  * A collection of {@link Document}s stored on disk, with everything LADR needs to search it: a BM25 index, the document
  * vectors, and, as {@link Config#vectorIndexes() configured}, a graph of nearest neighbors and Lucene's HNSW index.
  *
- * <p>Typical use:
- *
  * <pre>{@code
  * try (Corpus corpus = Corpus.open(path, Corpus.Config.of(encoder))) {
  *     corpus.add(documents);
@@ -34,14 +32,10 @@ import org.apache.lucene.analysis.standard.StandardAnalyzer;
  * }
  * }</pre>
  *
- * <p><b>Visibility.</b> Changes are visible to retrievers as soon as {@link #add} or {@link #delete} returns. They
- * are durable once {@link #commit} returns; {@link #close} commits pending changes. A crash loses the changes made since
- * the last commit and nothing else.
- *
- * <p><b>Thread-safety.</b> All methods are thread-safe. Writes are serialized; retrievals run concurrently with each
- * other and with writes.
- *
- * <p>Only one {@code Corpus} may have a given directory open at a time, in any process: Lucene's write lock enforces it.
+ * <p>Changes are visible to retrievers once {@link #add} or {@link #delete} returns, and durable once {@link #commit}
+ * or {@link #close} returns; a crash loses only the changes since the last commit. Thread-safe: writes are serialized,
+ * retrievals run concurrently with each other and with writes. Only one {@code Corpus} may open a directory at a time,
+ * in any process.
  */
 public final class Corpus implements AutoCloseable {
 
@@ -61,9 +55,8 @@ public final class Corpus implements AutoCloseable {
      * @param path the directory of the corpus
      * @param config the configuration
      * @return the open corpus
-     * @throws IllegalStateException if the directory holds a corpus created with another vector dimension, similarity,
-     *     graph degree (when it keeps a neighbor graph) or set of vector indexes, or holds something that is not a
-     *     corpus
+     * @throws IllegalStateException if the directory holds something other than a corpus with the same dimension,
+     *     similarity, graph degree and vector indexes
      * @throws UncheckedIOException if the directory cannot be read or written, or the corpus is open elsewhere
      */
     public static Corpus open(Path path, Config config) {
@@ -91,11 +84,9 @@ public final class Corpus implements AutoCloseable {
     }
 
     /**
-     * Adds documents, replacing those with the same id.
+     * Adds documents, replacing those with the same id; many documents per call is much faster than one by one.
      *
-     * <p>The documents are encoded in batches of {@link Config#encodingBatchSize()}, before any lock is taken, then
-     * indexed and, if the corpus keeps a neighbor graph, inserted into it. Adding many documents per call is much
-     * faster than adding them one by one.
+     * <p>Documents are encoded in batches of {@link Config#encodingBatchSize()} before any lock is taken.
      *
      * @param documents the documents to add
      * @throws IllegalStateException if the encoder returns vectors of the wrong number or dimension
@@ -118,12 +109,10 @@ public final class Corpus implements AutoCloseable {
     }
 
     /**
-     * Recomputes the neighbor list of every document, in parallel, as if the documents were inserted again in ordinal
-     * order, and removes deleted documents from the graph.
+     * Recomputes every neighbor list in parallel and drops deleted documents from the graph.
      *
-     * <p>The graph is maintained incrementally as documents are added; rebuilding it is useful after a bulk import or
-     * many deletions, when lists may hold neighbors that later documents would have displaced. Retrievals running
-     * meanwhile see each list either before or after its update. The new graph is durable after the next commit.
+     * <p>Useful after a bulk import or many deletions; retrievals running meanwhile see each list before or after its
+     * update. The new graph is durable after the next commit.
      *
      * @throws IllegalStateException if the corpus keeps no {@linkplain VectorIndex#NEIGHBOR_GRAPH neighbor graph}
      * @throws UncheckedIOException if the index cannot be read
@@ -142,15 +131,11 @@ public final class Corpus implements AutoCloseable {
     }
 
     /**
-     * Merges the index into a single segment and commits, which includes every change since the last commit.
+     * Merges the index into a single segment, which searches faster, and commits.
      *
-     * <p>Searching one segment is faster than searching several, notably with the HNSW retrievers. The merge is
-     * <b>expensive</b>: it rewrites the whole index, needs disk space for a second copy, rebuilds the HNSW graph if
-     * {@link VectorIndex#HNSW} is enabled, and drops deleted documents. Use it on a mostly-read corpus, for example
-     * after a bulk import, not after every update.
-     *
-     * <p>Ordinals and the neighbor graph are not affected. Retrievals running meanwhile keep their segments and see the
-     * merged index once it is ready; writes wait for the merge.
+     * <p>The merge is expensive: it rewrites the whole index, needs disk space for a second copy and rebuilds the HNSW
+     * graph, so use it on a mostly-read corpus, after a bulk import. The neighbor graph is kept; writes wait for the
+     * merge.
      *
      * @throws UncheckedIOException if the index cannot be rewritten or the corpus cannot be written
      */
@@ -169,19 +154,13 @@ public final class Corpus implements AutoCloseable {
     }
 
     /**
-     * The configuration of a corpus.
-     *
-     * <p>The encoder's dimension and similarity, the vector indexes and, if there is a neighbor graph, its degree are
-     * fixed when the corpus is created: reopening it with different values fails.
+     * The configuration of a corpus; the encoder's dimension and similarity, the vector indexes and the graph degree
+     * are fixed when the corpus is created.
      *
      * @param encoder the encoder that turns documents and queries into vectors; owned by the caller
      * @param graphDegree the maximum number of neighbors per document in the graph; higher improves LADR's recall at the
-     *     cost of memory ({@code 4 * (graphDegree + 1)} bytes per document) and indexing time; ignored without
-     *     {@link VectorIndex#NEIGHBOR_GRAPH}
-     * @param vectorIndexes the vector indexes the corpus maintains, never empty; without {@link VectorIndex#HNSW}
-     *     vectors are stored flat, as raw values with no graph, which makes indexing and merging much cheaper; without
-     *     {@link VectorIndex#NEIGHBOR_GRAPH} the corpus keeps no neighbor graph, spends no time linking documents and
-     *     writes no graph file; the set is copied and unmodifiable
+     *     cost of {@code 4 * (graphDegree + 1)} bytes per document and indexing time
+     * @param vectorIndexes the vector indexes the corpus maintains, not empty; each one omitted makes indexing cheaper
      * @param encodingBatchSize the number of documents encoded per call to the encoder
      * @param analyzer the analyzer of the BM25 index
      * @param openTelemetry where spans and metrics are sent; without an OpenTelemetry SDK, nothing is recorded
@@ -223,11 +202,8 @@ public final class Corpus implements AutoCloseable {
         }
 
         /**
-         * Creates a configuration with default values: a graph degree of {@value #DEFAULT_GRAPH_DEGREE}, the neighbor
-         * graph as only vector index, batches of {@value #DEFAULT_ENCODING_BATCH_SIZE} documents, Lucene's
-         * {@link StandardAnalyzer}, and the global OpenTelemetry instance if one is registered, as the OpenTelemetry
-         * Java agent does, or a no-op instance otherwise. It never registers a global instance itself; pass an
-         * application's instance, such as the one Spring Boot creates, with {@link #withOpenTelemetry(OpenTelemetry)}.
+         * Creates a configuration with the {@code DEFAULT_*} values, Lucene's {@link StandardAnalyzer} and the global
+         * OpenTelemetry instance, or a no-op one if none is registered.
          *
          * @param encoder the encoder
          * @return the configuration

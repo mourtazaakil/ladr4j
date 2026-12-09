@@ -15,17 +15,8 @@ import org.apache.lucene.analysis.Analyzer;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Builds and updates the neighbor graph, by self-insertion: the graph links its own new documents, without Lucene's
- * HNSW index.
- *
- * <p>Documents are inserted in sub-batches of {@value #SUB_BATCH_SIZE}, so that a sub-batch sees the previous ones fully
- * linked and the memory needed does not depend on how many documents one call inserts. For each document of a
- * sub-batch, a {@link CandidateSearch} finds its neighbors in parallel: lexical seeds from the postings of its rarest
- * terms, an exploration of the graph from them, and an exact comparison with the rest of the sub-batch. The lists are
- * then set, and each new document is offered, by the writer thread, to each of its neighbors: it joins their list if
- * it is closer than their farthest neighbor, or if their list is not full. A similarity function is symmetric, so the score of an offer is already known;
- * only an accepted offer reads vectors, to re-rank the list. Lists are re-ranked on every accepted offer, so neighbors
- * whose document was deleted sink to the end and are evicted first.
+ * Links new documents into the neighbor graph by self-insertion, in sub-batches of {@value #SUB_BATCH_SIZE}; see
+ * {@code docs/design.md}.
  */
 public final class NeighborGraphUpdater {
 
@@ -44,14 +35,10 @@ public final class NeighborGraphUpdater {
     private NeighborGraphUpdater() {}
 
     /**
-     * Inserts documents into the graph of a snapshot that already contains them.
-     *
-     * <p>The neighbors of the new documents are searched in parallel, on the common fork-join pool; the graph is then
-     * updated by the calling thread, which must be the only writer. A document that is no longer live, because a later
-     * one replaced or deleted it, is given an empty list.
+     * Inserts documents that the snapshot already contains, searching in parallel and updating on the calling writer thread.
      *
      * @param snapshot a snapshot that contains the documents
-     * @param analyzer the analyzer of the corpus, with which the text of a document is analyzed to find lexical seeds
+     * @param analyzer the analyzer of the corpus
      * @param firstOrdinal the ordinal of the first document to insert
      * @param count the number of consecutive ordinals to insert
      * @throws IOException if the index cannot be read
@@ -66,12 +53,7 @@ public final class NeighborGraphUpdater {
     }
 
     /**
-     * Recomputes the neighbor list of every document of a snapshot: every live ordinal is inserted again, in ordinal
-     * order, as if the graph were empty. Deleted documents get an empty list and disappear from the lists of the
-     * others.
-     *
-     * <p>A list that is not rebuilt yet keeps its previous content, which concurrent readers may still use, and is
-     * never read by the rebuild itself: a document only sees the documents inserted before it.
+     * Reinserts every live ordinal in order, as into an empty graph; readers see old lists until they are replaced.
      *
      * @param snapshot the snapshot whose graph is rebuilt
      * @param analyzer the analyzer of the corpus

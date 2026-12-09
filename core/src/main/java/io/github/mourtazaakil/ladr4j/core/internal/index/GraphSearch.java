@@ -12,14 +12,10 @@ import org.apache.lucene.util.SparseFixedBitSet;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The state of one search through the neighbor graph, for one target vector: the documents visited so far and the best
- * ones among them.
+ * One search through the neighbor graph for one target vector, at query and indexing time: the documents visited and
+ * the best ones; each document is scored at most once, in bulk.
  *
- * <p>Each document is scored at most once, in bulk. Memory is proportional to the number of documents visited, not to
- * the size of the corpus. The search is the one LADR uses at query time and the one that links a new document to its
- * neighbors at indexing time: the caller visits the seeds, then {@linkplain #expand expands} the best documents found.
- *
- * <p>Not thread-safe: one instance per search, bound to the thread of the {@link VectorReader} it was created with.
+ * <p>Not thread-safe: one instance per search, on the thread of its {@link VectorReader}.
  */
 public final class GraphSearch {
 
@@ -53,17 +49,15 @@ public final class GraphSearch {
     }
 
     /**
-     * Starts a search.
+     * Starts a search, with no document visited.
      *
      * @param snapshot the snapshot to search
      * @param vectors the vector reader of the calling thread
-     * @param target the vector the documents are compared to, which must not be modified during the search
-     * @param accepted the Lucene document ids of the documents that may be visited, or {@code null} if every document
-     *     may be; a rejected document is neither scored nor expanded, so the search stays among accepted documents
-     * @param ordinalBound the number of ordinals the search knows: documents with an ordinal at or above it are ignored,
-     *     as if they were not in the corpus
-     * @param capacity the number of best documents kept, strictly positive
-     * @return the search, with no document visited
+     * @param target the vector the documents are compared to, not modified during the search
+     * @param accepted the Lucene document ids that may be visited, or {@code null} for all
+     * @param ordinalBound the number of ordinals the search knows; higher ordinals are ignored
+     * @param capacity the number of best documents kept, positive
+     * @return the search
      */
     public static GraphSearch of(
             Snapshot snapshot,
@@ -88,12 +82,10 @@ public final class GraphSearch {
     }
 
     /**
-     * Queues a document for scoring, unless it was visited already, is unknown to the search, or is rejected by the
-     * filter. Queued documents are scored when a batch is complete, by {@link #flush()}, {@link #visitNeighbors} or
-     * {@link #expand}.
+     * Queues a document for bulk scoring unless it was visited, is unknown or is rejected by the filter.
      *
      * @param ordinal the ordinal of the document
-     * @return {@code true} if the document was queued, {@code false} if it was skipped
+     * @return whether the document was queued
      * @throws IOException if a vector cannot be read
      */
     public boolean visit(int ordinal) throws IOException {
@@ -129,15 +121,11 @@ public final class GraphSearch {
     }
 
     /**
-     * Visits documents evenly spread over the first {@code bound} ordinals, the same ones whatever the target: a
-     * deterministic starting point when nothing better is known, such as lexical matches or an entry point. The
-     * ordinals are cut into {@code count} consecutive ranges of nearly equal size, and each range contributes its first
-     * document that is neither deleted nor rejected by the filter, so that a selective filter does not leave the
-     * search without a start while some range holds an accepted document.
+     * Visits the first accepted live document of each of {@code count} equal ranges of {@code [0, bound)}.
      *
-     * @param count the number of ranges, hence the most ordinals to pick; at most {@code bound} are
-     * @param bound the picks are spread over the ordinals {@code 0} to {@code bound - 1}
-     * @return the ordinals that were queued for scoring, in increasing order
+     * @param count the number of ranges
+     * @param bound the number of ordinals spread over
+     * @return the queued ordinals, in increasing order
      * @throws IOException if a vector cannot be read
      */
     public int[] visitSpread(int count, int bound) throws IOException {
@@ -171,12 +159,10 @@ public final class GraphSearch {
     }
 
     /**
-     * Expands the best documents found so far, round after round: each round visits the neighbors of the {@code width}
-     * best documents that were not expanded yet. It stops when all of these have been expanded, or after
-     * {@code maxIterations} rounds.
+     * Expands the {@code width} best unexpanded documents per round until none is left or {@code maxIterations} rounds ran.
      *
      * @param width the number of best documents considered in each round
-     * @param maxIterations the maximum number of rounds, which bounds the cost of a difficult search
+     * @param maxIterations the maximum number of rounds
      * @return the number of rounds performed
      * @throws IOException if a vector cannot be read
      */

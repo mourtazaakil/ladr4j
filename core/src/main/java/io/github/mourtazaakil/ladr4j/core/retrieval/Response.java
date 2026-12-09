@@ -33,9 +33,8 @@ public record Response(List<Hit> hits, Statistics statistics) {
      * @param scored the number of documents whose vector was compared to the query vector
      * @param iterations the number of graph exploration rounds
      * @param duration the time spent, including query encoding and the loading of the stored documents of the hits
-     * @param searchDuration the part of {@code duration} spent before the stored documents of the hits were loaded:
-     *     query encoding, candidate search and ranking. It makes retrievers comparable when what they return differs
-     *     in size or when the store is slow; it is never longer than {@code duration}
+     * @param searchDuration the part of {@code duration} before the stored documents of the hits were loaded, which
+     *     compares retrievers independently of the size of what they return
      */
     public record Statistics(int seeds, int scored, int iterations, Duration duration, Duration searchDuration) {
 

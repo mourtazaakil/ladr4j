@@ -14,9 +14,7 @@ import java.util.Set;
 /**
  * A condition on the metadata of documents. A retriever given a filter returns only the documents it accepts.
  *
- * <p>Values are compared exactly, as strings, as they were given in {@link Document#metadata()}. A document without the
- * key is not accepted. BM25 and HNSW search hand the filter to Lucene; exact search and LADR evaluate it once per
- * request into a bit set and check each candidate against it.
+ * <p>Values are compared exactly with {@link Document#metadata()}; a document without the key is not accepted.
  *
  * <pre>{@code
  * Filter filter = Filter.allOf(Filter.equal("tenant", "acme"), Filter.anyOf("lang", List.of("en", "fr")));

@@ -10,10 +10,8 @@ import java.util.Map;
 /**
  * A passage of text that a corpus indexes and a retriever returns.
  *
- * <p>The id identifies the document in its corpus: adding a document with an id that is already present replaces the
- * existing one. Metadata is stored with the document and can be used to filter results. In
- * retrieval-augmented generation, a document is usually a chunk of a larger source, and its metadata points back to
- * that source.
+ * <p>Adding a document whose id is already present replaces the existing one. Metadata can filter results and, for a
+ * chunk of a larger source, point back to that source.
  *
  * @param id the identifier of the document in its corpus, not blank
  * @param text the text that is indexed for BM25 and encoded into a vector, not blank

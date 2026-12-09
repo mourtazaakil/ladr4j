@@ -26,34 +26,10 @@ import org.apache.lucene.util.Bits;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Finds the neighbors of the new documents of one sub-batch, one document at a time, without Lucene's HNSW index.
+ * Finds the neighbors of the new documents of one sub-batch: lexical seeds, graph exploration, then an exact join
+ * with the rest of the sub-batch; see {@code docs/design.md}.
  *
- * <p>For a new document, the search has three steps:
- *
- * <ol>
- *   <li>The lexical seeds: documents already linked that share one of the rarest terms of the document's text, found
- *       by walking the postings of those terms, without scoring. When no term leads to a linked document, the seeds
- *       are a deterministic spread of the linked documents instead, so that every document gets neighbors.
- *   <li>The adaptive graph exploration from the seeds, as LADR does at query time, with the document's own vector.
- *   <li>The exact join with the rest of the sub-batch: documents of one sub-batch are not linked yet, so no path of the
- *       graph leads from one to another, and each is compared to all the others.
- * </ol>
- *
- * <p>Why the lexical seeds need no ranking: they only have to land in the right region of the vector space, and the
- * exploration of step 2, which scores every candidate with the document's own vector, does the ranking. Any linked
- * document that shares a rare term with the new one is a good enough starting point, because a rare term is
- * topical: few documents have it, and they are about the same thing. Scoring the matches (BM25, or a
- * more-like-this query, which also pays to select its terms) found seeds that were no better for the quality of the
- * graph, and made the indexing of a corpus markedly slower. The measured quality of the graph was the same; see
- * {@code docs/design.md}.
- *
- * <p>The known bias: postings list documents in index order, so a term that occurs in more documents than are read
- * yields the oldest linked documents first, not the most similar ones. The rarest terms are tried first, and a term is
- * read only up to {@value #MAX_POSTINGS_PER_TERM} postings, so the bias only matters for terms that are not rare; the
- * exploration and the later offers from newer documents compensate for it.
- *
- * <p>The neighbors of a document are the best candidates of the three steps, without the document itself. Not
- * thread-safe: one instance per task, as it holds a {@link VectorReader} and a {@link StoredFields}.
+ * <p>Not thread-safe: one instance per task.
  */
 final class CandidateSearch {
 

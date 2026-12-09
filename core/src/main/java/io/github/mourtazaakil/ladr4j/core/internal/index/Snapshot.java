@@ -190,11 +190,7 @@ public final class Snapshot {
     }
 
     /**
-     * Loads the stored fields of several documents.
-     *
-     * <p>The documents are read in increasing document id order through a single {@link StoredFields} instance, so that
-     * documents sharing a compressed block of the stored fields decompress it only once. The result is in the order of
-     * the argument, whatever the order in which the documents were read.
+     * Loads the stored fields of documents, reading them in id order through one {@link StoredFields}.
      *
      * @param docs the Lucene document ids, in any order
      * @return the documents, the i-th being the document {@code docs[i]}
