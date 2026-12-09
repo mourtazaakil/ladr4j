@@ -13,17 +13,15 @@ public final class Embeddings {
     private Embeddings() {}
 
     /**
-     * Combines the token vectors of one text of a batch into one vector.
+     * Pools the token vectors of one text of a batch into one new vector.
      *
      * @param pooling how to combine the token vectors
-     * @param hidden the token vectors of the whole batch, read with absolute gets, flattened in the order batch item, token, component
-     * @param attentionMask the attention mask of the whole batch, flattened in the order batch item, token; a token is
-     *     real when its entry is not {@code 0}, and padding otherwise
+     * @param hidden the batch's token vectors, flattened as item, token, component
+     * @param attentionMask the batch's attention mask, flattened as item, token; {@code 0} marks padding
      * @param item the index of the text in the batch
-     * @param sequenceLength the number of tokens of every text of the batch, padding included
+     * @param sequenceLength the number of tokens per text, padding included
      * @param dimension the number of components of a token vector
-     * @return a new vector with {@code dimension} components; the zero vector for {@link Pooling#MEAN} if the text has
-     *     no real token
+     * @return the vector; zero for {@link Pooling#MEAN} if the text has no real token
      */
     public static float[] pool(
             Pooling pooling, FloatBuffer hidden, long[] attentionMask, int item, int sequenceLength, int dimension) {

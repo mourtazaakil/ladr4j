@@ -22,9 +22,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 /**
  * The {@code ladr4j.*} properties of the auto-configuration.
  *
- * <p>Every property except {@code ladr4j.corpus.path} has a default, which is the default of the ladr4j class it
- * configures; the tuning parameters of the retriever strategies are unset by default and keep the default of the chosen
- * strategy. Invalid values fail the startup of the application.
+ * <p>Every property but {@code ladr4j.corpus.path} defaults to the default of the ladr4j class it configures. Invalid
+ * values fail the startup of the application.
  *
  * @param corpus the corpus
  * @param retriever the retriever
@@ -62,17 +61,14 @@ public record Ladr4jProperties(
     }
 
     /**
-     * The properties of the corpus, under {@code ladr4j.corpus}.
+     * The properties of the corpus, under {@code ladr4j.corpus}; similarity and vector indexes are fixed at creation.
      *
-     * @param path the directory of the corpus, created if it does not exist; the auto-configuration is active only when
-     *     it is set
-     * @param similarity the function that compares vectors, {@code COSINE} unless the embedding model is known to
-     *     normalize its vectors; fixed when the corpus is created. Ignored if the application defines its own
-     *     {@link io.github.mourtazaakil.ladr4j.core.corpus.Encoder} bean, which then decides the similarity
-     * @param graphDegree the maximum number of neighbors per document in the graph, see {@link Corpus.Config}
-     * @param vectorIndexes the vector indexes the corpus maintains, fixed when the corpus is created; unset or empty: the neighbor
-     *     graph alone, as {@link Corpus.Config#DEFAULT_VECTOR_INDEXES}. The {@code HNSW_DENSE} and {@code RRF_HYBRID}
-     *     strategies need {@code HNSW} among them, and the LADR strategies need {@code NEIGHBOR_GRAPH}
+     * @param path the directory of the corpus, created if absent; setting it activates the auto-configuration
+     * @param similarity the function that compares vectors; ignored if the application defines its own
+     *     {@link io.github.mourtazaakil.ladr4j.core.corpus.Encoder}
+     * @param graphDegree the maximum number of neighbors per document in the graph
+     * @param vectorIndexes the vector indexes the corpus maintains, {@link Corpus.Config#DEFAULT_VECTOR_INDEXES} if
+     *     empty; {@code HNSW_DENSE} and {@code RRF_HYBRID} need {@code HNSW}, the LADR strategies {@code NEIGHBOR_GRAPH}
      * @param encodingBatchSize the number of documents encoded per call to the embedding model
      */
     public record CorpusProperties(
@@ -95,22 +91,16 @@ public record Ladr4jProperties(
     }
 
     /**
-     * The properties of the retriever, under {@code ladr4j.retriever}. The parameters of a strategy other than the one
-     * chosen are ignored. Each tuning parameter that is not set keeps the default of the chosen strategy, see the
-     * {@code Config.defaults()} of the retriever.
+     * The properties of the retriever, under {@code ladr4j.retriever}; an unset tuning parameter keeps the default of
+     * the chosen strategy, and the parameters of other strategies are ignored.
      *
      * @param strategy how documents are retrieved, {@code ADAPTIVE_LADR} by default
      * @param limit the number of documents returned per query by the {@link Ladr4jDocumentRetriever}
-     * @param seedCount the number of BM25 results used as seeds, for the LADR strategies; unset: the default of the
-     *     chosen strategy
-     * @param expansionWidth the number of best documents whose neighbors are explored, for {@code ADAPTIVE_LADR};
-     *     unset: the default of the strategy
-     * @param maxIterations the maximum number of exploration rounds, for {@code ADAPTIVE_LADR}; unset: the default of
-     *     the strategy
-     * @param candidateCount the number of candidates per search, for {@code HNSW_DENSE} and {@code RRF_HYBRID}; unset:
-     *     the default of the chosen strategy
-     * @param rankConstant the constant of the reciprocal rank fusion, for {@code RRF_HYBRID}; unset: the default of the
-     *     strategy
+     * @param seedCount the number of BM25 results used as seeds, for the LADR strategies
+     * @param expansionWidth the number of best documents whose neighbors are explored, for {@code ADAPTIVE_LADR}
+     * @param maxIterations the maximum number of exploration rounds, for {@code ADAPTIVE_LADR}
+     * @param candidateCount the number of candidates per search, for {@code HNSW_DENSE} and {@code RRF_HYBRID}
+     * @param rankConstant the constant of the reciprocal rank fusion, for {@code RRF_HYBRID}
      */
     public record RetrieverProperties(
             Strategy strategy,

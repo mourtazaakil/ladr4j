@@ -20,19 +20,12 @@ import java.util.Objects;
 import org.apache.lucene.index.VectorSimilarityFunction;
 
 /**
- * Encodes text with a Hugging Face sentence-embedding model that runs locally, on the CPU, with ONNX Runtime.
+ * Encodes text locally, on the CPU, with a Hugging Face sentence-embedding model run by ONNX Runtime.
  *
- * <p>The tokenizer is the Hugging Face {@code tokenizers} library, read from the model's {@code tokenizer.json}. A text
- * is prefixed (see {@link Config#queryPrefix()} and {@link Config#passagePrefix()}), tokenized, truncated to
- * {@link Config#maxTokens()}, padded to the longest text of its batch, run through the model, pooled
- * ({@link Config#pooling()}) and optionally normalized to unit length ({@link Config#normalize()}).
- *
- * <p>The model must be an ONNX export whose first output holds one vector per token, shaped {@code [batch, tokens,
- * dimension]} with {@code float} elements, and whose inputs are {@code input_ids}, {@code attention_mask} and, if it
- * declares it, {@code token_type_ids}.
- *
- * <p>Models come from a local directory ({@link #open(Path, Config)}) or from a {@link Model} preset, which is
- * downloaded once, verified and cached ({@link #open(Model, Path)}).
+ * <p>A text gets its prefix, is tokenized with the model's {@value #TOKENIZER_FILE_NAME}, truncated to
+ * {@link Config#maxTokens()}, run through the model, pooled and optionally normalized. The model is an ONNX export with
+ * the inputs {@code input_ids}, {@code attention_mask} and optionally {@code token_type_ids}, whose first output is a
+ * {@code float [batch, tokens, dimension]} tensor.
  *
  * <p>Thread-safe; must not be closed while another thread is encoding.
  */
@@ -61,12 +54,11 @@ public final class OnnxEncoder implements Encoder, AutoCloseable {
      * @param normalize whether vectors are scaled to unit length
      * @param queryPrefix the text put in front of every query; empty for none
      * @param passagePrefix the text put in front of every passage; empty for none
-     * @param maxTokens the number of tokens, special tokens included, after which a text is truncated; strictly
-     *     positive
-     * @param batchSize the number of passages run through the model at once; strictly positive. Larger batches are
-     *     faster but use more memory, and a batch is padded to its longest text
+     * @param maxTokens the number of tokens, special tokens included, after which a text is truncated; positive
+     * @param batchSize the number of passages run through the model at once; positive, larger is faster but uses more
+     *     memory
      * @param similarity the function that compares the vectors; {@link VectorSimilarityFunction#DOT_PRODUCT} when
-     *     {@code normalize} is {@code true}, as it is then equivalent to cosine similarity and faster
+     *     {@code normalize} is {@code true}
      */
     public record Config(
             Pooling pooling,
@@ -171,8 +163,7 @@ public final class OnnxEncoder implements Encoder, AutoCloseable {
      * @return an encoder, to close after use
      * @throws NullPointerException if an argument is {@code null}
      * @throws UncheckedIOException if a file is missing or cannot be read
-     * @throws IllegalArgumentException if the model does not have the inputs and output described in the class
-     *     documentation
+     * @throws IllegalArgumentException if the model's inputs or output are not those described above
      * @throws IllegalStateException if ONNX Runtime rejects the model
      */
     public static OnnxEncoder open(Path modelDirectory, Config config) {
@@ -184,14 +175,10 @@ public final class OnnxEncoder implements Encoder, AutoCloseable {
     }
 
     /**
-     * Opens a {@linkplain Model preset}, downloading it into the default cache, {@code .cache/ladr4j/models} in the
-     * user's home directory, if it is not there yet.
+     * Opens a {@linkplain Model preset} from the default cache, {@code ~/.cache/ladr4j/models}.
      *
      * @param model the preset to open
      * @return an encoder configured with {@link Model#config()}, to close after use
-     * @throws NullPointerException if {@code model} is {@code null}
-     * @throws UncheckedIOException if a download or a file operation fails, or a downloaded file does not match the
-     *     checksum of the preset
      * @see #open(Model, Path)
      */
     public static OnnxEncoder open(Model model) {
@@ -199,18 +186,15 @@ public final class OnnxEncoder implements Encoder, AutoCloseable {
     }
 
     /**
-     * Opens a {@linkplain Model preset}, downloading it into a cache directory if it is not there yet.
+     * Opens a {@linkplain Model preset} from a cache directory, downloading its missing files first.
      *
-     * <p>Files live under {@code <cacheDirectory>/<repository>/<revision>}. An absent file is downloaded at the pinned
-     * revision and moved atomically into place once its SHA-256 matches the preset's, so an existing file is already
-     * verified. Concurrent processes may download the same file; the last one wins, with identical content.
+     * <p>Files live under {@code <cacheDirectory>/<repository>/<revision>} and are moved into place only once their
+     * SHA-256 matches the preset's, so concurrent processes can share the cache.
      *
      * @param model the preset to open
      * @param cacheDirectory the directory that holds downloaded models; created if absent
      * @return an encoder configured with {@link Model#config()}, to close after use
-     * @throws NullPointerException if an argument is {@code null}
-     * @throws UncheckedIOException if a download or a file operation fails, or a downloaded file does not match the
-     *     checksum of the preset
+     * @throws UncheckedIOException if a download or a file operation fails, or a checksum does not match
      */
     public static OnnxEncoder open(Model model, Path cacheDirectory) {
         Objects.requireNonNull(model, "model");
@@ -229,11 +213,10 @@ public final class OnnxEncoder implements Encoder, AutoCloseable {
     }
 
     /**
-     * Encodes a search query, after putting {@link Config#queryPrefix()} in front of it.
+     * Encodes a search query with {@link Config#queryPrefix()} in front of it.
      *
      * @param query the text of the query, not blank
-     * @return the vector of the query, with {@link #dimension()} components
-     * @throws NullPointerException if {@code query} is {@code null}
+     * @return the vector of the query
      * @throws IllegalArgumentException if {@code query} is blank
      * @throws IllegalStateException if the encoder is closed or inference fails
      */
@@ -244,12 +227,10 @@ public final class OnnxEncoder implements Encoder, AutoCloseable {
     }
 
     /**
-     * Encodes passages, after putting {@link Config#passagePrefix()} in front of each, in batches of
-     * {@link Config#batchSize()}.
+     * Encodes passages with {@link Config#passagePrefix()} in front of each, in batches of {@link Config#batchSize()}.
      *
      * @param passages the texts to encode, none blank
-     * @return one vector per passage, in the same order, each with {@link #dimension()} components; an immutable list
-     * @throws NullPointerException if {@code passages} or a passage is {@code null}
+     * @return one vector per passage, in the same order; an immutable list
      * @throws IllegalArgumentException if a passage is blank
      * @throws IllegalStateException if the encoder is closed or inference fails
      */

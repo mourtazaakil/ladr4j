@@ -18,11 +18,11 @@ public final class ModelFiles {
     private ModelFiles() {}
 
     /**
-     * Returns the directory of a preset under a cache directory, once both its files are there and verified.
+     * Returns {@code <cacheDirectory>/<repository>/<revision>}, once the preset's files are there and verified.
      *
      * @param model the preset
      * @param cacheDirectory the directory that holds downloaded models
-     * @return {@code <cacheDirectory>/<repository>/<revision>}
+     * @return the directory of the preset
      */
     public static Path directory(Model model, Path cacheDirectory) {
         Path directory = cacheDirectory.resolve(model.repository()).resolve(model.revision());
@@ -36,9 +36,9 @@ public final class ModelFiles {
     }
 
     /**
-     * Returns the cache directory used when the caller gives none.
+     * Returns {@code ~/.cache/ladr4j/models}, the cache directory used when the caller gives none.
      *
-     * @return {@code .cache/ladr4j/models} in the user's home directory
+     * @return the default cache directory
      */
     public static Path defaultCacheDirectory() {
         Path directory = Path.of(System.getProperty(USER_HOME_PROPERTY));

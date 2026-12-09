@@ -21,18 +21,11 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * A Model Context Protocol server that lets an agent search a ladr4j corpus.
  *
- * <p>The server offers one tool, {@code search}, backed by a {@link Retriever}. The tool takes a {@code query} and an
- * optional {@code limit}, and returns the matching passages as structured content ({@code {"hits": [{"id", "score",
- * "text", "metadata"}]}}) and as readable text. A bad argument is reported as a tool error, never as a failure of the
- * server.
+ * <p>The server offers one tool, {@code search}, which takes a {@code query} and an optional {@code limit} and returns
+ * passages as structured content ({@code {"hits": [{"id", "score", "text", "metadata"}]}}) and as text; a bad argument
+ * is a tool error. The retriever and its corpus stay owned by the caller: close them after the server.
  *
- * <p>{@link #serveStdio()} speaks the protocol over standard input and output, which is how desktop agents and IDEs
- * launch a local server. The server does not own the retriever or its corpus: close them after the server.
- *
- * <p>Standard input can be served once per process, see {@link #serveStdio()}.
- *
- * <p>Instances are thread-safe. A server serves once: it cannot be started again after {@link #serveStdio()} returned
- * or {@link #close()} was called.
+ * <p>Thread-safe. A server serves once and cannot be started again after it returned or was closed.
  */
 public final class Ladr4jMcpServer implements AutoCloseable {
 
@@ -50,12 +43,10 @@ public final class Ladr4jMcpServer implements AutoCloseable {
     }
 
     /**
-     * Creates a server with the default configuration.
+     * Creates a server with {@link Config#defaults()}.
      *
-     * @param retriever the retriever that answers searches; it must be thread-safe, as every retriever of
-     *     {@code ladr4j-core} is
+     * @param retriever the retriever that answers searches, thread-safe
      * @return the server
-     * @throws NullPointerException if the retriever is {@code null}
      */
     public static Ladr4jMcpServer of(Retriever retriever) {
         return of(retriever, Config.defaults());
@@ -64,11 +55,9 @@ public final class Ladr4jMcpServer implements AutoCloseable {
     /**
      * Creates a server.
      *
-     * @param retriever the retriever that answers searches; it must be thread-safe, as every retriever of
-     *     {@code ladr4j-core} is
+     * @param retriever the retriever that answers searches, thread-safe
      * @param config the name, version and limits of the server
      * @return the server
-     * @throws NullPointerException if an argument is {@code null}
      */
     public static Ladr4jMcpServer of(Retriever retriever, Config config) {
         return new Ladr4jMcpServer(
@@ -76,24 +65,13 @@ public final class Ladr4jMcpServer implements AutoCloseable {
     }
 
     /**
-     * Serves the protocol over standard input and output, until the input is closed or {@link #close()} is called.
+     * Serves the protocol over standard input and output, blocking until the input ends or {@link #close()} is called.
      *
-     * <p>The method blocks. Standard output carries the protocol, so while the server runs the process-wide
-     * {@code System.out} is redirected to standard error: later uses of it cannot corrupt the channel. Code that
-     * captured standard output earlier (a console log appender configured for standard output,
-     * {@link java.io.FileDescriptor#out}, native code) still writes to the channel: configure loggers to write to
-     * standard error. Standard input is read but never closed.
+     * <p>While serving, {@code System.out} is redirected to standard error; loggers must write to standard error too.
+     * Standard input can be served once per process, as the SDK's reader thread stays blocked on it: end the program
+     * with {@code System.exit} after this method returns.
      *
-     * <p>When the input reaches its end, the server stops at once; what happens to the calls still being answered is
-     * left to the SDK's graceful close. A client should keep its output open until it has received the answers it
-     * waits for, as MCP clients do.
-     *
-     * <p>Standard input can be served once per process: the SDK's reader thread stays blocked on it after
-     * {@link #close()} and would swallow the input of a later server. End the program with {@code System.exit} once
-     * this method returned.
-     *
-     * @throws IllegalStateException if the server was already started or closed, or if standard input was already
-     *     served by a server of this process
+     * @throws IllegalStateException if the server was already started or closed, or standard input was already served
      */
     public void serveStdio() {
         claim();
@@ -147,10 +125,7 @@ public final class Ladr4jMcpServer implements AutoCloseable {
         }
     }
 
-    /**
-     * Stops the server: {@link #serveStdio()} returns. Closing a server that is not serving, or already closed, has no
-     * other effect than preventing it from starting. The standard input caveat of {@link #serveStdio()} applies.
-     */
+    /** Stops the server, so {@link #serveStdio()} returns; a server that is not serving can no longer start. */
     @Override
     public void close() {
         state.set(State.CLOSED);
@@ -188,9 +163,8 @@ public final class Ladr4jMcpServer implements AutoCloseable {
         /**
          * Creates a configuration.
          *
-         * @throws NullPointerException if the name or the version is {@code null}
-         * @throws IllegalArgumentException if the name or the version is blank, if {@code defaultLimit} is not
-         *     strictly positive, or if {@code maxLimit} is smaller than {@code defaultLimit}
+         * @throws IllegalArgumentException if the name or version is blank, {@code defaultLimit} is not positive or
+         *     {@code maxLimit} is below it
          */
         public Config {
             Arguments.requireNonBlank(name, "name");
@@ -203,11 +177,10 @@ public final class Ladr4jMcpServer implements AutoCloseable {
         }
 
         /**
-         * Returns the default configuration: the name {@value #DEFAULT_NAME}, the version of this library (or
-         * {@value #DEFAULT_VERSION} when it is not packaged), {@value #DEFAULT_LIMIT} passages by default and at most
-         * {@value #DEFAULT_MAX_LIMIT}.
+         * Returns {@value #DEFAULT_NAME}, the library version (or {@value #DEFAULT_VERSION}), {@value #DEFAULT_LIMIT}
+         * and {@value #DEFAULT_MAX_LIMIT}.
          *
-         * @return the configuration
+         * @return the default configuration
          */
         public static Config defaults() {
             String libraryVersion = Ladr4jMcpServer.class.getPackage().getImplementationVersion();

@@ -35,17 +35,9 @@ import org.springframework.context.annotation.Bean;
 /**
  * Spring Boot auto-configuration of ladr4j, active when {@code ladr4j.corpus.path} is set.
  *
- * <p>It defines, each one only if the application has not defined a bean of the same type:
- *
- * <ul>
- *   <li>an {@link Encoder}, backed by the application's {@link EmbeddingModel};
- *   <li>a {@link Corpus} at the configured path, closed when the application context closes;
- *   <li>a {@link Retriever} of the configured strategy;
- *   <li>a {@link Ladr4jDocumentRetriever} for Spring AI's modular RAG.
- * </ul>
- *
- * <p>The application must provide an {@link EmbeddingModel} bean (or its own {@link Encoder}): when the corpus path is
- * set and there is neither, the application fails to start instead of silently running without retrieval.
+ * <p>Defines, unless the application has its own, an {@link Encoder} backed by the application's
+ * {@link EmbeddingModel}, a {@link Corpus} closed with the context, a {@link Retriever} of the configured strategy and a
+ * {@link Ladr4jDocumentRetriever}. Startup fails if there is neither an {@link EmbeddingModel} nor an {@link Encoder}.
  *
  * @see Ladr4jProperties
  */
@@ -75,9 +67,8 @@ public class Ladr4jAutoConfiguration {
      *
      * @param encoder the encoder
      * @param properties the properties
-     * @param openTelemetry the application's {@link OpenTelemetry}, if it defines one; otherwise the global instance, or
-     *     a no-op one if none is registered
-     * @return the corpus, which Spring closes on shutdown because it is {@link AutoCloseable}
+     * @param openTelemetry the application's {@link OpenTelemetry}, else the global one
+     * @return the corpus, closed by Spring on shutdown
      */
     @Bean
     @ConditionalOnMissingBean(Corpus.class)

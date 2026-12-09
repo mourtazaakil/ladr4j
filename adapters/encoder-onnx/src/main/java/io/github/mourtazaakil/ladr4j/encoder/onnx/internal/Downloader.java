@@ -35,19 +35,12 @@ public final class Downloader {
     private Downloader() {}
 
     /**
-     * Downloads {@code source} to {@code target}.
-     *
-     * <p>The content is written to a temporary file in the directory of {@code target}, hashed while it is written, and
-     * moved atomically to {@code target} once the hash matches. On any failure the temporary file is deleted and
-     * {@code target} is not created, so a file at {@code target} is always complete and verified. Redirects are followed
-     * and the JVM's default proxy selector is honored. The server must answer within a request timeout; a body that
-     * stalls after the headers is not covered by it.
+     * Downloads {@code source} to {@code target}, which appears only once its SHA-256 matches.
      *
      * @param source the URL to download
-     * @param target the file to create; its directory is created if absent
-     * @param expectedSha256 the expected SHA-256 of the content, in hexadecimal, case-insensitive
-     * @throws UncheckedIOException if the transfer fails, the server does not answer {@code 200}, or the checksum
-     *     differs
+     * @param target the file to create
+     * @param expectedSha256 the expected SHA-256, in hexadecimal
+     * @throws UncheckedIOException if the transfer fails, the status is not 200 or the checksum differs
      */
     public static void download(URI source, Path target, String expectedSha256) {
         var request =

@@ -72,9 +72,6 @@ public final class Inference implements AutoCloseable {
      * @param tokenizerFile the {@code tokenizer.json} file
      * @param maxTokens the number of tokens after which a text is truncated
      * @return the inference, to close after use
-     * @throws UncheckedIOException if the tokenizer cannot be read
-     * @throws IllegalArgumentException if the model does not have the expected output
-     * @throws IllegalStateException if ONNX Runtime rejects the model
      */
     public static Inference open(Path modelFile, Path tokenizerFile, int maxTokens) {
         HuggingFaceTokenizer tokenizer = newTokenizer(tokenizerFile, maxTokens);
@@ -92,22 +89,17 @@ public final class Inference implements AutoCloseable {
         }
     }
 
-    /**
-     * Returns the number of components of a token vector.
-     *
-     * @return the dimension declared by the model, or measured on a probe text if the model leaves it dynamic
-     */
+    /** {@return the token vector dimension, declared by the model or measured on a probe text} */
     public int dimension() {
         return dimension;
     }
 
     /**
-     * Tokenizes, pads and runs one batch.
+     * Tokenizes, pads, runs and pools one batch.
      *
      * @param texts the texts of the batch
      * @param pooling how to combine the token vectors of a text
-     * @return one new vector per text, with {@link #dimension()} components
-     * @throws IllegalStateException if this inference is closed or ONNX Runtime fails
+     * @return one new vector per text
      */
     public float[][] run(String[] texts, Pooling pooling) {
         if (closed) {
