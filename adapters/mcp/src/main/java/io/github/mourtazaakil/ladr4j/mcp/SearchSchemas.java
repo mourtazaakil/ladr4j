@@ -26,15 +26,6 @@ final class SearchSchemas {
     private static final String MIN_LENGTH = "minLength";
     private static final String ADDITIONAL_PROPERTIES = "additionalProperties";
 
-    private static final String QUERY_DESCRIPTION =
-            "What to look for, in natural language. A question or a few descriptive words work best.";
-    private static final String LIMIT_DESCRIPTION = "Maximum number of passages to return.";
-    private static final String HITS_DESCRIPTION = "The passages found, most relevant first.";
-    private static final String ID_DESCRIPTION = "Identifier of the passage in the corpus.";
-    private static final String SCORE_DESCRIPTION = "Relevance of the passage; comparable within one search only.";
-    private static final String TEXT_DESCRIPTION = "Full text of the passage.";
-    private static final String METADATA_DESCRIPTION = "Metadata of the passage, such as its source.";
-
     private SearchSchemas() {}
 
     /**
@@ -50,7 +41,7 @@ final class SearchSchemas {
                 PROPERTIES,
                 Map.of(
                         SearchTool.QUERY,
-                        Map.of(TYPE, STRING, MIN_LENGTH, 1, DESCRIPTION, QUERY_DESCRIPTION),
+                        Map.of(TYPE, STRING, MIN_LENGTH, 1, DESCRIPTION, SearchText.of(SearchTool.QUERY)),
                         SearchTool.LIMIT,
                         Map.of(
                                 TYPE,
@@ -62,7 +53,7 @@ final class SearchSchemas {
                                 DEFAULT,
                                 config.defaultLimit(),
                                 DESCRIPTION,
-                                LIMIT_DESCRIPTION)),
+                                SearchText.of(SearchTool.LIMIT))),
                 REQUIRED,
                 List.of(SearchTool.QUERY));
     }
@@ -79,11 +70,11 @@ final class SearchSchemas {
                 PROPERTIES,
                 Map.of(
                         SearchTool.ID,
-                        Map.of(TYPE, STRING, DESCRIPTION, ID_DESCRIPTION),
+                        Map.of(TYPE, STRING, DESCRIPTION, SearchText.of(SearchTool.ID)),
                         SearchTool.SCORE,
-                        Map.of(TYPE, NUMBER, DESCRIPTION, SCORE_DESCRIPTION),
+                        Map.of(TYPE, NUMBER, DESCRIPTION, SearchText.of(SearchTool.SCORE)),
                         SearchTool.TEXT,
-                        Map.of(TYPE, STRING, DESCRIPTION, TEXT_DESCRIPTION),
+                        Map.of(TYPE, STRING, DESCRIPTION, SearchText.of(SearchTool.TEXT)),
                         SearchTool.METADATA,
                         Map.of(
                                 TYPE,
@@ -91,14 +82,14 @@ final class SearchSchemas {
                                 ADDITIONAL_PROPERTIES,
                                 Map.of(TYPE, STRING),
                                 DESCRIPTION,
-                                METADATA_DESCRIPTION)),
+                                SearchText.of(SearchTool.METADATA))),
                 REQUIRED,
                 List.of(SearchTool.ID, SearchTool.SCORE, SearchTool.TEXT, SearchTool.METADATA));
         return Map.of(
                 TYPE,
                 OBJECT,
                 PROPERTIES,
-                Map.of(SearchTool.HITS, Map.of(TYPE, ARRAY, ITEMS, hit, DESCRIPTION, HITS_DESCRIPTION)),
+                Map.of(SearchTool.HITS, Map.of(TYPE, ARRAY, ITEMS, hit, DESCRIPTION, SearchText.of(SearchTool.HITS))),
                 REQUIRED,
                 List.of(SearchTool.HITS));
     }

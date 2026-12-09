@@ -49,16 +49,9 @@ final class SearchTool {
     /** Name of the hit field that holds the document metadata. */
     static final String METADATA = "metadata";
 
-    private static final String TITLE = "Search the corpus";
-    private static final String DESCRIPTION = """
-            Searches a corpus of passages by meaning and by keywords, and returns the passages that best match \
-            the query, most relevant first. Call it whenever the answer may be in the corpus: to look up facts, \
-            documentation or notes you do not already know, or to find the source of a statement. Prefer a \
-            natural-language question or descriptive phrase over a single keyword, and search again with different \
-            wording if the first results are not relevant. Each result has the id of the passage, a relevance score \
-            (comparable within one search only), the full text and its metadata.""";
-
-    private static final String NO_HITS = "No passage matches the query.";
+    private static final String TITLE = SearchText.of("title");
+    private static final String DESCRIPTION = SearchText.of("description");
+    private static final String NO_HITS = SearchText.of("no-hits");
     private static final String TEXT_INDENT = "   ";
     private static final String LINE_SEPARATOR = "\n";
     private static final String BLANK_LINE = "\n\n";
