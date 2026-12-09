@@ -24,6 +24,13 @@ public interface Metric {
     String name();
 
     /**
+     * Returns the cutoff: only the top {@code k} documents of a ranking count.
+     *
+     * @return the cutoff, strictly positive
+     */
+    int k();
+
+    /**
      * Scores the ranking returned for one query.
      *
      * @param ranking the ids of the retrieved documents, best first, without duplicates; may be empty

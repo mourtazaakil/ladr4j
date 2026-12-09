@@ -61,8 +61,7 @@ public record RecallMetric(int k) implements Metric {
         int retrieved = 0;
         int depth = Math.min(k, ranking.size());
         for (int i = 0; i < depth; i++) {
-            Integer judgment = judgments.get(ranking.get(i));
-            if (judgment != null && judgment > 0) {
+            if (Cutoffs.relevant(judgments, ranking.get(i))) {
                 retrieved++;
             }
         }

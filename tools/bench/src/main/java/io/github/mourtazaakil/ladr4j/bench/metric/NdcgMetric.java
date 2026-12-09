@@ -57,10 +57,7 @@ public record NdcgMetric(int k) implements Metric {
         double dcg = 0;
         int depth = Math.min(k, ranking.size());
         for (int i = 0; i < depth; i++) {
-            Integer judgment = judgments.get(ranking.get(i));
-            if (judgment != null && judgment > 0) {
-                dcg += judgment * discount(i + 1);
-            }
+            dcg += Cutoffs.gain(judgments, ranking.get(i)) * discount(i + 1);
         }
         double idealDcg = idealDcg(judgments);
         return idealDcg == 0 ? 0 : dcg / idealDcg;

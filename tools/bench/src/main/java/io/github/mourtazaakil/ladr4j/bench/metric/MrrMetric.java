@@ -52,8 +52,7 @@ public record MrrMetric(int k) implements Metric {
         Objects.requireNonNull(judgments, "judgments");
         int depth = Math.min(k, ranking.size());
         for (int i = 0; i < depth; i++) {
-            Integer judgment = judgments.get(ranking.get(i));
-            if (judgment != null && judgment > 0) {
+            if (Cutoffs.relevant(judgments, ranking.get(i))) {
                 return 1.0 / (i + 1);
             }
         }
