@@ -35,11 +35,11 @@ final class SearchTool {
     static final String TEXT = "text";
     static final String METADATA = "metadata";
 
-    private static final String TITLE = Texts.of("title");
-    private static final String DESCRIPTION = Texts.of("description");
-    private static final String NO_HITS = Texts.of("no-hits");
-    private static final String SEARCH_FAILED = Texts.of("search-failed");
-    private static final String HIT_HEADER = Texts.of("hit-header");
+    private static final String TITLE = Messages.get("title");
+    private static final String DESCRIPTION = Messages.get("description");
+    private static final String NO_HITS = Messages.get("no-hits");
+    private static final String SEARCH_FAILED = Messages.get("search-failed");
+    private static final String HIT_HEADER = Messages.get("hit-header");
     private static final String TEXT_INDENT = "   ";
     private static final String LINE_SEPARATOR = "\n";
     private static final String BLANK_LINE = "\n\n";
@@ -98,7 +98,7 @@ final class SearchTool {
         if (arguments.get(QUERY) instanceof String query && !query.isBlank()) {
             return query;
         }
-        throw new IllegalArgumentException(Texts.of("query-invalid").formatted(QUERY));
+        throw new IllegalArgumentException(Messages.format("query-invalid", QUERY));
     }
 
     private int limit(Map<String, Object> arguments) {
@@ -112,7 +112,7 @@ final class SearchTool {
                 && number.longValue() <= config.maxLimit()) {
             return number.intValue();
         }
-        throw new IllegalArgumentException(Texts.of("limit-invalid").formatted(LIMIT, config.maxLimit(), value));
+        throw new IllegalArgumentException(Messages.format("limit-invalid", LIMIT, config.maxLimit(), value));
     }
 
     private static Map<String, Object> structured(List<Hit> hits) {

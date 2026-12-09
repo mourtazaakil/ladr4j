@@ -69,7 +69,7 @@ public final class SearchCommand implements Runnable {
                     .retrieve(filter.map(request::withFilter).orElse(request))
                     .hits();
             if (hits.isEmpty()) {
-                out.println(Messages.format("search.no-hits"));
+                out.println(Messages.get("search.no-hits"));
             }
             for (int index = 0; index < hits.size(); index++) {
                 Hit hit = hits.get(index);

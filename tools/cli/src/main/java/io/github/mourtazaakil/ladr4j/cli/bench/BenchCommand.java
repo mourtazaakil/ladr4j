@@ -150,7 +150,7 @@ public final class BenchCommand implements Runnable {
         Set<RetrieverStrategy> chosen = EnumSet.noneOf(RetrieverStrategy.class);
         chosen.addAll(methods);
         if (chosen.isEmpty()) {
-            throw new IllegalArgumentException(Messages.format("error.methods-empty"));
+            throw new IllegalArgumentException(Messages.get("error.methods-empty"));
         }
         return chosen;
     }

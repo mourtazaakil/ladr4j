@@ -98,7 +98,7 @@ public final class Ladr4jMcpServer implements AutoCloseable {
     public void serveStdio() {
         claim();
         if (!STDIN_SERVED.compareAndSet(false, true)) {
-            throw new IllegalStateException(Texts.of("stdin-served"));
+            throw new IllegalStateException(Messages.get("stdin-served"));
         }
         PrintStream channel = System.out;
         System.setOut(System.err);
@@ -116,7 +116,7 @@ public final class Ladr4jMcpServer implements AutoCloseable {
 
     private void claim() {
         if (!state.compareAndSet(State.NEW, State.STARTED)) {
-            throw new IllegalStateException(Texts.of(state.get() == State.CLOSED ? "closed" : "already-started"));
+            throw new IllegalStateException(Messages.get(state.get() == State.CLOSED ? "closed" : "already-started"));
         }
     }
 

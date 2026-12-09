@@ -43,7 +43,7 @@ public final class VectorIndexOptions {
      */
     public void check() {
         if (vectorIndexes.isEmpty()) {
-            throw new IllegalArgumentException(Messages.format("error.vector-indexes-empty"));
+            throw new IllegalArgumentException(Messages.get("error.vector-indexes-empty"));
         }
     }
 }
