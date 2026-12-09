@@ -17,7 +17,7 @@ implementation("io.github.mourtazaakil:ladr4j-bench:<version>")
 </dependency>
 ```
 
-Requires Java 21. The quickest way to run a benchmark is the `ladr4j bench` command of [`ladr4j-cli`](../ladr4j-cli).
+Requires Java 21. The quickest way to run a benchmark is the `ladr4j bench` command of [`ladr4j-cli`](../cli).
 
 ## Example
 

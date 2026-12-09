@@ -113,17 +113,9 @@ Evaluates the six retrievers of `ladr4j-core` on a BEIR dataset and prints a Mar
 (nDCG@10, R@10, R@100), latency and documents scored per query. Latency comes twice, as p50 and p95: `search`, the
 time to find and rank the hits without loading their stored documents, and the end-to-end time, which loads them too.
 
-The vector indexes are optional, so the command builds two corpora from the same vectors and runs each method on the
-one that holds what it needs, with the same queries, limit and machine:
-
-| Corpus | Indexes | Directory under `<cache>/corpora` | Methods |
-|---|---|---|---|
-| Default | flat vectors and the neighbor graph | `<dataset>-<model>-<degree>-graph` | BM25, exact dense, both LADR strategies |
-| HNSW | Lucene's HNSW graph, no neighbor graph | `<dataset>-<model>-hnsw` | Dense HNSW, Hybrid RRF |
-
-This is a fair comparison of the lifecycle: LADR does not pay for HNSW, and HNSW does not pay for the neighbor graph.
-The build report has one labeled block per corpus (indexing, merge, size on disk), so the cost of each approach is
-visible side by side. Every text is encoded once: the vectors are kept in `<cache>/vectors/<dataset>-<model>.vectors`, so indexing the dataset
+The command builds two corpora from the same vectors, one per set of vector indexes, and runs each method on the one that
+holds what it needs; see [Comparing methods that need different indexes](../bench/README.md#comparing-methods-that-need-different-indexes).
+Every text is encoded once and the vectors are cached, so indexing the dataset
 again, or a subset of it with `--queries`, never encodes a text again. The command reports how many vectors it encoded,
 in how much time, and how many came from that file. Queries are encoded before the measurement: latencies are those of
 retrieval only.
@@ -140,7 +132,7 @@ It also takes `--model` and `--cache`, described above.
 | `--split` | `test` | Split of the relevance judgments. |
 | `--graph-degree` | 32 | Neighbors per document in the graph. |
 | `--queries` | all | Evaluate only this many queries, the first ones by id, to keep a run short on a large dataset. |
-| `--reindex` | off | Delete the corpora of this run (those the chosen methods need), and only them (directories under `<cache>/corpora`; anything else is refused), and build them again, so that each build is measured. Encoded vectors are kept, so rebuilding does not encode again. |
+| `--reindex` | off | Delete the corpora of this run (those the chosen methods need), and only them (anything outside the cache is refused), and build them again, so that each build is measured. Encoded vectors are kept, so rebuilding does not encode again. |
 | `--merge` / `--no-merge` | `--merge` | Merge the index of each corpus into one segment after building it, and report the merge (wall time, CPU time, bytes written) in that corpus's build block. Comparing methods on several segments penalizes HNSW, which searches each segment's graph; the merge itself is costly because Lucene rebuilds the HNSW graph, so it is charged to the build. A reused corpus is not merged again: add `--reindex` to build, merge and measure. |
 | `--documents` | all | Index only this many documents: every document judged for the kept queries, then a fixed sample of the others (the same count always picks the same documents; a larger count is a superset). Applied after `--queries`. Both corpora are stored apart (`...-n<count>-...`). |
 | `--methods` | all | Run only these methods, comma-separated (`BM25`, `EXACT_DENSE`, `HNSW_DENSE`, `RRF_HYBRID`, `PROACTIVE_LADR`, `ADAPTIVE_LADR`, in any case). Only the corpora they need are opened, so `HNSW_DENSE` alone does not load the neighbor graph. With `--reindex`, only those corpora are deleted. Used to measure each method in its own JVM (see "Measuring under a memory limit"). |
@@ -148,13 +140,6 @@ It also takes `--model` and `--cache`, described above.
 | `--limit` | 100 | Hits requested per query. Keep it at least 100 so that Recall@100 is meaningful. |
 | `--sweep` | off | Run each method over a grid of its own parameters instead of its defaults, so that methods are compared as quality/latency curves (see below). |
 | `--csv <file>` | none | Also write the results to this CSV file: `retriever`, one column per metric, `search p50 ms`, `search p95 ms`, `p50 ms`, `p95 ms`, `documents scored`, `disk reads KiB/query` (empty where the platform does not report it). |
-
-The output starts with an environment line (Java version and vendor, processors, maximum heap, whether
-`jdk.incubator.vector` is present, operating system and architecture). When a corpus is built, a build report follows for each corpus,
-labeled with it, before the retrieval table. The documents are encoded once before the first build (the encoding line says how long it took), so each build reads the vectors from the cache and the two wall times compare the indexes alone. Each report gives indexing wall and CPU time, encoding time and vectors computed, peak heap, bytes written
-(`n/a` where the platform does not report them), the same measures for the merge (unless `--no-merge`) and the size of the index on disk. When an existing corpus is reused, the
-command says so and prints its size on disk only; add `--reindex` to measure the builds. Peak heap includes garbage not
-yet collected, and bytes written counts what the process asked the kernel to write, Lucene merges included.
 
 With `--documents`, the distractors are sampled, so absolute scores are higher than on the full corpus: compare methods
 only on the same subset. A subset needs no new encoding once the full dataset has been encoded.
@@ -164,7 +149,7 @@ degree reuse the indexes.
 
 ### Running on constrained hardware
 
-To benchmark on a slow machine, constrain the process instead of buying one. The launcher reads `JAVA_OPTS` and
+To benchmark on a slow machine, constrain the process. The launcher reads `JAVA_OPTS` and
 `LADR4J_OPTS` (both are passed to the JVM), and the `Environment` line of the output shows the effect (processors,
 maximum heap). Set the variables before `taskset`, which takes a command, not an assignment.
 
@@ -188,9 +173,7 @@ bash -c 'echo $$ > /sys/fs/cgroup/memory/ladr4j/cgroup.procs
 
 On a cgroup v2 host, create a directory under `/sys/fs/cgroup`, write the limit to its `memory.max` and the process
 id to its `cgroup.procs`; with a systemd user session, `systemd-run --user --scope -p MemoryMax=2G ladr4j bench ...`
-does the same. Only the cgroup v1 commands above were verified (as root, in a container where `systemd-run --user`
-fails with "Failed to connect to bus"). On that setup, `scifact` with 50 queries ran with a 2 GiB limit and was
-killed with 1 GiB, which is below the footprint of the encoder, so choose the limit above that of a first run.
+does the same. The limit must exceed the footprint of the encoder, or the process is killed.
 
 To measure the methods when the index does not fit in memory, see [Measuring under a memory limit](../bench/README.md#measuring-under-a-memory-limit).
 

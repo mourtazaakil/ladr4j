@@ -5,7 +5,7 @@ A [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server for `la
 
 The server offers one tool, `search`, over standard input and output, which is how agents launch a local server.
 If you only want to query a corpus from an agent, use the command-line tool: `ladr4j serve` runs this server
-(see [`ladr4j-cli`](../ladr4j-cli)).
+(see [`ladr4j-cli`](../../tools/cli)).
 
 ## Dependency
 
@@ -44,8 +44,7 @@ try (OnnxEncoder encoder = OnnxEncoder.open(Model.MULTILINGUAL_E5_SMALL);
 The corpus and the retriever stay owned by you: close them after the server. `close()` stops a running
 `serveStdio()` from another thread.
 
-Standard input can be served once per process: the SDK reads it on a non-daemon thread that stays blocked in a read
-after `close()`, and would swallow the input of a later server, so a second `serveStdio()` in the same JVM throws
+Standard input can be served once per process: a second `serveStdio()` in the same JVM throws
 `IllegalStateException`. End a program that serves standard input with `System.exit` after `close()`.
 
 ## The `search` tool

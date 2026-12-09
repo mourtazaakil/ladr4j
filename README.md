@@ -96,9 +96,9 @@ measurement, so latencies compare retrieval, not the embedding model.
 ### Results on Quora
 
 522,931 documents, all 10,000 test queries, `multilingual-e5-small` embeddings, 100 hits per query, one query at a
-time on a 4-vCPU cloud machine with JDK 21. Each method runs on a corpus holding only the index it needs, built from
-the same vectors and merged into one segment: LADR's neighbor graph (degree 32) over flat vectors for BM25, exact
-and LADR retrieval, Lucene's HNSW index for HNSW and hybrid retrieval. Latencies exclude query encoding. The search
+time on a 4-vCPU cloud machine with JDK 21. Each method runs on a corpus holding only the index it needs, merged into
+one segment (see [how methods are compared](tools/bench/README.md#comparing-methods-that-need-different-indexes));
+the neighbor graph has degree 32. Latencies exclude query encoding. The search
 latency stops once the hits are ranked; the end-to-end latency also loads the 100 hits from the index, a cost of
 about 1.2 ms that every method pays.
 
@@ -119,7 +119,7 @@ about 1.2 ms that every method pays.
 Adaptive LADR reaches the quality of exhaustive dense search, which HNSW does not reach even with 500 candidates.
 At equal quality it searches as fast as HNSW at nDCG@10 0.876, 1.8 times faster at 0.880 and 4 times faster at
 0.881, comparing 6 to 22 times fewer vectors. Its seeds come from a BM25 search over the rarest terms of the query
-only, so frequent terms no longer make it walk long postings lists. That BM25 search still varies with the query:
+only, so frequent terms do not make it walk long postings lists. That BM25 search still varies with the query:
 at the lowest quality target the 95th percentile of LADR is above that of HNSW (0.74 ms against 0.54 ms), while
 from nDCG@10 0.880 upwards LADR is ahead at both percentiles.
 
@@ -131,8 +131,7 @@ Building, with vectors already encoded:
 | HNSW | 121 s | 227 s | 348 s | 832 MiB |
 
 Linking a document into the neighbor graph starts from documents sharing its rarest terms, read from the postings
-without scoring them, then explores the graph with its vector. The HNSW corpus took 230 s in an earlier, quieter
-run; either way, the neighbor graph is now the cheaper index to build.
+without scoring them, then explores the graph with its vector. The neighbor graph is the cheaper index to build.
 
 ### Under a memory limit
 

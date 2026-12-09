@@ -144,14 +144,11 @@ common fork-join pool:
    score is computed and no query is run. The order of the postings is good enough: the seeds only have to land in the
    right region of the vector space, since the exploration below ranks every candidate with the document's own vector,
    and a rare term is shared by documents about the same thing. The known bias is that postings are in index order, so
-   a term that is read only partly yields the oldest documents first. Replacing BM25 scoring (Lucene's
-   `MoreLikeThis`) by this walk cut the indexing of the Quora neighbor graph (50,000 documents) from 20.5 s to 13.1 s of
-   wall time, with the same LADR quality.
+   a term that is read only partly yields the oldest documents first.
    A document with no seed, because no term leads to a linked document, starts from sixteen already-linked documents
    evenly spread over the ordinals, so that every document gets neighbors. A query with no lexical seed meets the same
    case: the LADR retrievers then start from HNSW matches if the corpus has an HNSW index, and otherwise from the same kind of spread
-   (as many documents as seeds are requested), which does not depend on the query. It is a baseline, to be replaced by
-   entry points chosen from the vectors.
+   (as many documents as seeds are requested), which does not depend on the query.
 2. *Graph exploration* from the seeds with the document's own vector: the algorithm of `AdaptiveLadrRetriever`, with an
    expansion width equal to the graph degree and at most sixteen rounds. The code is shared with the retrievers
    (`GraphSearch`).
@@ -214,11 +211,7 @@ Per-query structures (visited set, heaps) are sized to the work, not to the corp
   term makes BM25 walk long postings lists without telling regions apart. If the narrowed query finds nothing, the
   search falls back to the whole query, then to HNSW or the spread. A query that is not a plain list of terms (a phrase
   or synonyms from a custom analyzer) is searched as a whole. `Bm25Retriever` and `RrfHybridRetriever` still score every
-  term. On the full Quora query set (10,000 queries, two interleaved runs), adaptive LADR (seeds=10, width=8) went from
-  nDCG@10 0.8756 to 0.8763 and Recall@100 from 0.9825 to 0.9837; the seed stage from 750 to 280 microseconds, the median
-  latency from 1.90 to 1.49 ms and the 95th percentile from 3.2 to 1.9 ms. Proactive LADR stayed within 0.0005 nDCG@10.
-  The price is paid by queries whose terms are all frequent: the seeds then come from the rarest of those terms alone,
-  which cost proactive LADR a little quality on 73 of the 10,000 queries. The 5% limit was chosen on Quora.
+  term.
 * Graph construction searches the neighbors of new documents in parallel; only the final update of the lists is sequential.
   An offer that cannot enter a full list is rejected from a cached score, without reading any vector.
 
@@ -260,10 +253,6 @@ retriever level (`ContentRetriever`, `DocumentRetriever`), not at the vector sto
 
 ## 6. Build and quality
 
-* Gradle (Kotlin DSL) with a version catalog and convention plugins in `build-logic`: a module's build file declares only its dependencies.
-* Java 21 bytecode (the Lucene 10 baseline), tested on Java 21 and 25.
-* Spotless (palantir-java-format), Error Prone, NullAway, `-Xlint:all -Werror`, `-Xdoclint:all`.
-* JUnit Jupiter, AssertJ, JaCoCo; BEIR datasets for end-to-end quality and latency (`ladr4j bench`).
-* `ladr4j bench` builds two corpora from the same vectors, a default one (flat vectors and neighbor graph: BM25, exact dense, LADR) and an HNSW one (no neighbor graph: dense HNSW, hybrid RRF), and runs each method on the corpus that has what it needs, so that no approach pays the build, merge and storage cost of an index it does not use. Its report gives one build block per corpus.
-* GitHub Actions: build, test and Javadoc on JDK 21 and 25 for every pull request; Dependabot for updates.
-* Releases to Maven Central (signed), published by a workflow when a GitHub release is created.
+The build tooling and its quality gates are described in [CONTRIBUTING.md](../CONTRIBUTING.md). Gradle builds with Java 21 bytecode (the Lucene 10 baseline), tested on Java 21 and 25.
+`ladr4j bench` runs each method on a corpus holding only the indexes it needs; see
+[Comparing methods that need different indexes](../tools/bench/README.md#comparing-methods-that-need-different-indexes).
