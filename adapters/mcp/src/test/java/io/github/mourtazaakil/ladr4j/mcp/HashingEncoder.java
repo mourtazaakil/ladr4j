@@ -4,7 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.mcp;
 
-import io.github.mourtazaakil.ladr4j.core.Encoder;
+import io.github.mourtazaakil.ladr4j.core.corpus.Encoder;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;

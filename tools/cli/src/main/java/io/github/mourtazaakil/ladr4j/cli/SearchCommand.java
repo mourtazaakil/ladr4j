@@ -4,10 +4,10 @@
  */
 package io.github.mourtazaakil.ladr4j.cli;
 
-import io.github.mourtazaakil.ladr4j.core.Filter;
-import io.github.mourtazaakil.ladr4j.core.Hit;
-import io.github.mourtazaakil.ladr4j.core.Request;
-import io.github.mourtazaakil.ladr4j.core.Retriever;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Filter;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Hit;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Request;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
 import java.io.PrintWriter;
 import java.util.List;
 import java.util.Locale;

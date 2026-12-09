@@ -8,7 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
-import io.github.mourtazaakil.ladr4j.core.Corpus.VectorIndex;
+import io.github.mourtazaakil.ladr4j.core.corpus.VectorIndex;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;

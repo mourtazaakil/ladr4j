@@ -6,9 +6,9 @@ package io.github.mourtazaakil.ladr4j.cli;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.mourtazaakil.ladr4j.core.Corpus;
-import io.github.mourtazaakil.ladr4j.core.Corpus.VectorIndex;
-import io.github.mourtazaakil.ladr4j.core.Encoder;
+import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
+import io.github.mourtazaakil.ladr4j.core.corpus.Encoder;
+import io.github.mourtazaakil.ladr4j.core.corpus.VectorIndex;
 import java.util.List;
 import org.apache.lucene.index.VectorSimilarityFunction;
 import org.junit.jupiter.api.Test;

@@ -4,7 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.core.internal.corpus;
 
-import io.github.mourtazaakil.ladr4j.core.Corpus.VectorIndex;
+import io.github.mourtazaakil.ladr4j.core.corpus.VectorIndex;
 import io.github.mourtazaakil.ladr4j.core.internal.graph.NeighborGraph;
 import io.github.mourtazaakil.ladr4j.core.internal.graph.NeighborGraphFormat;
 import io.github.mourtazaakil.ladr4j.core.internal.lucene.CommitData;

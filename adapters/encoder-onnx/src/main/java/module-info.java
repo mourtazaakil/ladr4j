@@ -1,5 +1,5 @@
 /**
- * An {@link io.github.mourtazaakil.ladr4j.core.Encoder} that runs a Hugging Face sentence-embedding model locally, on
+ * An {@link io.github.mourtazaakil.ladr4j.core.corpus.Encoder} that runs a Hugging Face sentence-embedding model locally, on
  * the CPU, with ONNX Runtime.
  *
  * <p>The module exports its API package only. Packages named {@code internal} are implementation details and carry no

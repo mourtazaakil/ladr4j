@@ -4,7 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.spring.ai;
 
-import io.github.mourtazaakil.ladr4j.core.Encoder;
+import io.github.mourtazaakil.ladr4j.core.corpus.Encoder;
 import java.util.List;
 import java.util.Objects;
 import org.apache.lucene.index.VectorSimilarityFunction;

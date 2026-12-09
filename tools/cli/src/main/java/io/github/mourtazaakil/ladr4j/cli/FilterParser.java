@@ -4,7 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.cli;
 
-import io.github.mourtazaakil.ladr4j.core.Filter;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Filter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;

@@ -4,14 +4,14 @@
  */
 package io.github.mourtazaakil.ladr4j.cli;
 
-import io.github.mourtazaakil.ladr4j.core.AdaptiveLadrRetriever;
-import io.github.mourtazaakil.ladr4j.core.Bm25Retriever;
-import io.github.mourtazaakil.ladr4j.core.Corpus;
-import io.github.mourtazaakil.ladr4j.core.ExactDenseRetriever;
-import io.github.mourtazaakil.ladr4j.core.HnswDenseRetriever;
-import io.github.mourtazaakil.ladr4j.core.ProactiveLadrRetriever;
-import io.github.mourtazaakil.ladr4j.core.Retriever;
-import io.github.mourtazaakil.ladr4j.core.RrfHybridRetriever;
+import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
+import io.github.mourtazaakil.ladr4j.core.retrieval.AdaptiveLadrRetriever;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Bm25Retriever;
+import io.github.mourtazaakil.ladr4j.core.retrieval.ExactDenseRetriever;
+import io.github.mourtazaakil.ladr4j.core.retrieval.HnswDenseRetriever;
+import io.github.mourtazaakil.ladr4j.core.retrieval.ProactiveLadrRetriever;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
+import io.github.mourtazaakil.ladr4j.core.retrieval.RrfHybridRetriever;
 
 /** The retrieval strategies a command can choose from, one for each retriever of {@code ladr4j-core}. */
 enum RetrieverStrategy {

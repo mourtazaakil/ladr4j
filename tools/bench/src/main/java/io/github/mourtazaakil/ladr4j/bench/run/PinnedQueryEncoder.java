@@ -4,7 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.bench.run;
 
-import io.github.mourtazaakil.ladr4j.core.Encoder;
+import io.github.mourtazaakil.ladr4j.core.corpus.Encoder;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;

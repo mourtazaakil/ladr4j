@@ -55,7 +55,7 @@ public class Application {
     @Bean
     ApplicationRunner demo(Corpus corpus, Ladr4jDocumentRetriever documentRetriever, ChatClient.Builder builder) {
         return arguments -> {
-            corpus.add(List.of(io.github.mourtazaakil.ladr4j.core.Document.of("paris", "Paris is the capital of France")));
+            corpus.add(List.of(io.github.mourtazaakil.ladr4j.core.corpus.Document.of("paris", "Paris is the capital of France")));
             corpus.commit();
 
             ChatClient chatClient = builder.defaultAdvisors(RetrievalAugmentationAdvisor.builder()

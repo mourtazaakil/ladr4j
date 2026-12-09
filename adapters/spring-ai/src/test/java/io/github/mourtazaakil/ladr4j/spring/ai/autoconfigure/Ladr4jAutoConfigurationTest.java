@@ -6,9 +6,10 @@ package io.github.mourtazaakil.ladr4j.spring.ai.autoconfigure;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.mourtazaakil.ladr4j.core.Bm25Retriever;
-import io.github.mourtazaakil.ladr4j.core.Corpus;
-import io.github.mourtazaakil.ladr4j.core.Retriever;
+import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
+import io.github.mourtazaakil.ladr4j.core.corpus.VectorIndex;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Bm25Retriever;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
 import io.github.mourtazaakil.ladr4j.spring.ai.HashingEmbeddingModel;
 import io.github.mourtazaakil.ladr4j.spring.ai.Ladr4jDocumentRetriever;
 import io.github.mourtazaakil.ladr4j.spring.ai.SpringAiEncoder;
@@ -88,7 +89,7 @@ class Ladr4jAutoConfigurationTest {
         runner.withPropertyValues(PATH_PROPERTY + directory)
                 .run(context -> assertThat(
                                 context.getBean(Corpus.class).config().vectorIndexes())
-                        .containsExactly(Corpus.VectorIndex.NEIGHBOR_GRAPH));
+                        .containsExactly(VectorIndex.NEIGHBOR_GRAPH));
     }
 
     @Test

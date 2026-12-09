@@ -7,9 +7,9 @@ package io.github.mourtazaakil.ladr4j.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.github.mourtazaakil.ladr4j.core.AdaptiveLadrRetriever;
-import io.github.mourtazaakil.ladr4j.core.Corpus;
-import io.github.mourtazaakil.ladr4j.core.Document;
+import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
+import io.github.mourtazaakil.ladr4j.core.corpus.Document;
+import io.github.mourtazaakil.ladr4j.core.retrieval.AdaptiveLadrRetriever;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;

@@ -4,7 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.core.internal.lucene;
 
-import io.github.mourtazaakil.ladr4j.core.Document;
+import io.github.mourtazaakil.ladr4j.core.corpus.Document;
 import java.util.HashMap;
 import java.util.Map;
 import org.apache.lucene.document.Field;

@@ -7,7 +7,7 @@ package io.github.mourtazaakil.ladr4j.langchain4j;
 import dev.langchain4j.data.embedding.Embedding;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
-import io.github.mourtazaakil.ladr4j.core.Encoder;
+import io.github.mourtazaakil.ladr4j.core.corpus.Encoder;
 import java.util.List;
 import java.util.Objects;
 import org.apache.lucene.index.VectorSimilarityFunction;

@@ -4,7 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.cli;
 
-import io.github.mourtazaakil.ladr4j.core.Corpus;
+import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
 import io.github.mourtazaakil.ladr4j.encoder.onnx.OnnxEncoder;
 
 /**

@@ -4,8 +4,8 @@
  */
 package io.github.mourtazaakil.ladr4j.cli;
 
-import io.github.mourtazaakil.ladr4j.core.Corpus;
-import io.github.mourtazaakil.ladr4j.core.Document;
+import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
+import io.github.mourtazaakil.ladr4j.core.corpus.Document;
 import java.io.PrintWriter;
 import java.util.List;
 import java.util.Locale;

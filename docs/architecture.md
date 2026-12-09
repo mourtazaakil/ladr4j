@@ -54,13 +54,14 @@ ladr4j-cli ──► ladr4j-mcp ─────┐
 
 ### 3.1 Public API
 
-The public API is the smallest set of types a user needs. It lives in one package,
-`io.github.mourtazaakil.ladr4j.core`, as Lucene's `search` package holds its queries and their results.
+The public API is the smallest set of types a user needs. It lives in two packages under
+`io.github.mourtazaakil.ladr4j.core`: `corpus` (`Corpus`, `VectorIndex`, `Document`, `Encoder`) and `retrieval` (the
+retrievers, `Request`, `Response`, `Hit`, `Filter`); `retrieval` depends on `corpus`, never the reverse.
 Everything else lives in `internal` packages, which `module-info.java` does not export.
 
 | Type | Responsibility |
 |---|---|
-| `Corpus`, `Corpus.Config`, `Corpus.VectorIndex` | Open a directory; add, update and delete documents; commit; merge into one segment; rebuild the graph. `Config.vectorIndexes` chooses which vector structures the corpus maintains. |
+| `Corpus`, `Corpus.Config`, `VectorIndex` | Open a directory; add, update and delete documents; commit; merge into one segment; rebuild the graph. `Config.vectorIndexes` chooses which vector structures the corpus maintains. |
 | `Document` | A passage to index: id, text, metadata. |
 | `Encoder` | Turns text into vectors: `encodeQuery(String)`, `encodePassages(List<String>)`, `dimension()`, `similarity()`. |
 | `Retriever` | Answers a `Request` (query, limit, filter) with a `Response` (hits and statistics). |

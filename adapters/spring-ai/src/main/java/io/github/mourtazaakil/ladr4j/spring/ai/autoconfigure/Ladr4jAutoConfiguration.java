@@ -4,15 +4,16 @@
  */
 package io.github.mourtazaakil.ladr4j.spring.ai.autoconfigure;
 
-import io.github.mourtazaakil.ladr4j.core.AdaptiveLadrRetriever;
-import io.github.mourtazaakil.ladr4j.core.Bm25Retriever;
-import io.github.mourtazaakil.ladr4j.core.Corpus;
-import io.github.mourtazaakil.ladr4j.core.Encoder;
-import io.github.mourtazaakil.ladr4j.core.ExactDenseRetriever;
-import io.github.mourtazaakil.ladr4j.core.HnswDenseRetriever;
-import io.github.mourtazaakil.ladr4j.core.ProactiveLadrRetriever;
-import io.github.mourtazaakil.ladr4j.core.Retriever;
-import io.github.mourtazaakil.ladr4j.core.RrfHybridRetriever;
+import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
+import io.github.mourtazaakil.ladr4j.core.corpus.Encoder;
+import io.github.mourtazaakil.ladr4j.core.corpus.VectorIndex;
+import io.github.mourtazaakil.ladr4j.core.retrieval.AdaptiveLadrRetriever;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Bm25Retriever;
+import io.github.mourtazaakil.ladr4j.core.retrieval.ExactDenseRetriever;
+import io.github.mourtazaakil.ladr4j.core.retrieval.HnswDenseRetriever;
+import io.github.mourtazaakil.ladr4j.core.retrieval.ProactiveLadrRetriever;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
+import io.github.mourtazaakil.ladr4j.core.retrieval.RrfHybridRetriever;
 import io.github.mourtazaakil.ladr4j.spring.ai.Ladr4jDocumentRetriever;
 import io.github.mourtazaakil.ladr4j.spring.ai.SpringAiEncoder;
 import io.github.mourtazaakil.ladr4j.spring.ai.autoconfigure.Ladr4jProperties.RetrieverProperties;
@@ -84,7 +85,7 @@ public class Ladr4jAutoConfiguration {
             Encoder encoder, Ladr4jProperties properties, ObjectProvider<OpenTelemetry> openTelemetry) {
         var corpus = properties.corpus();
         Path path = Objects.requireNonNull(corpus.path(), Ladr4jProperties.CORPUS_PATH);
-        var indexes = corpus.vectorIndexes().toArray(Corpus.VectorIndex[]::new);
+        var indexes = corpus.vectorIndexes().toArray(VectorIndex[]::new);
         return Corpus.open(
                 path,
                 Corpus.Config.of(encoder)

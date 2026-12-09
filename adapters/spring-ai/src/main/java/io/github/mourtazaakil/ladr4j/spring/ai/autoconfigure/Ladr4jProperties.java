@@ -4,10 +4,11 @@
  */
 package io.github.mourtazaakil.ladr4j.spring.ai.autoconfigure;
 
-import io.github.mourtazaakil.ladr4j.core.AdaptiveLadrRetriever;
-import io.github.mourtazaakil.ladr4j.core.Corpus;
-import io.github.mourtazaakil.ladr4j.core.ProactiveLadrRetriever;
-import io.github.mourtazaakil.ladr4j.core.RrfHybridRetriever;
+import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
+import io.github.mourtazaakil.ladr4j.core.corpus.VectorIndex;
+import io.github.mourtazaakil.ladr4j.core.retrieval.AdaptiveLadrRetriever;
+import io.github.mourtazaakil.ladr4j.core.retrieval.ProactiveLadrRetriever;
+import io.github.mourtazaakil.ladr4j.core.retrieval.RrfHybridRetriever;
 import io.github.mourtazaakil.ladr4j.spring.ai.Ladr4jDocumentRetriever;
 import io.github.mourtazaakil.ladr4j.spring.ai.SpringAiEncoder;
 import java.nio.file.Path;
@@ -41,13 +42,13 @@ public record Ladr4jProperties(
     /** The retrieval strategies that {@link RetrieverProperties#strategy()} chooses from. */
     public enum Strategy {
 
-        /** {@link io.github.mourtazaakil.ladr4j.core.Bm25Retriever}: lexical matching only. */
+        /** {@link io.github.mourtazaakil.ladr4j.core.retrieval.Bm25Retriever}: lexical matching only. */
         BM25,
 
-        /** {@link io.github.mourtazaakil.ladr4j.core.ExactDenseRetriever}: every document is scored. */
+        /** {@link io.github.mourtazaakil.ladr4j.core.retrieval.ExactDenseRetriever}: every document is scored. */
         EXACT_DENSE,
 
-        /** {@link io.github.mourtazaakil.ladr4j.core.HnswDenseRetriever}: approximate nearest-neighbor search. */
+        /** {@link io.github.mourtazaakil.ladr4j.core.retrieval.HnswDenseRetriever}: approximate nearest-neighbor search. */
         HNSW_DENSE,
 
         /** {@link RrfHybridRetriever}: BM25 and HNSW results fused by rank. */
@@ -67,7 +68,7 @@ public record Ladr4jProperties(
      *     it is set
      * @param similarity the function that compares vectors, {@code COSINE} unless the embedding model is known to
      *     normalize its vectors; fixed when the corpus is created. Ignored if the application defines its own
-     *     {@link io.github.mourtazaakil.ladr4j.core.Encoder} bean, which then decides the similarity
+     *     {@link io.github.mourtazaakil.ladr4j.core.corpus.Encoder} bean, which then decides the similarity
      * @param graphDegree the maximum number of neighbors per document in the graph, see {@link Corpus.Config}
      * @param vectorIndexes the vector indexes the corpus maintains, fixed when the corpus is created; unset or empty: the neighbor
      *     graph alone, as {@link Corpus.Config#DEFAULT_VECTOR_INDEXES}. The {@code HNSW_DENSE} and {@code RRF_HYBRID}
@@ -78,7 +79,7 @@ public record Ladr4jProperties(
             @Nullable Path path,
             VectorSimilarityFunction similarity,
             Integer graphDegree,
-            Set<Corpus.VectorIndex> vectorIndexes,
+            Set<VectorIndex> vectorIndexes,
             Integer encodingBatchSize) {
 
         /** Applies the defaults to the properties that are not set. */

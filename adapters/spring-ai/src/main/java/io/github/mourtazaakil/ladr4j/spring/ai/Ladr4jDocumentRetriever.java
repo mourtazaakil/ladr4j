@@ -4,9 +4,9 @@
  */
 package io.github.mourtazaakil.ladr4j.spring.ai;
 
-import io.github.mourtazaakil.ladr4j.core.Hit;
-import io.github.mourtazaakil.ladr4j.core.Request;
-import io.github.mourtazaakil.ladr4j.core.Retriever;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Hit;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Request;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;

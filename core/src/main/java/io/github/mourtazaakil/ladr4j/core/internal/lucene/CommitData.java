@@ -4,7 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.core.internal.lucene;
 
-import io.github.mourtazaakil.ladr4j.core.Corpus.VectorIndex;
+import io.github.mourtazaakil.ladr4j.core.corpus.VectorIndex;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;

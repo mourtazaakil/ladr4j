@@ -52,7 +52,7 @@ Every retriever has a static factory `of(Corpus)`, and `of(Corpus, Config)` when
 | `ProactiveLadrRetriever` | BM25 seeds and their neighbors, one pass | `NEIGHBOR_GRAPH` | `seedCount` 100 |
 | `AdaptiveLadrRetriever` | BM25 seeds, then the neighbors of the best documents until they stop changing | `NEIGHBOR_GRAPH` | `seedCount` 100, `expansionWidth` 32, `maxIterations` 16 |
 
-The "needs" column names the `Corpus.VectorIndex` the corpus must maintain (see [Configuration](#configuration)); a
+The "needs" column names the `VectorIndex` the corpus must maintain (see [Configuration](#configuration)); a
 factory throws `IllegalArgumentException` for a corpus that lacks it. When BM25 finds no seed (a query with no word in
 common with the corpus), both LADR variants take their seeds from the HNSW index if the corpus has one, and otherwise
 from a fixed spread of documents over the corpus, a starting point that does not depend on the query. Each `Response` carries its hits and `Statistics`: seeds, documents scored, iterations, duration, and the part of that duration spent before the stored documents of the hits were loaded (`searchDuration`).

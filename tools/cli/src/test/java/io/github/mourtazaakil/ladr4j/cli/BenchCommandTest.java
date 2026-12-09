@@ -7,11 +7,11 @@ package io.github.mourtazaakil.ladr4j.cli;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.github.mourtazaakil.ladr4j.core.Corpus;
-import io.github.mourtazaakil.ladr4j.core.Document;
-import io.github.mourtazaakil.ladr4j.core.Encoder;
-import io.github.mourtazaakil.ladr4j.core.Request;
-import io.github.mourtazaakil.ladr4j.core.Retriever;
+import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
+import io.github.mourtazaakil.ladr4j.core.corpus.Document;
+import io.github.mourtazaakil.ladr4j.core.corpus.Encoder;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Request;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

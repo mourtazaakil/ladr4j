@@ -4,7 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.core.internal.index;
 
-import io.github.mourtazaakil.ladr4j.core.Document;
+import io.github.mourtazaakil.ladr4j.core.corpus.Document;
 import io.github.mourtazaakil.ladr4j.core.internal.graph.NeighborGraph;
 import io.github.mourtazaakil.ladr4j.core.internal.lucene.Fields;
 import io.github.mourtazaakil.ladr4j.core.internal.lucene.LuceneDocuments;

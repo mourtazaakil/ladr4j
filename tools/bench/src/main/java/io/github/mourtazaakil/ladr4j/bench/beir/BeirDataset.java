@@ -4,7 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.bench.beir;
 
-import io.github.mourtazaakil.ladr4j.core.Document;
+import io.github.mourtazaakil.ladr4j.core.corpus.Document;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.UncheckedIOException;

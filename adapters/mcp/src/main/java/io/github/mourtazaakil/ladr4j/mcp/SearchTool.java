@@ -4,10 +4,10 @@
  */
 package io.github.mourtazaakil.ladr4j.mcp;
 
-import io.github.mourtazaakil.ladr4j.core.Document;
-import io.github.mourtazaakil.ladr4j.core.Hit;
-import io.github.mourtazaakil.ladr4j.core.Request;
-import io.github.mourtazaakil.ladr4j.core.Retriever;
+import io.github.mourtazaakil.ladr4j.core.corpus.Document;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Hit;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Request;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;

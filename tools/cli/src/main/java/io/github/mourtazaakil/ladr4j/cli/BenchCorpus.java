@@ -4,7 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.cli;
 
-import io.github.mourtazaakil.ladr4j.core.Corpus.VectorIndex;
+import io.github.mourtazaakil.ladr4j.core.corpus.VectorIndex;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.Map;

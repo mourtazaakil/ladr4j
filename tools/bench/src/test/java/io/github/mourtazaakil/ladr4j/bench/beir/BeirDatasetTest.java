@@ -7,7 +7,7 @@ package io.github.mourtazaakil.ladr4j.bench.beir;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
-import io.github.mourtazaakil.ladr4j.core.Document;
+import io.github.mourtazaakil.ladr4j.core.corpus.Document;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.util.List;

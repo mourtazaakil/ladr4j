@@ -4,8 +4,8 @@
  */
 package io.github.mourtazaakil.ladr4j.core.internal.telemetry;
 
-import io.github.mourtazaakil.ladr4j.core.Request;
-import io.github.mourtazaakil.ladr4j.core.Response;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Request;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Response;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.metrics.DoubleHistogram;

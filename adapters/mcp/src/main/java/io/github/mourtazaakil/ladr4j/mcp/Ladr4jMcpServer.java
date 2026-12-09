@@ -4,7 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.mcp;
 
-import io.github.mourtazaakil.ladr4j.core.Retriever;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
 import io.modelcontextprotocol.json.McpJsonDefaults;
 import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpSyncServer;

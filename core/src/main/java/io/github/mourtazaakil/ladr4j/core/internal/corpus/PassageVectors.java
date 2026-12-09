@@ -4,9 +4,9 @@
  */
 package io.github.mourtazaakil.ladr4j.core.internal.corpus;
 
-import io.github.mourtazaakil.ladr4j.core.Corpus;
-import io.github.mourtazaakil.ladr4j.core.Document;
-import io.github.mourtazaakil.ladr4j.core.Encoder;
+import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
+import io.github.mourtazaakil.ladr4j.core.corpus.Document;
+import io.github.mourtazaakil.ladr4j.core.corpus.Encoder;
 import java.util.ArrayList;
 import java.util.List;
 

@@ -4,9 +4,9 @@
  */
 package io.github.mourtazaakil.ladr4j.core.internal.corpus;
 
-import io.github.mourtazaakil.ladr4j.core.Corpus;
-import io.github.mourtazaakil.ladr4j.core.Corpus.VectorIndex;
-import io.github.mourtazaakil.ladr4j.core.Document;
+import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
+import io.github.mourtazaakil.ladr4j.core.corpus.Document;
+import io.github.mourtazaakil.ladr4j.core.corpus.VectorIndex;
 import io.github.mourtazaakil.ladr4j.core.internal.graph.NeighborGraph;
 import io.github.mourtazaakil.ladr4j.core.internal.index.NeighborGraphUpdater;
 import io.github.mourtazaakil.ladr4j.core.internal.index.Snapshot;

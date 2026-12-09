@@ -4,7 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.core.internal.lucene;
 
-import io.github.mourtazaakil.ladr4j.core.Filter;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Filter;
 import org.apache.lucene.index.Term;
 import org.apache.lucene.search.BooleanClause;
 import org.apache.lucene.search.BooleanQuery;

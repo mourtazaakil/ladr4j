@@ -7,8 +7,8 @@ package io.github.mourtazaakil.ladr4j.spring.ai;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import io.github.mourtazaakil.ladr4j.core.AdaptiveLadrRetriever;
-import io.github.mourtazaakil.ladr4j.core.Corpus;
+import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
+import io.github.mourtazaakil.ladr4j.core.retrieval.AdaptiveLadrRetriever;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
@@ -43,9 +43,9 @@ class Ladr4jDocumentRetrieverTest {
         documentRetriever = Ladr4jDocumentRetriever.of(AdaptiveLadrRetriever.of(corpus), 2);
     }
 
-    private static io.github.mourtazaakil.ladr4j.core.Document ladr4jDocument(
+    private static io.github.mourtazaakil.ladr4j.core.corpus.Document ladr4jDocument(
             String id, String text, Map<String, String> metadata) {
-        return io.github.mourtazaakil.ladr4j.core.Document.of(id, text, metadata);
+        return io.github.mourtazaakil.ladr4j.core.corpus.Document.of(id, text, metadata);
     }
 
     @AfterEach

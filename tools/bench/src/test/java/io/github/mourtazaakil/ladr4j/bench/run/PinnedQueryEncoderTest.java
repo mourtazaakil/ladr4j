@@ -6,7 +6,7 @@ package io.github.mourtazaakil.ladr4j.bench.run;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.mourtazaakil.ladr4j.core.Encoder;
+import io.github.mourtazaakil.ladr4j.core.corpus.Encoder;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.lucene.index.VectorSimilarityFunction;

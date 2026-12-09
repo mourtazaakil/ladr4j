@@ -14,7 +14,7 @@ import ai.onnxruntime.OrtEnvironment;
 import ai.onnxruntime.OrtException;
 import ai.onnxruntime.OrtSession;
 import ai.onnxruntime.TensorInfo;
-import io.github.mourtazaakil.ladr4j.core.Encoder;
+import io.github.mourtazaakil.ladr4j.core.corpus.Encoder;
 import io.github.mourtazaakil.ladr4j.encoder.onnx.internal.Arguments;
 import io.github.mourtazaakil.ladr4j.encoder.onnx.internal.Downloader;
 import io.github.mourtazaakil.ladr4j.encoder.onnx.internal.Embeddings;

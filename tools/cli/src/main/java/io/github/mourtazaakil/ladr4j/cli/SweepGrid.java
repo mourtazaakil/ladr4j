@@ -4,12 +4,12 @@
  */
 package io.github.mourtazaakil.ladr4j.cli;
 
-import io.github.mourtazaakil.ladr4j.core.AdaptiveLadrRetriever;
-import io.github.mourtazaakil.ladr4j.core.Corpus;
-import io.github.mourtazaakil.ladr4j.core.HnswDenseRetriever;
-import io.github.mourtazaakil.ladr4j.core.ProactiveLadrRetriever;
-import io.github.mourtazaakil.ladr4j.core.Retriever;
-import io.github.mourtazaakil.ladr4j.core.RrfHybridRetriever;
+import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
+import io.github.mourtazaakil.ladr4j.core.retrieval.AdaptiveLadrRetriever;
+import io.github.mourtazaakil.ladr4j.core.retrieval.HnswDenseRetriever;
+import io.github.mourtazaakil.ladr4j.core.retrieval.ProactiveLadrRetriever;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
+import io.github.mourtazaakil.ladr4j.core.retrieval.RrfHybridRetriever;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;

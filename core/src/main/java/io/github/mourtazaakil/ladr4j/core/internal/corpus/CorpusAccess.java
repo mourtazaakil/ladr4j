@@ -4,7 +4,7 @@
  */
 package io.github.mourtazaakil.ladr4j.core.internal.corpus;
 
-import io.github.mourtazaakil.ladr4j.core.Corpus;
+import io.github.mourtazaakil.ladr4j.core.corpus.Corpus;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 

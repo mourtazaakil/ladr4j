@@ -6,9 +6,9 @@ package io.github.mourtazaakil.ladr4j.bench.run;
 
 import io.github.mourtazaakil.ladr4j.bench.beir.BeirDataset;
 import io.github.mourtazaakil.ladr4j.bench.metric.Metric;
-import io.github.mourtazaakil.ladr4j.core.Request;
-import io.github.mourtazaakil.ladr4j.core.Response;
-import io.github.mourtazaakil.ladr4j.core.Retriever;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Request;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Response;
+import io.github.mourtazaakil.ladr4j.core.retrieval.Retriever;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
