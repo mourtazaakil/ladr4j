@@ -10,14 +10,6 @@ embeddings come from an `Encoder` you provide.
 implementation("io.github.mourtazaakil:ladr4j-core:<version>")
 ```
 
-```xml
-<dependency>
-  <groupId>io.github.mourtazaakil</groupId>
-  <artifactId>ladr4j-core</artifactId>
-  <version>VERSION</version>
-</dependency>
-```
-
 Requires Java 21. Run the JVM with `--add-modules jdk.incubator.vector` so that Lucene compares vectors with SIMD.
 
 ## Example
