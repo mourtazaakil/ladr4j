@@ -9,7 +9,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.io.UncheckedIOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.Arrays;
 import org.junit.jupiter.api.Test;
@@ -134,6 +137,16 @@ class Ladr4jCommandTest {
         }
         assertThat(missing).doesNotExist();
         assertThat(empty).isEmptyDirectory();
+    }
+
+    @Test
+    void reportsAnIoFailureWithTheContextOfItsWrapperAndItsCause() {
+        var wrapped = new UncheckedIOException("cannot open the corpus at c", new AccessDeniedException("c/lucene"));
+        var bare = new UncheckedIOException(new NoSuchFileException("input.jsonl"));
+
+        assertThat(Ladr4jCommand.headline(wrapped))
+                .isEqualTo("cannot open the corpus at c: java.nio.file.AccessDeniedException: c/lucene");
+        assertThat(Ladr4jCommand.headline(bare)).isEqualTo("input.jsonl");
     }
 
     private Run index(Path corpus, Path input) {
