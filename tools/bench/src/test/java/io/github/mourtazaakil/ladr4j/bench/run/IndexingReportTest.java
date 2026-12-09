@@ -58,7 +58,7 @@ class IndexingReportTest {
                 new ResourceUsage(Duration.ofSeconds(1), Duration.ofSeconds(1), MEBIBYTE, ResourceUsage.UNAVAILABLE);
         IndexingReport report = new IndexingReport(1, indexing, Duration.ZERO, 0, List.of(), 0);
 
-        assertThat(indexing.hasBytesWritten()).isFalse();
+        assertThat(indexing.bytesWritten()).isEqualTo(ResourceUsage.UNAVAILABLE);
         assertThat(report.toMarkdown()).contains("| Bytes written | n/a |");
     }
 

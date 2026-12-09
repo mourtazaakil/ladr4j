@@ -39,15 +39,6 @@ public record ResourceUsage(Duration wallTime, Duration cpuTime, long peakHeapBy
     }
 
     /**
-     * Tells whether the written bytes were measured.
-     *
-     * @return {@code false} when {@code bytesWritten} is {@link #UNAVAILABLE}
-     */
-    public boolean hasBytesWritten() {
-        return bytesWritten != UNAVAILABLE;
-    }
-
-    /**
      * Renders a duration in seconds, for the reports.
      *
      * @param duration the duration
