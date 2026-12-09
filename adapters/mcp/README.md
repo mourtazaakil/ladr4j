@@ -100,7 +100,7 @@ Claude Desktop, in `claude_desktop_config.json`:
 {
   "mcpServers": {
     "ladr4j": {
-      "command": "/path/to/ladr4j-cli/build/install/ladr4j/bin/ladr4j",
+      "command": "/path/to/tools/cli/build/install/ladr4j/bin/ladr4j",
       "args": ["serve", "--corpus", "/path/to/corpus"]
     }
   }
@@ -110,7 +110,7 @@ Claude Desktop, in `claude_desktop_config.json`:
 Claude Code:
 
 ```shell
-claude mcp add ladr4j -- /path/to/ladr4j-cli/build/install/ladr4j/bin/ladr4j serve --corpus /path/to/corpus
+claude mcp add ladr4j -- /path/to/tools/cli/build/install/ladr4j/bin/ladr4j serve --corpus /path/to/corpus
 ```
 
 The same `command` and `args` work in any client that launches stdio servers.

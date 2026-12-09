@@ -61,27 +61,27 @@ Run the JVM with `--add-modules jdk.incubator.vector` to let Lucene compare vect
 
 ```shell
 ./gradlew :ladr4j-cli:installDist
-export PATH="$PWD/ladr4j-cli/build/install/ladr4j/bin:$PATH"
+export PATH="$PWD/tools/cli/build/install/ladr4j/bin:$PATH"
 
 ladr4j index --corpus data/corpus --input passages.jsonl     # {"id": "...", "text": "...", "metadata": {...}} per line
 ladr4j search --corpus data/corpus "What is the capital of France?"
 ladr4j serve --corpus data/corpus                            # MCP server over standard input and output
 ```
 
-See [`ladr4j-cli`](ladr4j-cli) for every option, and [`ladr4j-mcp`](ladr4j-mcp) to declare the server in an agent.
+See [`ladr4j-cli`](tools/cli) for every option, and [`ladr4j-mcp`](adapters/mcp) to declare the server in an agent.
 
 ## Modules
 
 | Module | Purpose |
 |---|---|
-| [`ladr4j-core`](ladr4j-core) | Corpus, neighbor graph, the six retrievers, telemetry. Depends on Lucene only. |
-| [`ladr4j-encoder-onnx`](ladr4j-encoder-onnx) | `Encoder` running a Hugging Face model locally with ONNX Runtime. |
-| [`ladr4j-langchain4j`](ladr4j-langchain4j) | `Ladr4jContentRetriever` for LangChain4j RAG, `Langchain4jEncoder` to reuse a LangChain4j `EmbeddingModel`. |
-| [`ladr4j-spring-ai`](ladr4j-spring-ai) | `Ladr4jDocumentRetriever` for Spring AI RAG, `SpringAiEncoder`, and Spring Boot auto-configuration. |
-| [`ladr4j-mcp`](ladr4j-mcp) | `Ladr4jMcpServer`: a Model Context Protocol server that lets any MCP-capable agent search a corpus. |
-| [`ladr4j-bench`](ladr4j-bench) | BEIR datasets, IR metrics and a benchmark runner. |
-| [`ladr4j-cli`](ladr4j-cli) | Command-line tool: `ladr4j index`, `search`, `serve` (MCP) and `bench`. |
-| [`ladr4j-bom`](ladr4j-bom) | Bill of materials aligning the versions of every module. |
+| [`ladr4j-core`](core) | Corpus, neighbor graph, the six retrievers, telemetry. Depends on Lucene only. |
+| [`ladr4j-encoder-onnx`](adapters/encoder-onnx) | `Encoder` running a Hugging Face model locally with ONNX Runtime. |
+| [`ladr4j-langchain4j`](adapters/langchain4j) | `Ladr4jContentRetriever` for LangChain4j RAG, `Langchain4jEncoder` to reuse a LangChain4j `EmbeddingModel`. |
+| [`ladr4j-spring-ai`](adapters/spring-ai) | `Ladr4jDocumentRetriever` for Spring AI RAG, `SpringAiEncoder`, and Spring Boot auto-configuration. |
+| [`ladr4j-mcp`](adapters/mcp) | `Ladr4jMcpServer`: a Model Context Protocol server that lets any MCP-capable agent search a corpus. |
+| [`ladr4j-bench`](tools/bench) | BEIR datasets, IR metrics and a benchmark runner. |
+| [`ladr4j-cli`](tools/cli) | Command-line tool: `ladr4j index`, `search`, `serve` (MCP) and `bench`. |
+| [`ladr4j-bom`](bom) | Bill of materials aligning the versions of every module. |
 
 ## Benchmark
 
@@ -139,7 +139,7 @@ run; either way, the neighbor graph is now the cheaper index to build.
 The same corpora, on the first 1,000 test queries, with each method alone in a JVM under a cgroup memory limit: a
 768 MiB heap, about 110 MiB of other JVM memory, and the rest of the limit for the page cache, which must hold the
 830 MiB index. The page cache was dropped before each run, 1,000 other queries warmed it up, and Lucene was told that
-reads are random (see [Measuring under a memory limit](ladr4j-bench/README.md#measuring-under-a-memory-limit)). Search
+reads are random (see [Measuring under a memory limit](tools/bench/README.md#measuring-under-a-memory-limit)). Search
 latency, at the best quality of each method on these queries:
 
 | Memory limit (page cache left) | HNSW (candidates=500), nDCG@10 0.867 | LADR adaptive (seeds=100, width=8), nDCG@10 0.868 | Disk reads per query |

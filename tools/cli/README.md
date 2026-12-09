@@ -8,7 +8,7 @@ The `ladr4j` command-line tool. It is an application, not a library, and is not 
 ./gradlew :ladr4j-cli:installDist
 ```
 
-The launcher is `ladr4j-cli/build/install/ladr4j/bin/ladr4j`. It runs the JVM with `--add-modules jdk.incubator.vector`,
+The launcher is `tools/cli/build/install/ladr4j/bin/ladr4j`. It runs the JVM with `--add-modules jdk.incubator.vector`,
 so that Lucene compares vectors with SIMD instructions.
 
 ## Options shared by the commands
@@ -83,7 +83,7 @@ The corpus must exist: a mistyped directory is an error, not an empty corpus.
 ## `ladr4j serve`
 
 Serves the corpus to any MCP-capable agent (Claude Desktop, Claude Code, IDEs) over standard input and output,
-until the agent closes its end. The agent gets one tool, `search`, described in [`ladr4j-mcp`](../ladr4j-mcp).
+until the agent closes its end. The agent gets one tool, `search`, described in [`ladr4j-mcp`](../../adapters/mcp).
 Standard output carries the protocol, so the command prints nothing else there.
 
 ```shell
@@ -96,7 +96,7 @@ Declare it in the agent, for example in Claude Desktop's `claude_desktop_config.
 {
   "mcpServers": {
     "ladr4j": {
-      "command": "/path/to/ladr4j-cli/build/install/ladr4j/bin/ladr4j",
+      "command": "/path/to/tools/cli/build/install/ladr4j/bin/ladr4j",
       "args": ["serve", "--corpus", "/path/to/corpus"]
     }
   }
@@ -194,7 +194,7 @@ does the same. Only the cgroup v1 commands above were verified (as root, in a co
 fails with "Failed to connect to bus"). On that setup, `scifact` with 50 queries ran with a 2 GiB limit and was
 killed with 1 GiB, which is below the footprint of the encoder, so choose the limit above that of a first run.
 
-To measure the methods when the index does not fit in memory, see [Measuring under a memory limit](../ladr4j-bench/README.md#measuring-under-a-memory-limit).
+To measure the methods when the index does not fit in memory, see [Measuring under a memory limit](../bench/README.md#measuring-under-a-memory-limit).
 
 A constraint changes the numbers, so compare methods only under the same constraints, for every method, and say
 which ones in the report. Encode the texts once without constraint (the vectors are cached), then constrain the runs

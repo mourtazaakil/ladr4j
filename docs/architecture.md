@@ -25,15 +25,17 @@ Two strategies explore the graph:
 
 ```
 ladr4j/
-├── build-logic/            Gradle convention plugins shared by every module
-├── ladr4j-bom/             Bill of materials: one version for every ladr4j artifact
-├── ladr4j-core/            Corpus, neighbor graph, retrievers, telemetry. Depends on Lucene only.
-├── ladr4j-encoder-onnx/    Encoder running a Hugging Face model locally with ONNX Runtime
-├── ladr4j-langchain4j/     Ladr4jContentRetriever and Langchain4jEncoder
-├── ladr4j-spring-ai/       Ladr4jDocumentRetriever, SpringAiEncoder and Spring Boot auto-configuration
-├── ladr4j-mcp/             MCP server exposing the corpus as tools to any agent
-├── ladr4j-bench/           BEIR datasets, IR metrics and a benchmark runner
-└── ladr4j-cli/             Single executable: index, search, serve (MCP), bench
+├── build-logic/                Gradle convention plugins shared by every module
+├── bom/                        ladr4j-bom: one version for every ladr4j artifact
+├── core/                       ladr4j-core: corpus, neighbor graph, retrievers, telemetry; depends on Lucene only
+├── adapters/
+│   ├── encoder-onnx/           ladr4j-encoder-onnx: Encoder running a Hugging Face model locally with ONNX Runtime
+│   ├── langchain4j/            ladr4j-langchain4j: Ladr4jContentRetriever and Langchain4jEncoder
+│   ├── spring-ai/              ladr4j-spring-ai: Ladr4jDocumentRetriever, SpringAiEncoder, Spring Boot auto-configuration
+│   └── mcp/                    ladr4j-mcp: MCP server exposing the corpus as a tool to any agent
+└── tools/
+    ├── bench/                  ladr4j-bench: BEIR datasets, IR metrics and a benchmark runner
+    └── cli/                    ladr4j-cli: single executable: index, search, serve (MCP), bench
 ```
 
 Dependency graph (arrows point to dependencies):
