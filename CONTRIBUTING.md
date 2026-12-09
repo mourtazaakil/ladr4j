@@ -38,7 +38,15 @@ once into `~/.cache/ladr4j`.
 * Code, comments and docs are in American English.
 * Every package is `@NullMarked` (JSpecify) in its `package-info.java`; Error Prone and NullAway run with `-Xlint:all -Werror`.
 * Spotless (palantir-java-format) formats the code.
-* Only `core.corpus` and `core.retrieval` are exported; shared code lives in `core.internal.*`, which `module-info.java` does not export.
+* Only `core.corpus` and `core.retrieval` are exported; shared code lives in `core.internal.*`, which `module-info.java`
+  does not export.
+* Names follow the JDK and Lucene: `AdaptiveLadrRetriever`, `Bm25Retriever`, `dimension()`; factories are `of`, `open`
+  or `create`; configuration is an immutable `Config` record nested in the type it configures.
+* I/O failures surface as `UncheckedIOException`; `Optional` is a return type only.
+* Dependencies are mature and compatible with Apache 2.0, versions live in `gradle/libs.versions.toml`, and libraries
+  depend on APIs (`opentelemetry-api`, `slf4j-api`), never on implementations.
+* Tests (JUnit Jupiter, AssertJ) run on small real corpora, without mocking types the project owns or asserting exact
+  scores or timings.
 
 ## Commits
 
